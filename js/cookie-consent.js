@@ -14,11 +14,28 @@ function initCookieConsent() {
   // the banner is, so it can sit above it rather than under it. Measured
   // rather than hard-coded: the height changes with the viewport and with the
   // length of the text.
-  function setBannerOffset() {
-    if (!banner) return;
-    var h = banner.classList.contains('visible') ? banner.offsetHeight : 0;
+  //
+  // The height is read once the browser has laid the banner out anyway
+  // (ResizeObserver), not straight after showing it: that read made the whole
+  // page lay out early, and setting the result on the page then made it do so
+  // again - on every first visit, while the page was still loading.
+  var bannerH = -1;
+  function applyOffset(h) {
+    if (h === bannerH) return;
+    bannerH = h;
     document.documentElement.style.setProperty('--cookie-banner-h', h + 'px');
     document.body.classList.toggle('cookie-banner-open', h > 0);
+  }
+  var watched = !!banner && 'ResizeObserver' in window;
+  if (watched) {
+    new ResizeObserver(function () {
+      applyOffset(banner.classList.contains('visible') ? banner.offsetHeight : 0);
+    }).observe(banner);
+  }
+  function setBannerOffset() {
+    if (!banner) return;
+    if (!banner.classList.contains('visible')) { applyOffset(0); return; }
+    if (!watched) applyOffset(banner.offsetHeight);
   }
 
   function dismiss() {
@@ -30,7 +47,7 @@ function initCookieConsent() {
     if (banner) {
       banner.classList.add('visible');
       setBannerOffset();
-      window.addEventListener('resize', setBannerOffset);
+      if (!watched) window.addEventListener('resize', setBannerOffset);
     }
   } else if (consent === 'accepted') {
     loadMap();

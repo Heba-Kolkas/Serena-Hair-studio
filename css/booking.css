@@ -81,9 +81,11 @@
    edge down both sides of the step content. Transparent lets the blobs
    run behind the panel the way they were meant to. */
 .wizard-panel { display: none; padding: 0; background: none; }
-.wizard-panel.active { display: block; animation: wizardFadeIn 0.35s ease; }
+/* Short, so a step appears as soon as Next is pressed rather than easing in. */
+.wizard-panel.active { display: block; animation: wizardFadeIn 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .wizard-panel.active { animation: none; } }
 @keyframes wizardFadeIn {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -115,8 +117,7 @@
   border: 1px solid rgba(255,255,255,0.5);
   border-radius: 16px;
   background: rgba(255,255,255,0.38);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   box-shadow: 0 8px 26px rgba(44,36,32,0.06);
   cursor: pointer;
   text-align: left;
@@ -205,8 +206,7 @@
   border: 1px solid rgba(255,255,255,0.5);
   border-radius: 16px;
   background: rgba(255,255,255,0.38);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   box-shadow: 0 8px 26px rgba(44,36,32,0.06);
   overflow: hidden;
   transition: all 0.2s ease;
@@ -378,8 +378,7 @@
   border-radius: 50px;
   border: 1px solid rgba(255,255,255,0.6);
   background: rgba(255,255,255,0.35);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   color: var(--greige);
   font-size: 0.8rem;
 }
@@ -410,8 +409,7 @@
   border-radius: 50px;
   border: 1px solid rgba(255,255,255,0.6);
   background: rgba(255,255,255,0.35);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   color: var(--espresso);
   font-family: var(--font-body);
   font-size: 0.72rem;
@@ -430,8 +428,7 @@
   min-width: 220px;
   max-width: 80vw;
   background: var(--cream);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  /* No backdrop blur: the menu and the bar are close to solid, so it did not show, but phones still redrew it while scrolling. */
   border: 1px solid var(--warmgrey);
   border-radius: 14px;
   box-shadow: 0 14px 36px rgba(44,36,32,0.16);
@@ -593,8 +590,7 @@
   border: 1px solid rgba(255,255,255,0.55);
   border-radius: 10px;
   background: rgba(255,255,255,0.38);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   color: var(--espresso);
   font-family: var(--font-body);
   font-size: 0.8rem;
@@ -628,8 +624,7 @@
   border: 1px solid rgba(255,255,255,0.55);
   border-radius: 12px;
   background: rgba(255,255,255,0.4);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   box-shadow: 0 6px 20px rgba(44,36,32,0.05);
   color: var(--espresso);
   font-family: var(--font-body);
@@ -809,8 +804,7 @@
   border-radius: 16px;
   border: 1px solid rgba(255,255,255,0.6);
   background: rgba(253,250,245,0.92);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  /* No backdrop blur: the menu and the bar are close to solid, so it did not show, but phones still redrew it while scrolling. */
   box-shadow: 0 12px 34px rgba(44,36,32,0.14);
   animation: stickyRise 0.22s ease;
 }
@@ -1292,8 +1286,7 @@ body.has-sticky-bar #back-top.visible {
   border: 1px solid rgba(255,255,255,0.6);
   border-radius: 12px;
   background: rgba(255,255,255,0.45);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   box-shadow: 0 4px 14px rgba(44,36,32,0.04);
   font-family: var(--font-body);
   font-size: 0.85rem;

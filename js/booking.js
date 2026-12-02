@@ -1,9 +1,4 @@
 import {
-  fetchActiveServices,
-  fetchServiceAddons,
-  fetchAllStaffServices,
-  fetchStaffServiceSchedule,
-  fetchStaffDayPolicies,
   fetchStaffForService,
   fetchBusinessHours,
   fetchBookingHorizonDays,
@@ -22,6 +17,9 @@ import {
   clearTestBookings,
 } from '/js/supabase-client.js';
 import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js';
+// The first data and the pause switch: started from book.html before this
+// file runs (see js/booking-start.js).
+import { ONLINE_BOOKING_PAUSED, requestCatalogue } from '/js/booking-start.js';
 
 // ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
 // Hadi does not work the salon's opening hours: he is bookable only on the
@@ -312,7 +310,12 @@ const REVERSE_ADDONS = LIGHTENING_ADDONS;
 // like a colour, rather than as the ninety-minute job the service row says.
 const COLOR_ADDONS = [ADDON_HAIRCUT, ADDON_TONER, ADDON_EXT_50, ADDON_EXT_100];
 
-function fmtPrice(n) { return Number(n).toLocaleString('en-US') + ' NOK'; }
+// One formatter for every price. toLocaleString builds a new one on each
+// call, and with forty-odd service cards and their add-ons that came to a
+// fifth of a second of a phone's time just to put commas in numbers.
+const NUMBER_FMT = new Intl.NumberFormat('en-US');
+function fmtNumber(n) { return NUMBER_FMT.format(Number(n)); }
+function fmtPrice(n) { return fmtNumber(n) + ' NOK'; }
 
 function addonPriceLabel(a) {
   if (a.price_on_consultation) return lang() === 'no' ? 'Pris etter konsultasjon' : 'Price on consultation';
@@ -486,9 +489,18 @@ const errorBox = document.getElementById('wizardError');
 // the seed data stores, so a fallback service and a live one look the same.
 const IMG_FALLBACK = '<span class="option-card-img-empty"><i class="fa-regular fa-image"></i></span>';
 
+// The circles here are 22-64px wide, and the cover and team photos are
+// 80-180 KB each. A small square copy of each sits in a thumb/ folder beside
+// it (html/Pics/Covers/thumb, html/Pics/Team/thumb); a photo without one
+// falls back to the full file (see the error handler below).
+function thumbOf(url) {
+  const m = /^(?:\.?\/)?html\/Pics\/(Covers|Team)\/([^/]+)\.jpe?g$/i.exec(url || '');
+  return m ? `/html/Pics/${m[1]}/thumb/${m[2]}.jpg` : url;
+}
+
 function imgOrFallback(url) {
   if (!url) return IMG_FALLBACK;
-  return `<img src="${url}" alt="" loading="lazy">`;
+  return `<img src="${thumbOf(url)}" data-full="${url}" alt="" loading="lazy" decoding="async">`;
 }
 
 // Several of the service photo folders aren't in the repo, so those <img>s
@@ -500,6 +512,11 @@ function imgOrFallback(url) {
 document.addEventListener('error', (e) => {
   const img = e.target;
   if (!img || img.tagName !== 'IMG') return;
+  // A small copy that is missing: show the full photo instead.
+  if (img.dataset.full && img.getAttribute('src') !== img.dataset.full) {
+    img.src = img.dataset.full;
+    return;
+  }
   const holder = img.closest('.option-card-img');
   if (holder) holder.innerHTML = IMG_FALLBACK;
 }, true);
@@ -523,7 +540,7 @@ function priceLabel(svc) {
   // figure and a consultation note, so it gets the prefix and the suffix.
   const prefix = (svc.price_is_from || svc.price_to || svc.price_on_consultation) ? (no ? 'Fra ' : 'From ') : '';
   const amount = svc.price_to
-    ? `${Number(svc.price_from).toLocaleString('en-US')}–${Number(svc.price_to).toLocaleString('en-US')} NOK`
+    ? `${fmtNumber(svc.price_from)}–${fmtNumber(svc.price_to)} NOK`
     : fmtPrice(svc.price_from);
   const suffix = svc.price_on_consultation ? (no ? ' · etter konsultasjon' : ' · on consultation') : '';
   return prefix + amount + suffix;
@@ -551,33 +568,34 @@ function showPanel(name) {
   });
   clearError();
   if (typeof updateStickyBar === 'function') updateStickyBar();
-  window.scrollTo({ top: wizard.offsetTop - 90, behavior: 'smooth' });
+  // A jump, not a smooth scroll: gliding up the page on every step made each
+  // one feel slow, and the new step fades in anyway.
+  window.scrollTo({ top: wizard.offsetTop - 90, behavior: 'auto' });
 }
 
 // ── STEP 1: SERVICES ──
+// The services, their add-ons, who does what, the fixed start times, the day
+// rules and the stylists all come from requestCatalogue() (js/booking-start.js)
+// in one round. They used to come in two rounds (the services, then the rest),
+// and step 2 asked for its stylists again.
+let catalogueStaff = null; // { rows, byService } once loaded
+
 async function loadServices() {
   const params = new URLSearchParams(location.search);
   const preselect = params.get('service');
+  const [svcRes, addonRes, ssRes, schedRes, polRes, staffRes] = await requestCatalogue();
   let data;
-  try {
-    const res = await fetchActiveServices();
-    if (res.error || !res.data || !res.data.length) throw res.error || new Error('no services');
-    data = res.data;
-  } catch (e) {
+  if (svcRes.error || !svcRes.data || !svcRes.data.length) {
     data = FALLBACK_SERVICES; // Supabase unreachable - preview mode
+  } else {
+    data = svcRes.data;
   }
-  // Attach each service's add-on offers. Fetched alongside the services
+  // Attach each service's add-on offers, fetched alongside the services
   // rather than per-selection, so picking a service never waits on a second
-  // request — and kept outside the block above so that a failure here costs
-  // the wizard its add-ons, never its real service list.
+  // request. A failure there costs the wizard its add-ons, never its real
+  // service list.
   if (data !== FALLBACK_SERVICES) {
     try {
-      const [addonRes, ssRes, schedRes, polRes] = await Promise.all([
-        fetchServiceAddons(),
-        fetchAllStaffServices(),
-        fetchStaffServiceSchedule(),
-        fetchStaffDayPolicies(),
-      ]);
 
       // Kani's day rules, so the wizard shapes her day the way the booking
       // rules do rather than offering times they will refuse.
@@ -599,6 +617,13 @@ async function loadServices() {
         ssRes.data.forEach((row) => {
           (staffByService[row.service_id] = staffByService[row.service_id] || []).push(row.staff_id);
         });
+      }
+
+      // The stylists for step 2, kept so choosing a service shows them at once.
+      // The database only ever shows the public its active stylists, so this is
+      // the same list the per-service lookup gave.
+      if (!staffRes.error && staffRes.data && !ssRes.error && ssRes.data) {
+        catalogueStaff = { rows: staffRes.data, byService: staffByService };
       }
 
       const byService = {};
@@ -663,7 +688,7 @@ function renderServices() {
           ${categories.map((cat) => {
             const pic = (byCategory[cat] || []).map((x) => x.image_url).find(Boolean);
             return `<button type="button" class="custom-select-option" data-value="${cat}">`
-              + (pic ? `<span class="category-tab-img"><img src="${pic}" alt="" loading="lazy" /></span>` : '')
+              + (pic ? `<span class="category-tab-img"><img src="${thumbOf(pic)}" data-full="${pic}" alt="" loading="lazy" decoding="async" /></span>` : '')
               + `<span>${cat}</span></button>`;
           }).join('')}
         </div>
@@ -677,7 +702,7 @@ function renderServices() {
         // picture rather than any particular service's.
         const pic = (byCategory[cat] || []).map((x) => x.image_url).find(Boolean);
         return `<button type="button" class="category-tab" data-value="${cat}">`
-          + (pic ? `<span class="category-tab-img"><img src="${pic}" alt="" loading="lazy" /></span>` : '')
+          + (pic ? `<span class="category-tab-img"><img src="${thumbOf(pic)}" data-full="${pic}" alt="" loading="lazy" decoding="async" /></span>` : '')
           + `<span>${cat}</span></button>`;
       }).join('')}
     </div>
@@ -1176,16 +1201,22 @@ function renderConsultationNotice(svc) {
 async function loadStaffForService() {
   const grid = document.getElementById('staffGrid');
   grid.innerHTML = '<p style="text-align:center;color:var(--greige);">Loading stylists…</p>';
-  let staffList;
-  try {
-    const { data, error } = await fetchStaffForService(state.service.id);
-    if (error) throw error;
-    staffList = (data || []).map((row) => row.staff).filter(Boolean);
-    if (!staffList.length) throw new Error('no staff for service');
-  } catch (e) {
-    // Supabase unreachable — preview mode, using each service's real staff assignment.
-    const allowed = state.service.staff;
-    staffList = allowed ? FALLBACK_STAFF.filter((s) => allowed.includes(s.id)) : FALLBACK_STAFF;
+  // Loaded with the services, so there is nothing to wait for. Only if that
+  // part failed, or found no one, is the database asked here.
+  let staffList = null;
+  const known = catalogueStaff && catalogueStaff.byService[state.service.id];
+  if (known && known.length) staffList = catalogueStaff.rows.filter((st) => known.includes(st.id));
+  if (!staffList || !staffList.length) {
+    try {
+      const { data, error } = await fetchStaffForService(state.service.id);
+      if (error) throw error;
+      staffList = (data || []).map((row) => row.staff).filter(Boolean);
+      if (!staffList.length) throw new Error('no staff for service');
+    } catch (e) {
+      // Supabase unreachable — preview mode, using each service's real staff assignment.
+      const allowed = state.service.staff;
+      staffList = allowed ? FALLBACK_STAFF.filter((s) => allowed.includes(s.id)) : FALLBACK_STAFF;
+    }
   }
 
   // Some add-ons are a service in disguise and carry that service's staffing:
@@ -1229,6 +1260,9 @@ async function loadStaffForService() {
       // Availability is per stylist, so anything already marked is now stale.
       calendarAvailability = {};
       calendarUserNavigated = false;
+      // Start fetching her month now, so the calendar has its answer by the
+      // time Next is pressed.
+      warmCalendarMonth();
     });
   });
 }
@@ -1272,6 +1306,8 @@ async function initDateInput() {
   document.getElementById('calPrev').addEventListener('click', () => shiftCalendarMonth(-1));
   document.getElementById('calNext').addEventListener('click', () => shiftCalendarMonth(1));
   renderCalendar();
+  // Both asked for at once; they used to go one after the other.
+  const horizon = fetchBookingHorizonDays().catch(() => ({ error: true }));
   try {
     const { data, error } = await fetchBusinessHours();
     if (error || !data || !data.length) throw error || new Error('no hours');
@@ -1280,7 +1316,7 @@ async function initDateInput() {
     calendarBusinessHours = FALLBACK_BUSINESS_HOURS; // Supabase unreachable - preview mode
   }
   try {
-    const { data, error } = await fetchBookingHorizonDays();
+    const { data, error } = await horizon;
     const days = Number(data);
     if (!error && Number.isFinite(days) && days > 0) {
       maxBookableDate = new Date(today);
@@ -1320,6 +1356,34 @@ function anyBookableDayInView() {
   return false;
 }
 
+// One stylist's month: time off, bookings, and (for a stylist who opens her
+// own days) her working days. Shared for 30 seconds, so choosing a stylist can
+// start it and arriving at the calendar reuses it rather than asking again.
+const monthFetches = new Map();
+function monthFetch(staff, from, to) {
+  const key = [staff.id, from, to].join('|');
+  const hit = monthFetches.get(key);
+  if (hit && Date.now() - hit.at < 30000) return hit;
+  const entry = {
+    at: Date.now(),
+    p: Promise.all([
+      fetchBlockedSlotsRange(from, to).catch(() => ({ error: true })),
+      fetchBusySlotsRange(staff.id, from, to).catch(() => ({ error: true })),
+      loadWorkingDays(staff, from, to),
+    ]),
+  };
+  monthFetches.set(key, entry);
+  return entry;
+}
+function warmCalendarMonth() {
+  if (!state.staff) return;
+  const { from, to } = monthBoundsForView();
+  monthFetch(state.staff, from, to);
+}
+// The month last fetched, kept so tapping a day can show its times at once
+// (see generateSlots): { staffId, from, to, at, blocked, busy }.
+let monthData = null;
+
 async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } = {}) {
   // Before a stylist and service are picked there's nothing to compute
   // against — leave every open day selectable rather than guessing.
@@ -1337,11 +1401,8 @@ async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } =
   let blocked = [];
   let busy = [];
   try {
-    const [bRes, buRes] = await Promise.all([
-      fetchBlockedSlotsRange(from, to).catch(() => ({ error: true })),
-      fetchBusySlotsRange(state.staff.id, from, to).catch(() => ({ error: true })),
-      loadWorkingDays(state.staff, from, to),
-    ]);
+    const fetched = monthFetch(state.staff, from, to);
+    const [bRes, buRes] = await fetched.p;
     // fetchBlockedSlotsRange isn't staff-scoped (schedule.html wants every
     // stylist's blocks), so narrow it here: this stylist's own time off, plus
     // whole-salon closures, which carry a null staff_id.
@@ -1349,6 +1410,9 @@ async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } =
       blocked = bRes.data.filter((b) => !b.staff_id || b.staff_id === state.staff.id);
     }
     if (!buRes.error && buRes.data) busy = buRes.data;
+    monthData = (!bRes.error && bRes.data && !buRes.error && buRes.data)
+      ? { staffId: state.staff.id, from, to, at: fetched.at, blocked, busy }
+      : null;
   } catch (e) {
     // Supabase unreachable — preview mode. Nothing is known to be taken, so
     // no day gets marked full. Better to under-mark than to invent one.
@@ -2195,25 +2259,49 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
   });
 }
 
+let slotsRun = 0;
 async function generateSlots() {
   const grid = document.getElementById('slotGrid');
-  grid.innerHTML = '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
-  if (!state.date || !state.staff || !state.service) return;
+  const run = ++slotsRun;
+  if (!state.date || !state.staff || !state.service) {
+    grid.innerHTML = '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
+    return;
+  }
+
+  // The month on screen was fetched moments ago for this stylist - the
+  // calendar's full days come from it - with the same bookings query the
+  // one-day lookup runs. Within a minute of that, the day's times are worked
+  // out from it at once instead of asking again. The database still checks
+  // the time when the booking is made.
+  let hours;
+  let blocked;
+  let busy;
+  const m = monthData;
+  if (m && m.staffId === state.staff.id && state.date >= m.from && state.date <= m.to
+      && Date.now() - m.at < 60000) {
+    hours = calendarBusinessHours;
+    blocked = m.blocked.filter((b) => b.date === state.date);
+    busy = m.busy.filter((b) => b.date === state.date);
+  } else {
+    grid.innerHTML = '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
 
   // Each source falls back on its own. They used to share one try/catch, so a
   // failed opening-hours lookup threw away the blocked slots and bookings that
   // HAD come back — and the day would then offer times that were already
   // taken. Opening hours have a real static fallback; the other two don't, so
   // an empty list there means "nothing known", not "nothing booked".
-  const [hRes, bRes, buRes] = await Promise.all([
-    fetchBusinessHours().catch(() => ({ error: true })),
-    fetchBlockedSlots(state.staff.id, state.date).catch(() => ({ error: true })),
-    fetchBusySlots(state.staff.id, state.date).catch(() => ({ error: true })),
-    loadWorkingDays(state.staff, state.date, state.date),
-  ]);
-  const hours = (!hRes.error && hRes.data && hRes.data.length) ? hRes.data : FALLBACK_BUSINESS_HOURS;
-  const blocked = (!bRes.error && bRes.data) ? bRes.data : [];
-  const busy = (!buRes.error && buRes.data) ? buRes.data : [];
+    const [hRes, bRes, buRes] = await Promise.all([
+      fetchBusinessHours().catch(() => ({ error: true })),
+      fetchBlockedSlots(state.staff.id, state.date).catch(() => ({ error: true })),
+      fetchBusySlots(state.staff.id, state.date).catch(() => ({ error: true })),
+      loadWorkingDays(state.staff, state.date, state.date),
+    ]);
+    // Another day or stylist was picked while this was on its way.
+    if (run !== slotsRun) return;
+    hours = (!hRes.error && hRes.data && hRes.data.length) ? hRes.data : FALLBACK_BUSINESS_HOURS;
+    blocked = (!bRes.error && bRes.data) ? bRes.data : [];
+    busy = (!buRes.error && buRes.data) ? buRes.data : [];
+  }
 
   const { slots, reason } = computeSlotsFor(state.date, hours, blocked, busy);
 
@@ -2546,6 +2634,9 @@ if (window.IntersectionObserver) {
 document.getElementById('next1').addEventListener('click', () => { showPanel('2'); loadStaffForService(); });
 document.getElementById('next2').addEventListener('click', () => {
   showPanel('3');
+  // The phone-number rules load while she looks at the calendar, so the
+  // details step never waits on them.
+  preloadPhoneCheck();
   // Add-ons can change the duration, so any slot chosen earlier has to be
   // re-validated against the current length rather than trusted — and so does
   // the whole month's availability, since a longer appointment fits fewer
@@ -2713,12 +2804,8 @@ document.addEventListener('lang:changed', () => {
 });
 applyNotesPlaceholder();
 
-// Online booking paused (1 October 2026): clients are sent to Instagram or the
-// phone instead. This only hides the wizard - the database refuses the bookings
-// themselves (supabase/migrations/0058_pause_online_booking.sql). To reopen,
-// set this to false AND run the grant at the bottom of that file, or the page
-// comes back and every booking fails.
-const ONLINE_BOOKING_PAUSED = true;
+// Online booking is paused (1 October 2026). The switch, ONLINE_BOOKING_PAUSED,
+// is in js/booking-start.js, with how to reopen.
 
 // ── PRIVATE TEST LINK (migration 0064) ──
 // book.html?test=<secret> opens the booking steps while booking is paused, for
@@ -2771,6 +2858,8 @@ function showTestBanner() {
 }
 
 if (TEST_PASS) {
+  // The services start loading while the link is checked, not after.
+  requestCatalogue();
   verifyTestPass({ pass: TEST_PASS }).then(({ data: ok }) => {
     if (ok === true) { showTestBanner(); startWizard(); return; }
     sessionStorage.removeItem('ss_test_pass');

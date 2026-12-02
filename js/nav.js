@@ -107,11 +107,20 @@ function initChrome() {
   // event, so each read of the page height that followed made the browser lay
   // the whole page out again. A transform leaves the layout clean, so reading
   // the height here costs nothing.
+  //
+  // The page's height is measured only when it changes size (ResizeObserver
+  // runs after layout, when measuring is free), not on every frame. While a
+  // page is still filling in - the booking steps, the team, the gallery - each
+  // scroll frame's height read made the browser lay the whole page out again
+  // first, and that came to half a second of a phone's time on the booking page.
   let pending = false;
+  let scrollable = 0;
+  const measure = () => {
+    scrollable = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+  };
   const update = () => {
     pending = false;
     const y = window.scrollY;
-    const scrollable = document.documentElement.scrollHeight - document.documentElement.clientHeight;
     if (navbar) navbar.classList.toggle('scrolled', y > 60);
     if (backTop) backTop.classList.toggle('visible', y > 400);
     if (scrollProgress) {
@@ -119,10 +128,17 @@ function initChrome() {
       scrollProgress.style.transform = `scaleX(${ratio.toFixed(4)})`;
     }
   };
-  window.addEventListener('scroll', () => {
+  const schedule = () => {
     if (!pending) { pending = true; requestAnimationFrame(update); }
-  }, { passive: true });
-  update();
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => { measure(); schedule(); }).observe(document.body);
+  } else {
+    measure();
+    window.addEventListener('resize', () => { measure(); schedule(); }, { passive: true });
+  }
+  schedule();
   if (backTop) backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
   const hamburger = document.getElementById('hamburger');

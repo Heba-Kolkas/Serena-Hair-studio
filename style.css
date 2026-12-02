@@ -203,16 +203,14 @@ nav {
   /* App-style pages have a cream background from the very top (no full-bleed
      dark hero to sit transparently over), so the nav is solid from the start;
      .scrolled just tightens the padding/shadow further once you scroll. */
-  background: rgba(250,248,245,0.97);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgb(250,248,245);
+  /* No backdrop blur: the bar is 97% solid, so it did not show, but phones still redrew it on every scroll frame. */
   border-bottom: 1px solid var(--warmgrey);
   box-shadow: 0 2px 20px rgba(44,36,32,0.06);
 }
 nav.scrolled {
-  background: rgba(250,248,245,0.97) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  background: rgb(250,248,245) !important;
+  /* No backdrop blur: the bar is 97% solid, so it did not show, but phones still redrew it on every scroll frame. */
   border-bottom: 1px solid var(--warmgrey) !important;
   box-shadow: 0 2px 20px rgba(44,36,32,0.06) !important;
 }
@@ -2150,7 +2148,7 @@ section {
 
   nav.scrolled {
     padding: 0.8rem 2.5rem;
-    background: rgba(250,248,245,0.97) !important;
+    background: rgb(250,248,245) !important;
     border-bottom: 1px solid var(--warmgrey) !important;
   }
 
@@ -2175,8 +2173,7 @@ section {
   }
   nav.scrolled {
     padding: 0.3rem 1.2rem;
-    background: rgba(250,248,245,0.97) !important;
-    backdrop-filter: blur(16px) !important;
+    background: rgb(250,248,245) !important;
     border-bottom: 1px solid var(--warmgrey) !important;
     box-shadow: 0 2px 20px rgba(44,36,32,0.06) !important;
   }
@@ -2257,8 +2254,7 @@ section {
 
   nav.scrolled {
     padding: 0.25rem 1rem;
-    background: rgba(250,248,245,0.97) !important;
-    backdrop-filter: blur(16px) !important;
+    background: rgb(250,248,245) !important;
     border-bottom: 1px solid var(--warmgrey) !important;
     box-shadow: 0 2px 20px rgba(44,36,32,0.06) !important;
   }
@@ -3576,7 +3572,7 @@ input, textarea, select {
 /* ── GDPR COOKIE BANNER (now a site-wide partial, previously index-only inline) ── */
 #cookie-banner {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 99999;
-  background: rgba(28, 22, 18, 0.97); backdrop-filter: blur(12px);
+  background: rgba(28, 22, 18, 0.97);
   border-top: 1px solid rgba(181,168,154,0.25);
   padding: 1.4rem 2rem; display: flex; align-items: center;
   justify-content: space-between; gap: 1.5rem; flex-wrap: wrap;
