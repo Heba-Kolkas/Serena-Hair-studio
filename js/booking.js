@@ -16,7 +16,30 @@ import {
   fetchBookingTerms,
   checkClientMustCall,
   fetchExtensionsStatus,
+  fetchWorkingDays,
 } from '/js/supabase-client.js';
+
+// ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
+// Hadi does not work the salon's opening hours: he is bookable only on the
+// days and hours he opens in the staff panel, month by month. For him those
+// replace the opening hours - including on a day the salon is otherwise
+// closed - and a day he has not opened is simply closed. The database applies
+// the same rule when the booking is made (book_appointment_core).
+const workingDays = {}; // staffId -> { iso: { open_time, close_time } }
+
+async function loadWorkingDays(staff, from, to) {
+  if (!staff || !staff.works_by_date) return;
+  const res = await fetchWorkingDays({ staffId: staff.id, from, to }).catch(() => ({ error: true }));
+  const map = (workingDays[staff.id] = workingDays[staff.id] || {});
+  // Forget the range first, so a day he has since removed does not linger.
+  for (const iso of Object.keys(map)) if (iso >= from && iso <= to) delete map[iso];
+  if (res.error || !res.data) return; // unknown: offer nothing rather than guess
+  res.data.forEach((r) => { map[r.date] = { open_time: r.start_time, close_time: r.end_time }; });
+}
+
+function workingDayFor(staff, iso) {
+  return (staff && workingDays[staff.id] && workingDays[staff.id][iso]) || null;
+}
 
 // Static fallbacks so the wizard is fully browsable for UI/UX review while
 // Supabase is paused — mirrors supabase/migrations/0002_seed_data.sql and
@@ -1313,6 +1336,7 @@ async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } =
     const [bRes, buRes] = await Promise.all([
       fetchBlockedSlotsRange(from, to).catch(() => ({ error: true })),
       fetchBusySlotsRange(state.staff.id, from, to).catch(() => ({ error: true })),
+      loadWorkingDays(state.staff, from, to),
     ]);
     // fetchBlockedSlotsRange isn't staff-scoped (schedule.html wants every
     // stylist's blocks), so narrow it here: this stylist's own time off, plus
@@ -1418,7 +1442,9 @@ function renderCalendar() {
     const cellDate = new Date(calendarViewYear, calendarViewMonth, d);
     const iso = toLocalISO(cellDate);
     const dayHours = calendarBusinessHours.find((h) => h.weekday === cellDate.getDay());
-    const closed = !dayHours || dayHours.closed;
+    const closed = state.staff && state.staff.works_by_date
+      ? !workingDayFor(state.staff, iso)
+      : (!dayHours || dayHours.closed);
     // A fitting cannot happen before the hair is due, so those days are shut
     // the same way a Sunday is - not marked "fully booked", because the salon
     // is not full, it simply cannot do this service yet.
@@ -1555,7 +1581,12 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   if (!svc || !staff) return { slots: [], reason: 'unknown' };
 
   const weekday = new Date(dateIso + 'T00:00:00').getDay();
-  const dayHours = (hours || []).find((h) => h.weekday === weekday);
+  let dayHours = (hours || []).find((h) => h.weekday === weekday);
+  // A stylist who chooses their own days: that day's opened hours, or closed.
+  if (staff.works_by_date) {
+    const wd = workingDayFor(staff, dateIso);
+    dayHours = wd ? { weekday, open_time: wd.open_time, close_time: wd.close_time, closed: false } : null;
+  }
   if (!dayHours || dayHours.closed || !dayHours.open_time || !dayHours.close_time) {
     return { slots: [], reason: 'closed' };
   }
@@ -1913,6 +1944,7 @@ async function findAlternatives(dateIso) {
       .forEach((b) => { (blockedBy[b.date] = blockedBy[b.date] || []).push(b); });
     buRes.data.forEach((b) => { (busyBy[b.date] = busyBy[b.date] || []).push(b); });
 
+    await loadWorkingDays(st, from, to);
     const openOn = (d) => computeSlotsFor(d, calendarBusinessHours, blockedBy[d], busyBy[d], st).slots.length > 0;
 
     if (openOn(dateIso)) return { staff: st, sameDay: true, nextDate: null };
@@ -2164,6 +2196,7 @@ async function generateSlots() {
     fetchBusinessHours().catch(() => ({ error: true })),
     fetchBlockedSlots(state.staff.id, state.date).catch(() => ({ error: true })),
     fetchBusySlots(state.staff.id, state.date).catch(() => ({ error: true })),
+    loadWorkingDays(state.staff, state.date, state.date),
   ]);
   const hours = (!hRes.error && hRes.data && hRes.data.length) ? hRes.data : FALLBACK_BUSINESS_HOURS;
   const blocked = (!bRes.error && bRes.data) ? bRes.data : [];

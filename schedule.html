@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=15">
-    <link rel="stylesheet" href="/css/schedule.css?v=37">
+    <link rel="stylesheet" href="/css/schedule.css?v=38">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -28,6 +28,8 @@
                 <button id="btnServiceColors" class="topbar-menu-item"><i class="fa-solid fa-palette"></i> Colors</button>
                 <button id="btnBlockTime" class="topbar-menu-item"><i class="fa-solid fa-ban"></i> Block Time</button>
                 <button id="btnExtensions" class="topbar-menu-item"><i class="fa-solid fa-boxes-stacked"></i> Extensions <span id="extBadge" class="topbar-menu-badge" hidden></span></button>
+                <button id="btnHano" class="topbar-menu-item"><i class="fa-solid fa-list-check"></i> Hano list <span id="hanoBadge" class="topbar-menu-badge" hidden></span></button>
+                <button id="btnWorkDays" class="topbar-menu-item" hidden><i class="fa-regular fa-calendar-check"></i> Working days</button>
                 <button id="btnFees" class="topbar-menu-item"><i class="fa-solid fa-file-invoice"></i> Cancellation fees <span id="feesBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnOwnerPanel" class="topbar-menu-item" style="display:none;"><i class="fa-solid fa-user-shield"></i> Owner Panel</button>
                 <button id="btnSwitchPin" class="topbar-menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> Switch PIN</button>
@@ -270,7 +272,7 @@
                     Charge the no-show fee
                 </label>
                 <div class="block-field" id="noShowFeeField" hidden>
-                    <label>Amount to invoice (NOK)</label>
+                    <label>Fee (NOK) - mentioned in the message, charged in Hano</label>
                     <input type="number" id="noShowFeeAmount" min="0" step="1" inputmode="numeric" placeholder="e.g. 575" />
                     <span class="block-field-hint" id="noShowFee"></span>
                 </div>
@@ -306,6 +308,58 @@
             </div>
             <p class="block-modal-sub" id="feesIntro"></p>
             <div id="feesList" class="fees-list"></div>
+        </div>
+    </div>
+
+    <!-- HANO LIST
+         This site is the diary; Hano is the till. The day before, someone types
+         the next day's appointments into Hano (Hano then texts the reminder and
+         takes the payment) and ticks each one off here. Anything that changes
+         after it was ticked is flagged until it has been changed in Hano too. -->
+    <div id="hanoModal" class="appt-popup-overlay" style="display:none;">
+        <div class="appt-popup ext-panel">
+            <button type="button" class="appt-popup-close" id="hanoClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title">Hano list</h3>
+            <div class="hano-daynav">
+                <button type="button" class="day-strip-nav-btn" id="hanoPrev" aria-label="Previous day"><i class="fa-solid fa-chevron-left"></i></button>
+                <div class="hano-daylabel" id="hanoDayLabel"></div>
+                <button type="button" class="day-strip-nav-btn" id="hanoNext" aria-label="Next day"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <p class="block-modal-sub" id="hanoSummary"></p>
+            <div id="hanoAttention" class="hano-attention" hidden></div>
+            <div id="hanoList" class="fees-list"></div>
+        </div>
+    </div>
+
+    <!-- WORKING DAYS
+         For stylists who choose their own days (Hadi): not bookable except on
+         the days and hours opened here. Tap days, set the hours, save. A day
+         with appointments on it cannot be removed or shortened past them. -->
+    <div id="workDaysModal" class="appt-popup-overlay" style="display:none;">
+        <div class="appt-popup ext-panel">
+            <button type="button" class="appt-popup-close" id="workDaysClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title">Working days</h3>
+            <div class="block-field" id="workDaysWhoField">
+                <label for="workDaysWho">Stylist</label>
+                <select id="workDaysWho"></select>
+            </div>
+            <div class="hano-daynav">
+                <button type="button" class="day-strip-nav-btn" id="workDaysPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
+                <div class="hano-daylabel" id="workDaysMonth"></div>
+                <button type="button" class="day-strip-nav-btn" id="workDaysNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <p class="block-modal-sub">Tap the days you will work, set your hours, then save. Tap a day again to unselect it.</p>
+            <div class="calendar-weekdays workdays-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+            <div id="workDaysGrid" class="workdays-grid"></div>
+            <div class="workdays-times">
+                <div class="block-field"><label for="workDaysFrom">From</label><input type="time" id="workDaysFrom" value="11:00" step="900" /></div>
+                <div class="block-field"><label for="workDaysTo">To</label><input type="time" id="workDaysTo" value="17:30" step="900" /></div>
+            </div>
+            <div class="noshow-actions">
+                <button type="button" id="workDaysSave" class="owner-action-btn confirm"><i class="fa-solid fa-check"></i> <span id="workDaysSaveLabel">Save for the selected days</span></button>
+                <button type="button" id="workDaysClear" class="owner-action-btn">Remove the selected days</button>
+            </div>
+            <div id="workDaysStatus" class="block-status"></div>
         </div>
     </div>
 
@@ -458,14 +512,15 @@
         </div>
     </div>
 
-    <!-- COMPLETE BOOKING MODAL (captures amount charged) -->
+    <!-- COMPLETE BOOKING MODAL. No amount: the payment is taken in Hano, which
+         is the salon's till (decided 2 December 2026). -->
     <div id="completeModal" class="appt-popup-overlay" style="display:none;">
         <div class="appt-popup">
             <button type="button" class="appt-popup-close" id="completeClose" aria-label="Close">&times;</button>
-            <h3 class="block-modal-title">Complete Appointment</h3>
+            <h3 class="block-modal-title">Mark as done</h3>
             <p class="block-modal-sub" id="completeSub"></p>
-            <div class="block-field"><label>Amount charged (NOK)</label><input type="number" id="completeAmount" min="0" step="1" placeholder="e.g. 3750" /></div>
-            <button type="button" id="btnSaveComplete" class="block-save-btn"><i class="fa-solid fa-flag-checkered"></i> Mark Completed</button>
+            <p class="block-field-hint">The payment is taken in Hano - nothing to enter here.</p>
+            <button type="button" id="btnSaveComplete" class="block-save-btn"><i class="fa-solid fa-flag-checkered"></i> Mark as done</button>
             <div id="completeStatus" class="block-status"></div>
         </div>
     </div>
@@ -525,20 +580,14 @@
                     Send her a confirmation by SMS/email
                 </label>
 
-                <!-- A walk-in is usually being written up after she has already
-                     paid. Without this the booking goes in as upcoming and has
-                     to be found and completed a second time, which is how
-                     takings go unrecorded. -->
+                <!-- A walk-in is often written up after the visit. Marking it done
+                     here saves finding it again later. The payment itself is
+                     taken in Hano, so there is no amount to enter. -->
                 <div class="addbk-paid-box">
                     <label class="block-allday-check">
                         <input type="checkbox" id="addBkPaid" />
-                        She has already paid - record it now
+                        Already done (paid in Hano)
                     </label>
-                    <div class="block-field" id="addBkPaidAmountField" hidden>
-                        <label>Amount charged (NOK)</label>
-                        <input type="number" id="addBkAmount" min="0" step="1" placeholder="e.g. 1150" />
-                        <span class="block-field-hint" id="addBkAmountHint"></span>
-                    </div>
                 </div>
 
                 <button type="button" id="btnSaveAddBooking" class="block-save-btn"><i class="fa-solid fa-plus"></i> Add Booking</button>
@@ -547,7 +596,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=24"></script>
+    <script type="module" src="/js/schedule.js?v=25"></script>
 </body>
 
 </html>

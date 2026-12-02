@@ -2635,3 +2635,114 @@ body.is-moving #gridWrap { padding-bottom: 5rem; }
   white-space: nowrap;
   box-shadow: 0 1px 3px rgba(10,10,20,.25);
 }
+
+/* ───── HANO LIST ─────
+   One row per appointment, grouped by stylist, in the order they get typed
+   into Hano. A row is plain until it is in Hano (ticked), muted once it is,
+   and loud again if it changed after it was ticked - that is the one that
+   would otherwise send a client a reminder for the wrong time. */
+.hano-daynav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.2rem 0 0.6rem;
+}
+.hano-daylabel {
+  flex: 1;
+  text-align: center;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.hano-staff {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sched-text-muted);
+}
+.hano-row {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.85rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 12px;
+  background: var(--sched-surface);
+}
+.hano-row .hano-time { font-weight: 600; min-width: 5.6rem; font-variant-numeric: tabular-nums; }
+.hano-row .hano-main { flex: 1; min-width: 0; }
+.hano-row .hano-main a { color: inherit; }
+.hano-row .hano-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
+.hano-row.is-added { background: #f6f8f6; }
+.hano-row.is-added .hano-time,
+.hano-row.is-added .hano-name { color: var(--sched-text-muted); }
+.hano-row.is-changed { border-color: rgba(194, 94, 75, 0.6); background: #fdf5f3; }
+.hano-row.is-cancelled .hano-name { text-decoration: line-through; }
+.hano-flag { font-size: 0.72rem; font-weight: 600; color: #C25E4B; }
+.hano-done { font-size: 0.72rem; color: #059669; white-space: nowrap; }
+.hano-attention {
+  margin: 0 0 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: #fdf5f3;
+  border: 1px solid rgba(194, 94, 75, 0.45);
+  font-size: 0.82rem;
+}
+.hano-attention button { margin-left: 0.4rem; }
+@media (max-width: 520px) {
+  .hano-row { flex-wrap: wrap; }
+  .hano-row .hano-actions { flex-direction: row; width: 100%; justify-content: flex-end; }
+}
+
+/* ───── WORKING DAYS ───── */
+.workdays-weekdays { margin-top: 0.4rem; }
+.workdays-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 0.8rem;
+}
+.workdays-day {
+  min-height: 3.1rem;
+  padding: 0.25rem 0.15rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 8px;
+  background: var(--sched-surface);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  color: var(--sched-text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.workdays-day .workdays-hours { font-size: 0.58rem; color: #059669; font-weight: 600; }
+.workdays-day.has-hours { background: rgba(5, 150, 105, 0.07); border-color: rgba(5, 150, 105, 0.35); }
+.workdays-day.has-bookings::after { content: '•'; color: var(--sched-accent); font-size: 0.8rem; line-height: 0.6; }
+.workdays-day.selected { outline: 2px solid var(--sched-accent-strong); outline-offset: -2px; background: var(--sched-accent-light); }
+.workdays-day.past { opacity: 0.35; cursor: default; }
+.workdays-blank { min-height: 3.1rem; }
+.workdays-times { display: flex; gap: 0.8rem; }
+.workdays-times .block-field { flex: 1; }
+
+/* A stylist who works by date, on a day or a time they have not opened. */
+.sched-col-off {
+  position: absolute;
+  left: 0; right: 0;
+  background: repeating-linear-gradient(-45deg, rgba(0,0,0,0.035) 0 8px, transparent 8px 16px);
+  pointer-events: none;
+  z-index: 0;
+}
+.sched-col-off-label {
+  position: sticky;
+  top: 0.4rem;
+  display: block;
+  text-align: center;
+  font-size: 0.68rem;
+  color: var(--sched-text-muted);
+  padding-top: 0.4rem;
+}

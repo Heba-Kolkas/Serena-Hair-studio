@@ -9,7 +9,7 @@ import {
   fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, fetchPendingBookingsAdmin, decideBookingAdmin, sendBookingEmail, sendMessage, fetchSmsBalance, fetchPendingCount, fetchRequestHistoryAdmin,
   waiveCancellationFee, unwaiveCancellationFee, setCancellationFee,
   staffCancellationQuote, staffCancelBooking,
-  fetchFeeDecisions, fetchFeeDecisionsCount, createFeeInvoice, markInvoiceSent,
+  fetchFeeDecisions, fetchFeeDecisionsCount,
   staffUpdateBooking, fetchClientNote, setClientNote,
   exportAccounting, exportClients, fetchDailyTotals,
   addExtensionOrder, fetchExtensionOrders, markExtensionsArrived,
@@ -19,6 +19,8 @@ import {
   fetchRevenueAdmin, fetchStaffServicesAdmin, setStaffServicesAdmin,
   fetchStaffHoursOverridesAdmin, upsertStaffHoursOverrideAdmin, deleteStaffHoursOverrideAdmin,
   fetchAddonsAdmin, upsertAddonAdmin, deleteAddonAdmin, fetchServiceAddonsAdmin, setAddonServicesAdmin,
+  settleCancellationFee, fetchHanoList, setHano, fetchHanoStatus, completeBookingStaff,
+  fetchWorkingDays, setWorkingDays, clearWorkingDays,
 } from '/js/supabase-client.js';
 
 const PIN_KEY = 'ss_staff_pin';
@@ -251,7 +253,6 @@ const rescheduleAvailability = document.getElementById('rescheduleAvailability')
 const completeModal = document.getElementById('completeModal');
 const completeClose = document.getElementById('completeClose');
 const completeSub = document.getElementById('completeSub');
-const completeAmount = document.getElementById('completeAmount');
 const btnSaveComplete = document.getElementById('btnSaveComplete');
 const completeStatus = document.getElementById('completeStatus');
 const addBookingModal = document.getElementById('addBookingModal');
@@ -267,9 +268,6 @@ const addBkNotes = document.getElementById('addBkNotes');
 const addBkNotify = document.getElementById('addBkNotify');
 const btnSaveAddBooking = document.getElementById('btnSaveAddBooking');
 const addBkPaid = document.getElementById('addBkPaid');
-const addBkPaidAmountField = document.getElementById('addBkPaidAmountField');
-const addBkAmount = document.getElementById('addBkAmount');
-const addBkAmountHint = document.getElementById('addBkAmountHint');
 const addBkStatus = document.getElementById('addBkStatus');
 const historySearchInput = document.getElementById('historySearchInput');
 const historySearchClear = document.getElementById('historySearchClear');
@@ -307,6 +305,9 @@ let currentBusinessHours = FALLBACK_BUSINESS_HOURS_SCHED;
 let currentHoursOverrides = FALLBACK_HOURS_OVERRIDES_SCHED;
 let currentBookings = [];
 let currentBlocked = [];
+// Days and hours opened by stylists who choose their own days (Hadi), for the
+// loaded window. Outside them his column is hatched as "not working".
+let currentWorkingDays = [];
 let historyBookings = null;
 let searchResults = null; // non-null while a search query is active
 let viewMode = 'upcoming';
@@ -989,6 +990,25 @@ function nowLabelHtml(gridStart, gridEnd) {
   return `<div class="sched-now-time" style="top:${top}px;">${minutesToTimeStr(nowMin)}</div>`;
 }
 
+/** For a stylist who chooses their own days (Hadi): hatch the part of the
+ *  column he has not opened, so nobody books him there by mistake. Only a
+ *  hint - a booking made by hand can still go there, as elsewhere. */
+function offHoursHtml(staff, gridStart, gridEnd) {
+  if (!staff.works_by_date) return { html: '', wholeDay: false };
+  const day = currentWorkingDays.find((w) => w.staff_id === staff.id && w.date === selectedDate);
+  const band = (from, to, label) => {
+    const a = Math.max(from, gridStart);
+    const b = Math.min(to, gridEnd);
+    if (b <= a) return '';
+    return `<div class="sched-col-off" style="top:${(a - gridStart) * PX_PER_MIN}px;height:${(b - a) * PX_PER_MIN}px;">${
+      label ? `<span class="sched-col-off-label">${label}</span>` : ''}</div>`;
+  };
+  if (!day) return { html: band(gridStart, gridEnd, 'Not working'), wholeDay: true };
+  const s = timeToMinutes(fmtTime(day.start_time));
+  const e = timeToMinutes(fmtTime(day.end_time));
+  return { html: band(gridStart, s, '') + band(e, gridEnd, ''), wholeDay: false };
+}
+
 function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
   const gridHeight = (gridEnd - gridStart) * PX_PER_MIN;
   // Hassan and Kani can both be double-booked by hand, so both columns keep
@@ -1005,14 +1025,16 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
   const laneCount = positioned.length
     ? Math.max(minLanes, ...positioned.map((b) => Math.round(100 / (b.widthPct || 100))))
     : minLanes;
+  const off = offHoursHtml(staff, gridStart, gridEnd);
   return `
     <div class="sched-col" data-staff="${staff.id}">
       <div class="sched-col-header">${staff.name}</div>
       <div class="sched-col-body" data-lanes="${laneCount}" style="height:${gridHeight}px;">
         ${hourLinesHtml(gridStart, gridEnd)}
         ${laneDividersHtml(laneCount)}
+        ${off.html}
         ${blocked.map((s) => unavailBlockHtml(s, gridStart)).join('')}
-        ${!bookings.length && !blocked.length ? '<div class="sched-col-empty">No appointments</div>' : ''}
+        ${!bookings.length && !blocked.length && !off.wholeDay ? '<div class="sched-col-empty">No appointments</div>' : ''}
         ${positioned.map((b) => blockHtml(b, gridStart)).join('')}
         ${nowLineHtml(gridStart, gridEnd)}
       </div>
@@ -1113,23 +1135,17 @@ function expectedLabel(b) {
 // The pre-fill follows the same rule as Add Booking: a fixed price is filled
 // in because it is what she owes, but a "from" price is a floor, not a
 // figure, and must never sit in the box waiting to be accepted by mistake.
+// Decided 2 December 2026: the payment is taken in Hano, the salon's till, so
+// nothing about money is entered here any more - "Done" just closes the visit.
+// It used to ask for the amount and call an owner-only function, which meant a
+// stylist on the staff PIN could not save it at all.
 function paidBox(b) {
-  const estimate = b.expected_total == null || b.expected_total_is_estimate;
-  const value = estimate ? '' : String(Number(b.expected_total));
-  const hint = b.expected_total == null
-    ? 'Enter what she paid.'
-    : (b.expected_total_is_estimate
-        ? 'Listed from ' + Number(b.expected_total).toLocaleString('nb-NO') + ' NOK - enter what she actually paid.'
-        : 'The listed price. Change it if she paid something else.');
   return `
     <div class="popup-paid-box">
-      <div class="popup-paid-title"><i class="fa-solid fa-cash-register"></i> Record the payment</div>
-      <label class="popup-paid-label" for="popupPaidAmount">Amount charged (NOK)</label>
-      <input type="number" id="popupPaidAmount" class="popup-paid-input" min="0" step="1"
-             inputmode="numeric" placeholder="e.g. 1150" value="${value}" />
-      <span class="popup-paid-hint">${hint}</span>
+      <div class="popup-paid-title"><i class="fa-solid fa-cash-register"></i> Take the payment in Hano</div>
+      <span class="popup-paid-hint">When she has paid in Hano, mark the visit as done.</span>
       <button type="button" class="popup-paid-btn" id="popupPaidBtn">
-        <i class="fa-solid fa-flag-checkered"></i> Paid &amp; done
+        <i class="fa-solid fa-flag-checkered"></i> Done
       </button>
       <div class="popup-paid-status" id="popupPaidStatus"></div>
     </div>`;
@@ -1174,7 +1190,7 @@ function openPopup(id) {
       ? `<div class="popup-paid-done"><i class="fa-solid fa-circle-check"></i> Paid &middot; <strong>${escHtml(money(b.amount_charged))}</strong></div>`
       : ''}
     ${b.status === 'completed' && b.amount_charged == null
-      ? '<div class="popup-paid-missing"><i class="fa-solid fa-triangle-exclamation"></i> Completed, but no amount was recorded - this visit is not in the revenue.</div>'
+      ? '<div class="popup-paid-done"><i class="fa-solid fa-circle-check"></i> Done · paid in Hano</div>'
       : ''}
     ${awaitingPayment ? paidBox(b) : ''}
     ${b.status !== 'cancelled' && b.status !== 'completed'
@@ -1257,20 +1273,12 @@ function openPopup(id) {
   });
   const paidBtn = document.getElementById('popupPaidBtn');
   if (paidBtn) {
-    const amountEl = document.getElementById('popupPaidAmount');
     const statusEl = document.getElementById('popupPaidStatus');
-    const submitPaid = async () => {
-      const amount = parseFloat(amountEl.value);
-      if (!Number.isFinite(amount) || amount < 0) {
-        statusEl.textContent = 'Enter what she paid first.';
-        statusEl.style.color = '#dc2626';
-        amountEl.focus();
-        return;
-      }
+    paidBtn.addEventListener('click', async () => {
       paidBtn.disabled = true;
       statusEl.textContent = 'Saving…';
       statusEl.style.color = 'var(--sched-text-muted)';
-      const { error } = await completeBookingAdmin({ pin: currentPin, bookingId: b.id, amountCharged: amount });
+      const { error } = await completeBookingStaff({ pin: currentPin, bookingId: b.id });
       if (error && !String(b.id).startsWith('demo-')) {
         paidBtn.disabled = false;
         statusEl.textContent = 'Could not save: ' + error.message;
@@ -1278,17 +1286,13 @@ function openPopup(id) {
         return;
       }
       b.status = 'completed';
-      b.amount_charged = amount;
       const fb = currentBookings.find((x) => x.id === b.id);
-      if (fb) { fb.status = 'completed'; fb.amount_charged = amount; }
-      statusEl.textContent = '✓ ' + amount.toLocaleString('nb-NO') + ' NOK recorded.';
+      if (fb) fb.status = 'completed';
+      statusEl.textContent = '✓ Done.';
       statusEl.style.color = '#059669';
       renderGrid();
-      setTimeout(closePopup, 900);
-    };
-    paidBtn.addEventListener('click', submitPaid);
-    // Enter is what a hand already on the number pad reaches for.
-    amountEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitPaid(); } });
+      setTimeout(closePopup, 700);
+    });
   }
   const moveBtn = document.getElementById('popupMove');
   if (moveBtn) moveBtn.addEventListener('click', () => { closePopup(); startMoveMode(b); });
@@ -1939,8 +1943,8 @@ function openNoShowNotice(booking) {
   feeField.hidden = true;
   feeAmount.value = fee != null ? String(fee) : '';
   feeHint.textContent = fee != null
-    ? `Half of ${Number(booking.expected_total).toLocaleString('nb-NO')} NOK, which is what the policy says. Change it if you want to charge something else.`
-    : 'This service has no fixed price, so there is no half to work from - enter what you want to invoice.';
+    ? `Half of ${Number(booking.expected_total).toLocaleString('nb-NO')} NOK, which is what the policy says. The message tells her the amount; you charge it in Hano.`
+    : 'This service has no fixed price, so there is no half to work from - enter the amount. You charge it in Hano.';
   syncNoShowFee();
 
   const mail = document.getElementById('noShowSend');
@@ -1957,7 +1961,7 @@ function syncNoShowFee() {
   const label = document.getElementById('noShowSendLabel');
   if (!charge || !feeField || !label) return;
   feeField.hidden = !charge.checked;
-  label.textContent = charge.checked ? 'Send the message and the invoice' : 'Send her a message';
+  label.textContent = charge.checked ? 'Send the message, with the fee' : 'Send her a message';
 }
 function closeNoShowNotice() {
   const modal = document.getElementById('noShowModal');
@@ -2085,6 +2089,7 @@ function feeRowHtml(r, canWaive) {
 
   let state = '';
   if (r.fee_waived) state = '<span class="ext-deposit paid">Not charged</span>';
+  else if (r.fee_settled) state = '<span class="ext-deposit paid"><i class="fa-solid fa-circle-check"></i> Charged in Hano</span>';
   else if (r.invoice_id) {
     state = r.invoice_status === 'paid'
       ? '<span class="ext-deposit paid"><i class="fa-solid fa-circle-check"></i> Paid</span>'
@@ -2093,18 +2098,14 @@ function feeRowHtml(r, canWaive) {
         : '<span class="ext-deposit unpaid">Invoice made, not sent</span>');
   }
 
-  // No fixed price means no half to work from, so the amount is typed rather
-  // than assumed. The button stays disabled until it is.
-  const needsAmount = !r.invoice_id && (r.cancellation_fee == null || Number(r.cancellation_fee) <= 0);
-
+  // The fee itself is charged in Hano (an invoice there, or added to her next
+  // visit) - since 2 December 2026 this system sends no invoices. Here it is
+  // only recorded once that has been done, or written off.
   let actions = '';
   if (feesView === 'pending') {
     actions = `<div class="owner-booking-actions" style="margin-top:0.5rem;">
-      ${needsAmount
-        ? `<input type="number" class="fees-amount" data-fee-amount="${escHtml(r.booking_id)}" min="1" step="1" inputmode="numeric" placeholder="Amount (NOK)" />`
-        : ''}
-      <button type="button" class="owner-action-btn confirm" data-fee-send="${escHtml(r.booking_id)}">
-        <i class="fa-solid fa-paper-plane"></i> Send invoice</button>
+      <button type="button" class="owner-action-btn confirm" data-fee-settle="${escHtml(r.booking_id)}">
+        <i class="fa-solid fa-circle-check"></i> Charged in Hano</button>
       ${canWaive
         ? `<button type="button" class="owner-action-btn" data-fee-waive="${escHtml(r.booking_id)}">Don't charge</button>`
         : '<span class="block-field-hint">Only the owner can write a fee off.</span>'}
@@ -2120,7 +2121,6 @@ function feeRowHtml(r, canWaive) {
       ? '<div class="owner-booking-meta"><em>This service has no fixed price, so there is no half to work from - name the amount.</em></div>'
       : ''}
     ${state ? `<div class="owner-booking-meta" style="margin-top:0.3rem;">${state}</div>` : ''}
-    ${r.customer_email ? '' : '<div class="req-mail-warn">No email address on this booking - nothing can be sent. Ring her.</div>'}
     ${actions}
     <div class="block-status" data-fee-status="${escHtml(r.booking_id)}"></div>
   </div>`;
@@ -2131,8 +2131,8 @@ async function refreshFees() {
   const intro = document.getElementById('feesIntro');
   list.innerHTML = '<p class="owner-booking-meta">Loading…</p>';
   intro.textContent = feesView === 'pending'
-    ? 'Nobody is charged automatically. Each of these is a decision.'
-    : 'Fees already invoiced or written off.';
+    ? 'Nobody is charged automatically. To charge one, do it in Hano, then press "Charged in Hano" here.'
+    : 'Fees charged in Hano, invoiced earlier, or written off.';
 
   const { data, error } = await fetchFeeDecisions({ pin: currentPin, view: feesView });
   if (error) {
@@ -2159,82 +2159,25 @@ async function refreshFees() {
 function wireFeeButtons(root, rows) {
   const byId = (id) => rows.find((r) => r.booking_id === id);
 
-  root.querySelectorAll('[data-fee-send]').forEach((btn) => {
+  // Charged in Hano: recorded here so the fee stops asking for a decision.
+  root.querySelectorAll('[data-fee-settle]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const id = btn.dataset.feeSend;
-      const r = byId(id);
+      const id = btn.dataset.feeSettle;
+      if (!byId(id)) return;
       const status = root.querySelector(`[data-fee-status="${id}"]`);
-      if (!r) return;
-      if (!r.customer_email) {
-        status.textContent = 'No email address on this booking.';
-        status.style.color = '#dc2626';
-        return;
-      }
-      const amountEl = root.querySelector(`[data-fee-amount="${id}"]`);
-      let amount = r.cancellation_fee;
-      if (amountEl) {
-        amount = parseFloat(amountEl.value);
-        if (!Number.isFinite(amount) || amount <= 0) {
-          status.textContent = 'Enter the amount to invoice first.';
-          status.style.color = '#dc2626';
-          amountEl.focus();
-          return;
-        }
-      }
-
       root.querySelectorAll('button').forEach((b) => (b.disabled = true));
-      status.textContent = 'Creating the invoice…';
+      status.textContent = 'Saving…';
       status.style.color = 'var(--sched-text-muted)';
-
-      // The record first, then the mail, then the stamp. A send that fails
-      // leaves a real invoice with sent_at still null, so the row goes on
-      // saying it needs sending and pressing again resends rather than
-      // billing her a second time.
-      const { data: inv, error: invErr } = await createFeeInvoice({
-        pin: currentPin, bookingId: id, amount: amountEl ? amount : null,
-      });
-      if (invErr) {
-        status.textContent = 'Could not create the invoice: ' + invErr.message;
+      const { error } = await settleCancellationFee({ pin: currentPin, bookingId: id });
+      if (error) {
+        status.textContent = 'Could not save: ' + error.message;
         status.style.color = '#dc2626';
         root.querySelectorAll('button').forEach((b) => (b.disabled = false));
         return;
       }
-
-      status.textContent = 'Sending…';
-      const res = await sendMessage({
-        pin: currentPin,
-        bookingId: id,
-        key: 'invoice',
-        lang: 'no',
-        email: r.customer_email,
-        phone: r.customer_phone,
-        smsConsent: r.sms_consent !== false,
-        context: {
-          customerName: r.customer_name,
-          serviceName: r.service_name,
-          staffName: r.staff_name || '',
-          date: r.appointment_date,
-          startTime: fmtTime(r.start_time),
-          invoiceAmount: Number((inv && inv.amount) || amount),
-          invoiceReason: r.reason,
-        },
-      });
-
-      if (res && res.sent) {
-        await markInvoiceSent({ pin: currentPin, id: inv.id });
-        status.textContent = '✓ Invoice sent.';
-        status.style.color = '#059669';
-        setTimeout(() => { refreshFees(); refreshFeesBadge(); }, 1200);
-      } else {
-        // The invoice exists and is correct; only the mail failed. Said
-        // plainly, because the money is now owed whether or not she has been
-        // told, and somebody has to tell her.
-        status.innerHTML = `Invoice made, but nothing was sent: ${escHtml((res && res.reason) || 'unknown')}`
-          + `<div class="req-mail-warn">Press again to retry, or ring her: `
-          + `<a href="tel:${escHtml(r.customer_phone)}">${escHtml(r.customer_phone)}</a></div>`;
-        status.style.color = '#b45309';
-        root.querySelectorAll('button').forEach((b) => (b.disabled = false));
-      }
+      status.textContent = '✓ Marked as charged in Hano.';
+      status.style.color = '#059669';
+      setTimeout(() => { refreshFees(); refreshFeesBadge(); }, 900);
     });
   });
 
@@ -2376,24 +2319,17 @@ function closeCancelModal() {
   cancelTarget = null;
 }
 
-// ── COMPLETE BOOKING MODAL ── (captures amount_charged — see 0001's comment on that column)
+// ── COMPLETE BOOKING MODAL ──
+// No amount since 2 December 2026: the payment is taken in Hano, so marking a
+// visit done here is only that.
 let completeBookingTarget = null;
 function openCompleteModal(booking) {
   completeBookingTarget = booking;
   const addonPart = booking.addons ? ` + ${booking.addons}` : '';
-  const expected = expectedLabel(booking);
-  completeSub.textContent = `${booking.customer_name} - ${booking.service_name}${addonPart}`
-    + (expected ? ` · expected ${expected}` : '');
-  // Prefilled with what the booking said it would cost, so completing a
-  // normal visit is one click and anything that differs is a deliberate
-  // edit rather than a number typed from memory. Estimates (consultation or
-  // range-priced work) are left blank — their floor isn't a real quote.
-  completeAmount.value = (booking.expected_total != null && !booking.expected_total_is_estimate)
-    ? String(Number(booking.expected_total))
-    : '';
+  completeSub.textContent = `${booking.customer_name} - ${booking.service_name}${addonPart}`;
   completeStatus.textContent = '';
   completeModal.style.display = 'flex';
-  completeAmount.focus();
+  btnSaveComplete.focus();
 }
 
 function closeCompleteModal() { completeModal.style.display = 'none'; completeBookingTarget = null; }
@@ -2401,10 +2337,8 @@ completeClose.addEventListener('click', closeCompleteModal);
 completeModal.addEventListener('click', (e) => { if (e.target === completeModal) closeCompleteModal(); });
 btnSaveComplete.addEventListener('click', async () => {
   if (!completeBookingTarget) return;
-  const amount = parseFloat(completeAmount.value);
-  if (isNaN(amount) || amount < 0) { completeStatus.textContent = 'Enter a valid amount.'; completeStatus.style.color = '#dc2626'; return; }
   completeStatus.textContent = 'Saving…'; completeStatus.style.color = 'var(--sched-text-muted)';
-  const { error } = await completeBookingAdmin({ pin: currentPin, bookingId: completeBookingTarget.id, amountCharged: amount });
+  const { error } = await completeBookingStaff({ pin: currentPin, bookingId: completeBookingTarget.id });
   if (error) { completeStatus.textContent = 'Error: ' + error.message; completeStatus.style.color = '#dc2626'; return; }
   completeStatus.textContent = '✓ Completed.'; completeStatus.style.color = '#059669';
   setTimeout(() => { closeCompleteModal(); switchOwnerTab(ownerActiveTab); }, 500);
@@ -2488,24 +2422,15 @@ btnSaveAddBooking.addEventListener('click', async () => {
   // booking sits as upcoming and has to be found and completed a second time,
   // which is how takings go unrecorded.
   if (addBkPaid.checked) {
-    const amount = parseFloat(addBkAmount.value);
-    if (!Number.isFinite(amount) || amount < 0) {
-      addBkStatus.textContent = 'Booked, but the amount was not a number - complete it from the schedule to record what she paid.';
-      addBkStatus.style.color = '#b45309';
-      setTimeout(() => { closeAddBookingModal(); switchOwnerTab(ownerActiveTab); }, 2500);
-      return;
-    }
     const created = (data && (Array.isArray(data) ? data[0] : data)) || null;
     if (created && created.id) {
-      const { error: payErr } = await completeBookingAdmin({
-        pin: currentPin, bookingId: created.id, amountCharged: amount,
-      });
-      if (payErr) {
-        addBkStatus.textContent = 'Booked, but recording the payment failed: ' + payErr.message;
+      const { error: doneErr } = await completeBookingStaff({ pin: currentPin, bookingId: created.id });
+      if (doneErr) {
+        addBkStatus.textContent = 'Booked, but marking it done failed: ' + doneErr.message;
         addBkStatus.style.color = '#b45309';
         return;
       }
-      addBkStatus.textContent = '✓ Booked and paid, ' + amount.toLocaleString('nb-NO') + ' NOK recorded.';
+      addBkStatus.textContent = '✓ Booked and marked done.';
       addBkStatus.style.color = '#059669';
       setTimeout(() => { closeAddBookingModal(); switchOwnerTab(ownerActiveTab); }, 900);
       return;
@@ -2515,29 +2440,6 @@ btnSaveAddBooking.addEventListener('click', async () => {
   addBkStatus.textContent = '✓ Booked.'; addBkStatus.style.color = '#059669';
   setTimeout(() => { closeAddBookingModal(); switchOwnerTab(ownerActiveTab); }, 500);
 });
-
-// The amount box only appears once she is marked as paid, and it is pre-filled
-// with the service's own price - except where that price is a "from" figure,
-// which is a floor rather than a real amount and must not sit there waiting to
-// be accepted by mistake.
-function syncAddBkPaidField() {
-  addBkPaidAmountField.hidden = !addBkPaid.checked;
-  if (!addBkPaid.checked) return;
-  const svc = (addBkServicesSource || []).find((x) => String(x.id) === String(addBkService.value));
-  if (!svc) { addBkAmount.value = ''; addBkAmountHint.textContent = ''; return; }
-  const isEstimate = svc.price_is_from || svc.price_on_consultation || svc.price_to != null;
-  if (isEstimate) {
-    addBkAmount.value = '';
-    addBkAmountHint.textContent = svc.price_on_consultation
-      ? 'Quoted at consultation - enter what she actually paid.'
-      : 'Listed from ' + Number(svc.price_from || 0).toLocaleString('nb-NO') + ' NOK - enter what she actually paid.';
-  } else {
-    addBkAmount.value = svc.price_from != null ? String(Number(svc.price_from)) : '';
-    addBkAmountHint.textContent = 'The listed price. Change it if she paid something else.';
-  }
-}
-addBkPaid.addEventListener('change', syncAddBkPaidField);
-addBkService.addEventListener('change', () => { if (addBkPaid.checked) syncAddBkPaidField(); });
 
 // ── SERVICE COLORS MODAL ──
 function renderColorsList() {
@@ -3305,8 +3207,9 @@ async function renderOwnerExportTab() {
     <div class="export-card">
       <div class="export-card-title">Accounting</div>
       <p class="export-card-note">
-        What was sold, when, by whom and for how much. <strong>No names, phone numbers or
-        emails</strong> - this is the file for your accountant, and it is safe to keep or send on.
+        Every appointment, when and with whom. <strong>No names, phone numbers or emails</strong>.
+        Amounts are only filled in for visits before 2 December 2026 - since then the money is in
+        Hano, which sends it to Tripletex.
       </p>
       <button type="button" class="owner-action-btn" id="expAccounting">
         <i class="fa-solid fa-file-arrow-down"></i> Download accounting file
@@ -3329,8 +3232,8 @@ async function renderOwnerExportTab() {
 
     <h4 class="owner-section-title" style="margin-top:2rem;">End of day</h4>
     <p class="export-card-note" style="margin-bottom:0.9rem;">
-      Compare each day against the card terminal's own end-of-day report. One number against one
-      number - if they match, every booking that day is right.
+      Since 2 December 2026 the end of day is Hano's Z report - payments are taken there, so
+      Tripletex gets its figures from Hano. The days below are from before that.
     </p>
     <div id="expTotals" class="owner-list"></div>
   `;
@@ -3709,6 +3612,11 @@ const REVENUE_PERIODS = [
 ];
 async function renderOwnerRevenueTab() {
   ownerTabContent.innerHTML = `
+    <p class="hano-attention" style="background:var(--sched-accent-light);border-color:var(--sched-border);">
+      <i class="fa-solid fa-circle-info"></i> Payments are taken in Hano, so that is where the money is:
+      <strong>Payment → Reports → Sales report ordered by hairdresser</strong>.
+      Amounts below are only from visits recorded here before 2 December 2026.
+    </p>
     ${ownerPillRowHtml({ id: 'revPeriodPills', active: 'month', options: REVENUE_PERIODS })}
     <div class="revenue-range-row">
       <span class="revenue-range-sep">or a custom range -</span>
@@ -4347,6 +4255,7 @@ async function loadStaff() {
   const { data, error } = await fetchBookableStaff();
   const rows = !error && data && data.length ? data.filter((s) => s.bookable !== false) : null;
   currentStaff = rows && rows.length ? rows : FALLBACK_STAFF;
+  syncWorkDaysButton();
 }
 async function loadServices() {
   const { data, error } = await fetchActiveServices();
@@ -4368,12 +4277,14 @@ async function loadHours() {
 
 async function loadWindow(pin, dateFrom, dateTo) {
   windowFrom = dateFrom; windowTo = dateTo;
-  const [scheduleRes, blockedRes] = await Promise.all([
+  const [scheduleRes, blockedRes, workRes] = await Promise.all([
     fetchStaffSchedule({ pin, dateFrom, dateTo }),
     fetchBlockedSlotsRange(dateFrom, dateTo),
+    fetchWorkingDays({ from: dateFrom, to: dateTo }).catch(() => ({ error: true })),
   ]);
   currentBookings = !scheduleRes.error && scheduleRes.data ? scheduleRes.data : fallbackWindowBookings(todayStr());
   currentBlocked = !blockedRes.error && blockedRes.data ? blockedRes.data : [];
+  currentWorkingDays = !workRes.error && workRes.data ? workRes.data : [];
   renderPills();
 }
 
@@ -4463,6 +4374,8 @@ function enterApp(pin, pendingWindow) {
     // otherwise be invisible until someone happened to open it. The badge is
     // the only thing that says it is there.
     refreshFeesBadge();
+    refreshHanoBadge();
+    syncWorkDaysButton();
     startAutoRefresh();
   });
 }
@@ -4489,6 +4402,7 @@ async function refreshNow() {
     await loadWindow(currentPin, windowFrom, windowTo);
     renderGrid();
     await refreshRequestBanner();
+    refreshHanoBadge();
   } catch (e) { /* a failed poll is not worth interrupting anyone over */ }
 }
 
@@ -5186,10 +5100,10 @@ document.getElementById('noShowSend').addEventListener('click', async () => {
   const btn = document.getElementById('noShowSend');
   const charge = document.getElementById('noShowCharge').checked;
   const feeAmount = parseFloat(document.getElementById('noShowFeeAmount').value);
-  // Asked to invoice, but with nothing to invoice for. Better to stop here
-  // than to send a client a bill with no figure on it.
+  // Asked to mention a fee, but with no figure. Better to stop here than to
+  // tell a client she owes something without saying what.
   if (charge && (!Number.isFinite(feeAmount) || feeAmount <= 0)) {
-    status.textContent = 'Enter the amount to invoice, or untick the fee.';
+    status.textContent = 'Enter the fee, or untick it.';
     status.style.color = '#dc2626';
     document.getElementById('noShowFeeAmount').focus();
     return;
@@ -5202,14 +5116,14 @@ document.getElementById('noShowSend').addEventListener('click', async () => {
   // ever accepted 'confirmed' and 'rejected', so a no-show notice sent through
   // it came back a 400. send-message knows all thirteen messages.
   //
-  // Two different letters. Without a fee it is the notice - we missed you,
-  // ring us. With one it is the invoice, a document with an amount and the
-  // salon's org number on it. The recipient should never have to work out
-  // which of the two she has been sent.
+  // Always the notice - we missed you, ring us. With a fee ticked it also
+  // states the amount under the cancellation policy. Never an invoice: since
+  // 2 December 2026 the fee is charged in Hano, the salon's till, so this
+  // system sends no invoices of its own.
   const res = await sendMessage({
     pin: currentPin,
     bookingId: noShowTarget.id,
-    key: charge ? 'invoice' : 'no_show_notice',
+    key: 'no_show_notice',
     lang: 'no',
     email: noShowTarget.customer_email,
     phone: noShowTarget.customer_phone,
@@ -5221,13 +5135,13 @@ document.getElementById('noShowSend').addEventListener('click', async () => {
       date: noShowTarget.date,
       startTime: fmtTime(noShowTarget.start_time),
       note: document.getElementById('noShowNote').value.trim(),
-      ...(charge ? { invoiceAmount: feeAmount, invoiceReason: 'no_show' } : {}),
+      ...(charge ? { cancellationFee: feeAmount } : {}),
     },
   });
 
   if (res && res.sent) {
     status.textContent = charge
-      ? '✓ Sent, with the ' + feeAmount.toLocaleString('nb-NO') + ' NOK invoice.'
+      ? '✓ Sent, mentioning the ' + feeAmount.toLocaleString('nb-NO') + ' NOK fee. Charge it in Hano.'
       : '✓ Sent.';
     status.style.color = '#059669';
     setTimeout(closeNoShowNotice, 1200);
@@ -5237,6 +5151,317 @@ document.getElementById('noShowSend').addEventListener('click', async () => {
     btn.disabled = false;
   }
 });
+
+// ── HANO LIST ──
+// This site is the diary and Hano is the till (decided 2 December 2026). The
+// day before, someone types the next day's appointments into Hano - Hano then
+// texts the reminder and takes the payment - and ticks each one off here. One
+// that changes after it was ticked is flagged until it has been changed in
+// Hano too; a cancelled one stays until it has been removed there. The same
+// list goes to the salon by email at 16:00 (Edge Function hano-mail).
+let hanoDate = null;
+let hanoNextDates = [];
+let hanoNeedsUpdate = 0;
+
+async function refreshHanoBadge() {
+  const badge = document.getElementById('hanoBadge');
+  if (!badge || !currentPin) return;
+  const { data, error } = await fetchHanoStatus({ pin: currentPin });
+  const row = !error && data ? (Array.isArray(data) ? data[0] : data) : null;
+  if (!row) { badge.hidden = true; return; }
+  hanoNextDates = row.next_dates || [];
+  hanoNeedsUpdate = Number(row.needs_update || 0);
+  const n = hanoNeedsUpdate + Number(row.not_added || 0);
+  badge.hidden = !n;
+  badge.textContent = n || '';
+}
+
+function hanoDayLabel(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  const tomorrow = addDays(todayStr(), 1);
+  const prefix = iso === todayStr() ? 'Today · ' : iso === tomorrow ? 'Tomorrow · ' : '';
+  return prefix + d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+const HANO_CHANGE_TEXT = {
+  cancelled: 'Cancelled after it went into Hano - remove it there',
+  moved: 'Moved after it went into Hano - change it there',
+  edited: 'Changed after it went into Hano - update it there',
+};
+
+function hanoRowHtml(r) {
+  const cancelled = r.status === 'cancelled';
+  const added = !!r.hano_added_at;
+  const changed = added && !!r.hano_changed_at;
+  const cls = ['hano-row', changed ? 'is-changed' : (added ? 'is-added' : ''), cancelled ? 'is-cancelled' : ''].join(' ');
+  let action;
+  if (changed && cancelled) {
+    action = `<button type="button" class="owner-action-btn confirm" data-hano-off="${escHtml(r.id)}">Removed from Hano</button>`;
+  } else if (changed) {
+    action = `<button type="button" class="owner-action-btn confirm" data-hano-on="${escHtml(r.id)}">Updated in Hano</button>`;
+  } else if (added) {
+    action = `<span class="hano-done"><i class="fa-solid fa-circle-check"></i> In Hano</span>
+              <button type="button" class="owner-action-btn" data-hano-off="${escHtml(r.id)}">Undo</button>`;
+  } else {
+    action = `<button type="button" class="owner-action-btn confirm" data-hano-on="${escHtml(r.id)}"><i class="fa-solid fa-check"></i> Added to Hano</button>`;
+  }
+  return `<div class="${cls}">
+    <div class="hano-time">${fmtTime(r.start_time)}–${fmtTime(r.end_time)}</div>
+    <div class="hano-main">
+      <div><strong class="hano-name">${escHtml(r.customer_name)}</strong>${r.customer_phone
+        ? ` · <a href="tel:${escHtml(r.customer_phone)}">${escHtml(r.customer_phone)}</a>` : ''}</div>
+      <div class="owner-booking-meta">${escHtml(r.service_name)}${r.addons ? ' + ' + escHtml(r.addons) : ''}${
+        r.booking_ref ? ' · #' + escHtml(String(r.booking_ref).toUpperCase()) : ''}</div>
+      ${r.notes ? `<div class="owner-booking-meta"><em>${escHtml(r.notes)}</em></div>` : ''}
+      ${changed ? `<div class="hano-flag"><i class="fa-solid fa-triangle-exclamation"></i> ${HANO_CHANGE_TEXT[r.hano_change] || HANO_CHANGE_TEXT.edited}</div>` : ''}
+    </div>
+    <div class="hano-actions">${action}</div>
+  </div>`;
+}
+
+async function renderHanoList() {
+  const list = document.getElementById('hanoList');
+  const summary = document.getElementById('hanoSummary');
+  const attention = document.getElementById('hanoAttention');
+  document.getElementById('hanoDayLabel').textContent = hanoDayLabel(hanoDate);
+  list.innerHTML = '<p class="owner-booking-meta">Loading…</p>';
+  summary.textContent = '';
+
+  const { data, error } = await fetchHanoList({ pin: currentPin, date: hanoDate });
+  if (error) {
+    list.innerHTML = `<p class="req-mail-warn">Could not load the list: ${escHtml(error.message)}</p>`;
+    return;
+  }
+  const rows = data || [];
+  const toAdd = rows.filter((r) => r.status !== 'cancelled' && !r.hano_added_at).length;
+  const toUpdate = rows.filter((r) => r.hano_added_at && r.hano_changed_at).length;
+  if (!rows.length) {
+    summary.textContent = 'Nothing booked for this day - nothing to put into Hano.';
+  } else if (!toAdd && !toUpdate) {
+    summary.textContent = 'All in Hano. Nothing left to do for this day.';
+  } else {
+    summary.textContent = [
+      toAdd ? `${toAdd} to add to Hano` : '',
+      toUpdate ? `${toUpdate} to change in Hano` : '',
+    ].filter(Boolean).join(' · ');
+  }
+
+  // Changes on other days are easy to miss when stepping through one day at a
+  // time, so the total is said here too (the alert emails name each one).
+  const elsewhere = hanoNeedsUpdate - toUpdate;
+  attention.hidden = elsewhere <= 0;
+  if (elsewhere > 0) {
+    attention.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${elsewhere} appointment${elsewhere === 1 ? '' : 's'} on other days changed after going into Hano. The "Update Hano" emails say which.`;
+  }
+
+  let html = '';
+  let lastStaff = null;
+  rows.forEach((r) => {
+    if (r.staff_name !== lastStaff) {
+      html += `<div class="hano-staff">${escHtml(r.staff_name)}</div>`;
+      lastStaff = r.staff_name;
+    }
+    html += hanoRowHtml(r);
+  });
+  list.innerHTML = html;
+
+  list.querySelectorAll('[data-hano-on], [data-hano-off]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const added = !!btn.dataset.hanoOn;
+      const id = btn.dataset.hanoOn || btn.dataset.hanoOff;
+      list.querySelectorAll('button').forEach((b) => (b.disabled = true));
+      const { error: err } = await setHano({ pin: currentPin, bookingId: id, added });
+      if (err) {
+        list.querySelectorAll('button').forEach((b) => (b.disabled = false));
+        summary.textContent = 'Could not save: ' + err.message;
+        return;
+      }
+      await refreshHanoBadge();
+      renderHanoList();
+    });
+  });
+}
+
+async function openHanoModal() {
+  if (!hanoNextDates.length) await refreshHanoBadge();
+  hanoDate = hanoNextDates[0] || addDays(todayStr(), 1);
+  document.getElementById('hanoModal').style.display = 'flex';
+  renderHanoList();
+}
+function closeHanoModal() { document.getElementById('hanoModal').style.display = 'none'; }
+
+document.getElementById('btnHano').addEventListener('click', () => { closeMoreMenu(); openHanoModal(); });
+document.getElementById('hanoClose').addEventListener('click', closeHanoModal);
+document.getElementById('hanoModal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('hanoModal')) closeHanoModal();
+});
+document.getElementById('hanoPrev').addEventListener('click', () => { hanoDate = addDays(hanoDate, -1); renderHanoList(); });
+document.getElementById('hanoNext').addEventListener('click', () => { hanoDate = addDays(hanoDate, 1); renderHanoList(); });
+
+// ── WORKING DAYS ──
+// For stylists who choose their own days (staff.works_by_date - Hadi). He is
+// not bookable online except on the days and hours opened here. Tap the days,
+// set the hours, save; tap again to unselect. A day that has appointments on
+// it cannot be removed, or shortened past them (the database refuses).
+let wdStaffId = null;
+let wdYear = 0;
+let wdMonth = 0;
+let wdDays = {};       // iso -> { start, end }
+let wdBooked = {};     // iso -> number of appointments
+const wdSelected = new Set();
+
+function byDateStaff() { return (currentStaff || []).filter((s) => s.works_by_date); }
+function syncWorkDaysButton() {
+  const btn = document.getElementById('btnWorkDays');
+  if (btn) btn.hidden = !byDateStaff().length;
+}
+
+function wdStatus(text, color) {
+  const el = document.getElementById('workDaysStatus');
+  el.textContent = text;
+  el.style.color = color || 'var(--sched-text-muted)';
+}
+
+async function loadWorkDays() {
+  const first = new Date(wdYear, wdMonth, 1);
+  const last = new Date(wdYear, wdMonth + 1, 0);
+  const from = toDateStr(first);
+  const to = toDateStr(last);
+  document.getElementById('workDaysMonth').textContent =
+    first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  document.getElementById('workDaysGrid').innerHTML = '<p class="owner-booking-meta">Loading…</p>';
+  const [wd, bk] = await Promise.all([
+    fetchWorkingDays({ staffId: wdStaffId, from, to }),
+    fetchStaffSchedule({ pin: currentPin, dateFrom: from, dateTo: to, staffId: wdStaffId }),
+  ]);
+  wdDays = {};
+  (wd.data || []).forEach((r) => { wdDays[r.date] = { start: fmtTime(r.start_time), end: fmtTime(r.end_time) }; });
+  wdBooked = {};
+  (bk.data || []).forEach((b) => { if (b.status !== 'cancelled') wdBooked[b.date] = (wdBooked[b.date] || 0) + 1; });
+  if (wd.error) wdStatus('Could not load the days: ' + wd.error.message, '#dc2626');
+  renderWorkDays();
+}
+
+function renderWorkDays() {
+  const first = new Date(wdYear, wdMonth, 1);
+  const daysInMonth = new Date(wdYear, wdMonth + 1, 0).getDate();
+  const leading = (first.getDay() + 6) % 7; // Monday first
+  const today = todayStr();
+  let html = '';
+  for (let i = 0; i < leading; i++) html += '<span class="workdays-blank"></span>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = toDateStr(new Date(wdYear, wdMonth, d));
+    const hours = wdDays[iso];
+    const cls = ['workdays-day',
+      hours ? 'has-hours' : '',
+      wdBooked[iso] ? 'has-bookings' : '',
+      wdSelected.has(iso) ? 'selected' : '',
+      iso < today ? 'past' : ''].filter(Boolean).join(' ');
+    html += `<button type="button" class="${cls}" data-wd="${iso}" ${iso < today ? 'disabled' : ''}
+      title="${wdBooked[iso] ? wdBooked[iso] + ' appointment(s) booked' : ''}">
+      <span>${d}</span>${hours ? `<span class="workdays-hours">${hours.start}–${hours.end}</span>` : ''}</button>`;
+  }
+  const grid = document.getElementById('workDaysGrid');
+  grid.innerHTML = html;
+  grid.querySelectorAll('[data-wd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const iso = btn.dataset.wd;
+      if (wdSelected.has(iso)) wdSelected.delete(iso);
+      else {
+        wdSelected.add(iso);
+        // Picking a day that already has hours shows them, ready to change.
+        if (wdSelected.size === 1 && wdDays[iso]) {
+          document.getElementById('workDaysFrom').value = wdDays[iso].start;
+          document.getElementById('workDaysTo').value = wdDays[iso].end;
+        }
+      }
+      syncWorkDaysButtons();
+      renderWorkDays();
+    });
+  });
+  syncWorkDaysButtons();
+}
+
+function syncWorkDaysButtons() {
+  const n = wdSelected.size;
+  document.getElementById('workDaysSave').disabled = !n;
+  document.getElementById('workDaysClear').disabled = !n || ![...wdSelected].some((iso) => wdDays[iso]);
+  document.getElementById('workDaysSaveLabel').textContent = n
+    ? `Save for ${n} selected day${n === 1 ? '' : 's'}`
+    : 'Save for the selected days';
+}
+
+function openWorkDaysModal() {
+  const staff = byDateStaff();
+  if (!staff.length) return;
+  const who = document.getElementById('workDaysWho');
+  who.innerHTML = staff.map((s) => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('');
+  // Whoever is using the panel, if they are one of them - Hadi opening it on
+  // his own phone lands on his own days.
+  wdStaffId = staff.some((s) => s.id === currentActorStaffId) ? currentActorStaffId : staff[0].id;
+  who.value = wdStaffId;
+  document.getElementById('workDaysWhoField').hidden = staff.length < 2;
+  const now = new Date();
+  wdYear = now.getFullYear();
+  wdMonth = now.getMonth();
+  wdSelected.clear();
+  wdStatus('');
+  document.getElementById('workDaysModal').style.display = 'flex';
+  loadWorkDays();
+}
+function closeWorkDaysModal() { document.getElementById('workDaysModal').style.display = 'none'; }
+
+async function saveOrClearWorkDays(clear) {
+  const dates = [...wdSelected].sort();
+  if (!dates.length) return;
+  const start = document.getElementById('workDaysFrom').value;
+  const end = document.getElementById('workDaysTo').value;
+  if (!clear && (!start || !end || end <= start)) {
+    wdStatus('The end time has to be after the start time.', '#dc2626');
+    return;
+  }
+  wdStatus('Saving…');
+  document.getElementById('workDaysSave').disabled = true;
+  document.getElementById('workDaysClear').disabled = true;
+  const res = clear
+    ? await clearWorkingDays({ pin: currentPin, staffId: wdStaffId, dates, actorStaffId: currentActorStaffId })
+    : await setWorkingDays({ pin: currentPin, staffId: wdStaffId, dates, start, end, actorStaffId: currentActorStaffId });
+  if (res.error) {
+    wdStatus(res.error.message, '#dc2626');
+    syncWorkDaysButtons();
+    return;
+  }
+  wdStatus(clear
+    ? `✓ Removed ${dates.length} day${dates.length === 1 ? '' : 's'}.`
+    : `✓ Saved ${start}–${end} for ${dates.length} day${dates.length === 1 ? '' : 's'}.`, '#059669');
+  wdSelected.clear();
+  await loadWorkDays();
+  // The grid's hatching follows straight away.
+  await loadWindow(currentPin, windowFrom, windowTo);
+  renderGrid();
+}
+
+document.getElementById('btnWorkDays').addEventListener('click', () => { closeMoreMenu(); openWorkDaysModal(); });
+document.getElementById('workDaysClose').addEventListener('click', closeWorkDaysModal);
+document.getElementById('workDaysModal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('workDaysModal')) closeWorkDaysModal();
+});
+document.getElementById('workDaysWho').addEventListener('change', (e) => {
+  wdStaffId = e.target.value;
+  wdSelected.clear();
+  wdStatus('');
+  loadWorkDays();
+});
+document.getElementById('workDaysPrev').addEventListener('click', () => {
+  if (wdMonth === 0) { wdMonth = 11; wdYear -= 1; } else wdMonth -= 1;
+  wdSelected.clear(); loadWorkDays();
+});
+document.getElementById('workDaysNext').addEventListener('click', () => {
+  if (wdMonth === 11) { wdMonth = 0; wdYear += 1; } else wdMonth += 1;
+  wdSelected.clear(); loadWorkDays();
+});
+document.getElementById('workDaysSave').addEventListener('click', () => saveOrClearWorkDays(false));
+document.getElementById('workDaysClear').addEventListener('click', () => saveOrClearWorkDays(true));
 
 // ── HOLD THE PAGE STILL BEHIND AN OPEN MODAL ──
 // Every modal here is shown by setting style.display on its overlay, so one

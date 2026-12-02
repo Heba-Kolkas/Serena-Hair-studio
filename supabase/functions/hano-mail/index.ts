@@ -1,0 +1,201 @@
+// hano-mail - the salon's own emails about Hano.
+//
+//   * The Hano list: at 16:00 on working days, every appointment from tomorrow
+//     up to the next open day, so someone can type them into Hano (Hano then
+//     texts the reminder and takes the payment).
+//   * Alerts: when something on a list that has already gone out changes -
+//     a new booking, a cancellation, a move - so Hano can be updated too.
+//
+// Called every ten minutes by pg_cron (hano_mail_tick, migration 0061) with
+// the same x-outbox-key the message outbox uses. The database decides what is
+// due (hano_mail_due); this only formats and sends. Self-contained on purpose,
+// so it can be pasted into the Supabase dashboard's editor as it is.
+//
+// Secrets it reads (already set for send-message): RESEND_API_KEY,
+// OUTBOX_SECRET, optional BOOKING_FROM. SUPABASE_URL and
+// SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
+const OUTBOX_SECRET = Deno.env.get('OUTBOX_SECRET');
+const EMAIL_FROM = Deno.env.get('BOOKING_FROM') ?? 'Studio Serena <bookings@studioserena.no>';
+
+type Row = {
+  date: string; start: string; end: string; staff: string; client: string;
+  phone: string | null; service: string; addons: string | null; notes: string | null; ref: string | null;
+};
+type Alert = { id: string; kind: 'new' | 'moved' | 'cancelled' | 'edited'; date: string; detail: string };
+type Due = {
+  email: string | null;
+  site?: string | null;
+  digest: { dates: string[]; rows: Row[] } | null;
+  alerts: Alert[];
+};
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+async function rpc(name: string, args: Record<string, unknown> = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(args),
+  });
+  if (!res.ok) throw new Error(`${name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  const text = await res.text(); // void functions answer 204 with no body
+  return text ? JSON.parse(text) : null;
+}
+
+async function sendEmail(to: string, subject: string, html: string) {
+  if (!RESEND_API_KEY) return { ok: false, reason: 'RESEND_API_KEY is not set' };
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, html }),
+  });
+  if (!res.ok) return { ok: false, reason: `Resend ${res.status}: ${(await res.text()).slice(0, 200)}` };
+  return { ok: true, reason: null };
+}
+
+// ── FORMATTING ──
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function longDay(iso: string) {
+  const d = new Date(iso + 'T12:00:00Z');
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+function shortDay(iso: string) {
+  const d = new Date(iso + 'T12:00:00Z');
+  return `${DAYS[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`;
+}
+
+const C = { ink: '#2b2420', soft: '#7a6e66', rule: '#e6dfd6', card: '#fdfaf5', back: '#f6f1ea', gold: '#a8875a' };
+
+function shell(title: string, body: string, site: string | null) {
+  const panel = site ? `${site.replace(/\/$/, '')}/schedule.html` : null;
+  return `<!doctype html><html><body style="margin:0;background:${C.back};font-family:Helvetica,Arial,sans-serif;color:${C.ink};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.back};"><tr><td align="center" style="padding:24px 12px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:${C.card};border:1px solid ${C.rule};border-radius:14px;">
+      <tr><td style="padding:22px 22px 6px;">
+        <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:${C.gold};">Studio Serena · Hano</div>
+        <h1 style="margin:6px 0 0;font-size:20px;font-weight:600;">${esc(title)}</h1>
+      </td></tr>
+      <tr><td style="padding:8px 22px 22px;font-size:14px;line-height:1.5;">${body}
+        ${panel ? `<p style="margin:22px 0 0;"><a href="${esc(panel)}" style="display:inline-block;background:${C.ink};color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:13px;">Open the Hano list in the staff panel</a></p>` : ''}
+      </td></tr>
+    </table>
+    <div style="font-size:11px;color:${C.soft};margin-top:10px;">Sent by the booking system to the salon only.</div>
+  </td></tr></table></body></html>`;
+}
+
+function digestEmail(d: { dates: string[]; rows: Row[] }, site: string | null, test = false) {
+  const count = d.rows.length;
+  const span = d.dates.length === 1 ? longDay(d.dates[0]) : `${shortDay(d.dates[0])} – ${shortDay(d.dates[d.dates.length - 1])}`;
+  const subject = `${test ? '[Test] ' : ''}Hano list for ${span} – ${count === 0 ? 'nothing to add' : count === 1 ? '1 appointment' : `${count} appointments`}`;
+
+  let body = count === 0
+    ? `<p style="margin:0;">Nothing is booked for ${esc(span)}, so there is nothing to put into Hano.</p>`
+    : `<p style="margin:0 0 6px;">Put these into Hano so the clients get their reminder text. Tick each one off in the staff panel as you go.</p>`;
+
+  for (const date of d.dates) {
+    const rows = d.rows.filter((r) => r.date === date);
+    if (!rows.length) continue;
+    body += `<h2 style="margin:18px 0 6px;font-size:15px;border-bottom:1px solid ${C.rule};padding-bottom:4px;">${esc(longDay(date))}</h2>`;
+    let lastStaff = '';
+    for (const r of rows) {
+      if (r.staff !== lastStaff) {
+        body += `<div style="margin:10px 0 4px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:${C.gold};">${esc(r.staff)}</div>`;
+        lastStaff = r.staff;
+      }
+      body += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 6px;">
+        <tr><td style="width:96px;vertical-align:top;font-weight:600;white-space:nowrap;">${esc(r.start)}–${esc(r.end)}</td>
+        <td style="vertical-align:top;">
+          <div><strong>${esc(r.client)}</strong>${r.phone ? ` · <a href="tel:${esc(r.phone)}" style="color:${C.ink};">${esc(r.phone)}</a>` : ''}</div>
+          <div style="color:${C.soft};">${esc(r.service)}${r.addons ? ` + ${esc(r.addons)}` : ''}${r.ref ? ` · #${esc(r.ref)}` : ''}</div>
+          ${r.notes ? `<div style="color:${C.soft};font-style:italic;">Note: ${esc(r.notes)}</div>` : ''}
+        </td></tr></table>`;
+    }
+  }
+  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">Anything booked, moved or cancelled for ${d.dates.length === 1 ? 'this day' : 'these days'} after this email will come to you as a separate "Update Hano" email.</p>`;
+  return { subject, html: shell(`Hano list – ${span}`, body, site) };
+}
+
+const ACTION: Record<Alert['kind'], string> = {
+  new: 'New booking – add it to Hano',
+  cancelled: 'Cancelled – remove it from Hano',
+  moved: 'Moved – change it in Hano',
+  edited: 'Changed – update it in Hano',
+};
+
+function alertsEmail(alerts: Alert[], site: string | null) {
+  const first = alerts[0];
+  const who = first.detail.split(' · ')[0];
+  const subject = alerts.length === 1
+    ? `Update Hano: ${who} – ${first.kind === 'new' ? 'new booking' : first.kind} (${shortDay(first.date)})`
+    : `Update Hano: ${alerts.length} changes`;
+  let body = `<p style="margin:0 0 10px;">These changed after the day's Hano list went out. Make the same change in Hano so nobody gets a reminder for the wrong time.</p>`;
+  for (const a of alerts) {
+    body += `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid ${C.rule};border-radius:10px;background:#fff;">
+      <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:${a.kind === 'cancelled' ? '#9b3b2e' : C.gold};">${esc(ACTION[a.kind])}</div>
+      <div style="margin-top:3px;">${esc(a.detail)}</div></div>`;
+  }
+  return { subject, html: shell(alerts.length === 1 ? 'Update Hano' : `Update Hano – ${alerts.length} changes`, body, site) };
+}
+
+// ── HANDLER ──
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  const given = req.headers.get('x-outbox-key') ?? '';
+  if (!OUTBOX_SECRET || !timingSafeEqual(given, OUTBOX_SECRET)) return json({ error: 'Forbidden' }, 403);
+
+  let action = 'tick';
+  try { action = (await req.json()).action ?? 'tick'; } catch { /* empty body = tick */ }
+
+  try {
+    if (action === 'test') {
+      // A sample of the next list, sent now, marked [Test]. Claims nothing,
+      // so the real one still goes at 16:00.
+      const p: Due = await rpc('hano_mail_preview');
+      if (!p.email) return json({ ok: false, reason: 'No hano_email set' });
+      const m = digestEmail(p.digest ?? { dates: [], rows: [] }, p.site ?? null, true);
+      return json({ ...(await sendEmail(p.email, m.subject, m.html)), to: p.email, subject: m.subject });
+    }
+
+    const due: Due = await rpc('hano_mail_due');
+    const out: Record<string, unknown> = {};
+    if (!due.email) return json({ ok: false, reason: 'No hano_email set' });
+
+    if (due.digest) {
+      const m = digestEmail(due.digest, due.site ?? null);
+      const r = await sendEmail(due.email, m.subject, m.html);
+      if (r.ok) await rpc('hano_mail_sent', { p_dates: due.digest.dates, p_alert_ids: [], p_recipient: due.email, p_count: due.digest.rows.length });
+      else await rpc('hano_mail_failed', { p_dates: due.digest.dates });
+      out.digest = { ...r, dates: due.digest.dates, rows: due.digest.rows.length };
+    }
+
+    if (due.alerts && due.alerts.length) {
+      const m = alertsEmail(due.alerts, due.site ?? null);
+      const r = await sendEmail(due.email, m.subject, m.html);
+      if (r.ok) await rpc('hano_mail_sent', { p_dates: [], p_alert_ids: due.alerts.map((a) => a.id), p_recipient: due.email, p_count: 0 });
+      out.alerts = { ...r, count: due.alerts.length };
+    }
+    return json({ ok: true, ...out });
+  } catch (e) {
+    return json({ ok: false, error: String((e as Error).message ?? e) }, 500);
+  }
+});

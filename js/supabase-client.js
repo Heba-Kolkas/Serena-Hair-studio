@@ -742,3 +742,43 @@ export async function uploadOwnerImage({ folder, file }) {
   const { data } = supabase.storage.from('gallery').getPublicUrl(path);
   return { data: data.publicUrl, error: null };
 }
+
+// ── HANO LIST (migration 0061) ──
+// This site is the diary and Hano is the till: the day before, the next day's
+// appointments are typed into Hano and ticked off here.
+export async function fetchHanoList({ pin, date }) {
+  return supabase.rpc('staff_hano_list', { p_pin: pin, p_date: date });
+}
+export async function setHano({ pin, bookingId, added }) {
+  return supabase.rpc('staff_set_hano', { p_pin: pin, p_booking_id: bookingId, p_added: added });
+}
+export async function fetchHanoStatus({ pin }) {
+  return supabase.rpc('staff_hano_status', { p_pin: pin });
+}
+// "Done" with no amount - the payment is taken in Hano. Any staff PIN.
+export async function completeBookingStaff({ pin, bookingId }) {
+  return supabase.rpc('staff_complete_booking', { p_pin: pin, p_booking_id: bookingId });
+}
+
+// ── WORKING DAYS (migration 0060) ──
+// For stylists who choose their own days (staff.works_by_date). Readable by
+// anyone, like blocked_slots: the booking page needs it to offer the days.
+export async function fetchWorkingDays({ staffId, from, to }) {
+  let q = supabase.from('staff_working_days')
+    .select('staff_id,date,start_time,end_time')
+    .gte('date', from).lte('date', to)
+    .order('date');
+  if (staffId) q = q.eq('staff_id', staffId);
+  return q;
+}
+export async function setWorkingDays({ pin, staffId, dates, start, end, actorStaffId }) {
+  return supabase.rpc('staff_set_working_days', {
+    p_pin: pin, p_staff_id: staffId, p_dates: dates, p_start: start, p_end: end,
+    p_actor_staff_id: actorStaffId || null,
+  });
+}
+export async function clearWorkingDays({ pin, staffId, dates, actorStaffId }) {
+  return supabase.rpc('staff_clear_working_days', {
+    p_pin: pin, p_staff_id: staffId, p_dates: dates, p_actor_staff_id: actorStaffId || null,
+  });
+}
