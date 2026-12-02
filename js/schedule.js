@@ -4,9 +4,9 @@ import {
   fetchActiveServices, updateServiceColor, isOwnerPin,
   fetchAllServicesAdmin, upsertServiceAdmin, deleteServiceAdmin,
   fetchAllStaffAdmin, upsertStaffAdmin,
-  fetchBookingsAdmin, updateBookingStatusAdmin, rescheduleBookingAdmin, completeBookingAdmin,
+  fetchBookingsAdmin, updateBookingStatusAdmin, rescheduleBookingAdmin,
   upsertBusinessHoursAdmin, addBlockedSlotAdmin, removeBlockedSlotAdmin,
-  fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, fetchPendingBookingsAdmin, decideBookingAdmin, sendBookingEmail, sendMessage, fetchSmsBalance, fetchPendingCount, fetchRequestHistoryAdmin,
+  fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, fetchPendingBookingsAdmin, decideBookingAdmin, sendMessage, fetchSmsBalance, fetchPendingCount, fetchRequestHistoryAdmin,
   waiveCancellationFee, unwaiveCancellationFee, setCancellationFee,
   staffCancellationQuote, staffCancelBooking,
   fetchFeeDecisions, fetchFeeDecisionsCount,
@@ -15,8 +15,8 @@ import {
   addExtensionOrder, fetchExtensionOrders, markExtensionsArrived,
   markExtensionsNotified, fetchExtensionHistory, markDepositPaid,
   fetchExtensionOrdersAtRisk, sendExtensionsArrived,
-  fetchBusinessHours, fetchStaffHoursOverrides, uploadOwnerImage, bookAppointment,
-  fetchRevenueAdmin, fetchStaffServicesAdmin, setStaffServicesAdmin,
+  fetchBusinessHours, fetchStaffHoursOverrides, uploadOwnerImage,
+  fetchStaffServicesAdmin, setStaffServicesAdmin,
   fetchStaffHoursOverridesAdmin, upsertStaffHoursOverrideAdmin, deleteStaffHoursOverrideAdmin,
   fetchAddonsAdmin, upsertAddonAdmin, deleteAddonAdmin, fetchServiceAddonsAdmin, setAddonServicesAdmin,
   settleCancellationFee, fetchHanoList, setHano, fetchHanoStatus, completeBookingStaff,
@@ -65,20 +65,6 @@ function addDays(dateStr, n) {
   return toDateStr(d);
 }
 function todayStr() { return toDateStr(new Date()); }
-function revenueRangeFor(preset) {
-  const today = todayStr();
-  const now = new Date(today + 'T00:00:00');
-  const dow = now.getDay(); // 0 = Sunday
-  const thisMonday = addDays(today, dow === 0 ? -6 : 1 - dow);
-  if (preset === 'today') return { from: today, to: today };
-  if (preset === 'week') return { from: thisMonday, to: today }; // Monday of this week → today
-  if (preset === 'lastweek') return { from: addDays(thisMonday, -7), to: addDays(thisMonday, -1) }; // full previous Mon–Sun
-  if (preset === 'last2weeks') return { from: addDays(today, -13), to: today }; // rolling 14 days
-  if (preset === 'month') return { from: toDateStr(new Date(now.getFullYear(), now.getMonth(), 1)), to: today };
-  if (preset === 'year') return { from: toDateStr(new Date(now.getFullYear(), 0, 1)), to: today };
-  return { from: '2020-01-01', to: today }; // all time
-}
-
 // Positions a calendar-popover relative to the SCREEN (its trigger button's
 // actual on-screen location), not its DOM parent — a parent with
 // overflow:auto (like the Owner Panel's scrolling tab content) clips
@@ -269,7 +255,6 @@ const addBkAvailability = document.getElementById('addBkAvailability');
 const addBkNotes = document.getElementById('addBkNotes');
 const addBkNotify = document.getElementById('addBkNotify');
 const btnSaveAddBooking = document.getElementById('btnSaveAddBooking');
-const addBkPaid = document.getElementById('addBkPaid');
 const addBkStatus = document.getElementById('addBkStatus');
 const historySearchInput = document.getElementById('historySearchInput');
 const historySearchClear = document.getElementById('historySearchClear');
@@ -549,18 +534,19 @@ calPopPrev.addEventListener('click', () => { calViewMonth--; if (calViewMonth < 
 calPopNext.addEventListener('click', () => { calViewMonth++; if (calViewMonth > 11) { calViewMonth = 0; calViewYear++; } renderCalPopover(); });
 
 // ── TOPBAR "MORE" MENU (Colors / Block Time / Switch PIN) ──
-function closeMoreMenu() { moreMenu.style.display = 'none'; btnMoreMenu.classList.remove('active'); }
+function closeMoreMenu() { moreMenu.style.display = 'none'; btnMoreMenu.classList.remove('active'); btnMoreMenu.setAttribute('aria-expanded', 'false'); }
 btnMoreMenu.addEventListener('click', (e) => {
   e.stopPropagation();
   const open = moreMenu.style.display === 'block';
   if (open) closeMoreMenu();
-  else { moreMenu.style.display = 'block'; btnMoreMenu.classList.add('active'); }
+  else { moreMenu.style.display = 'block'; btnMoreMenu.classList.add('active'); btnMoreMenu.setAttribute('aria-expanded', 'true'); }
 });
 moreMenu.addEventListener('click', (e) => {
   e.stopPropagation();
   if (e.target.closest('.topbar-menu-item')) closeMoreMenu();
 });
 document.addEventListener('click', closeMoreMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMoreMenu(); });
 
 // Scrolls the visible strip; if already at the end of the loaded window,
 // pages forward to the next window so "next" always reveals more days.
@@ -836,10 +822,11 @@ function statusBadgeHtml(b) {
   if (isPaid(b)) {
     return `<span class="sched-block-badge badge-paid" title="Paid ${escHtml(money(b.amount_charged))}"><i class="fa-solid fa-check-double"></i></span>`;
   }
-  // Finished, but nothing was ever entered against it. That is money the day's
-  // takings will not show, and the only place it can still be noticed is here.
+  // Done. Since 2 December 2026 the payment is taken in Hano, so a finished
+  // visit has no amount here by design. This used to be an orange "!" meaning
+  // "no amount recorded" - which every finished visit now is.
   if (b.status === 'completed') {
-    return '<span class="sched-block-badge badge-unpaid" title="Completed, but no amount recorded"><i class="fa-solid fa-exclamation"></i></span>';
+    return '<span class="sched-block-badge badge-done" title="Done"><i class="fa-solid fa-check-double"></i></span>';
   }
   return '';
 }
@@ -934,7 +921,10 @@ function blockHtml(b, gridStart) {
 function unavailBlockHtml(slot, gridStart) {
   const top = (timeToMinutes(slot.start_time) - gridStart) * PX_PER_MIN;
   const height = Math.max((timeToMinutes(slot.end_time) - timeToMinutes(slot.start_time)) * PX_PER_MIN, 20);
-  return `<div class="sched-block-unavailable" style="top:${top}px; height:${height}px; left:2px; right:2px;" title="${slot.reason || 'Unavailable'}"></div>`;
+  // The hatching alone said "something" - a reason, or at least "Blocked",
+  // says what, without opening the block-time screen to find out.
+  const label = slot.reason ? escHtml(slot.reason) : 'Blocked';
+  return `<div class="sched-block-unavailable" style="top:${top}px; height:${height}px; left:2px; right:2px;" title="${label}">${height >= 26 ? `<span class="sched-block-unavailable-label"><i class="fa-solid fa-ban"></i> ${label}</span>` : ''}</div>`;
 }
 
 // Quarter-hour ticks (11 / 15 / 30 / 45 style) — major label at :00, minor at :15/:30/:45.
@@ -1083,8 +1073,9 @@ function renderGrid() {
     </div>
   `;
   gridWrap.querySelectorAll('.sched-block').forEach((el) => {
-    el.addEventListener('click', (e) => { e.stopPropagation(); openPopup(el.dataset.id); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); closeMoreMenu(); openPopup(el.dataset.id); });
   });
+  syncMoreColumnsHint();
   // Click an empty part of a stylist's column to add a booking right there —
   // pre-fills that stylist, the day being viewed, and the clicked time
   // (snapped to the nearest quarter-hour) into the Add Booking modal.
@@ -1121,6 +1112,35 @@ function renderGrid() {
   });
 }
 
+// ── MORE STYLISTS THAN FIT ──
+// On a phone two columns fill the width and a third sits off to the right,
+// reached only by swiping the grid sideways - which nothing on screen said, so
+// that stylist's day looked empty. A tab at the edge names whoever is out of
+// sight and slides to them; it goes once there is nobody left to the right.
+function syncMoreColumnsHint() {
+  const grid = gridWrap.querySelector('.sched-grid');
+  const cols = gridWrap.querySelector('.sched-columns');
+  if (!grid || !cols || cols.scrollWidth <= cols.clientWidth + 4) return;
+  const hint = document.createElement('button');
+  hint.type = 'button';
+  hint.className = 'sched-more-cols';
+  grid.appendChild(hint);
+  let next = null;
+  const update = () => {
+    const edge = cols.scrollLeft + cols.clientWidth;
+    next = [...cols.querySelectorAll('.sched-col')].find((c) => c.offsetLeft + c.offsetWidth / 2 > edge) || null;
+    hint.hidden = !next;
+    if (next) hint.innerHTML = `${escHtml(next.querySelector('.sched-col-header')?.textContent.trim() || 'More')} <i class="fa-solid fa-chevron-right"></i>`;
+  };
+  hint.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (next) cols.scrollTo({ left: next.offsetLeft + next.offsetWidth - cols.clientWidth + 8, behavior: 'smooth' });
+  });
+  let raf = 0;
+  cols.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }, { passive: true });
+  update();
+}
+
 // Add-ons ride along on every booking reader (get_staff_schedule,
 // search_staff_bookings, admin_get_bookings) as a pre-joined label plus the
 // expected total computed at booking time — see migration 0005. Both are
@@ -1132,7 +1152,7 @@ function addonsLine(b) {
 function expectedLabel(b) {
   if (b.expected_total == null) return '';
   const num = Number(b.expected_total).toLocaleString('en-US') + ' NOK';
-  return b.expected_total_is_estimate ? 'From ' + num : num;
+  return b.expected_total_is_estimate ? 'from ' + num : num;
 }
 
 // ── TAKING THE MONEY WHERE THE CLIENT IS STANDING ──
@@ -1153,7 +1173,7 @@ function paidBox(b) {
   return `
     <div class="popup-paid-box">
       <div class="popup-paid-title"><i class="fa-solid fa-cash-register"></i> Take the payment in Hano</div>
-      <span class="popup-paid-hint">When she has paid in Hano, mark the visit as done.</span>
+      <span class="popup-paid-hint">When the client has paid in Hano, mark the visit as done.</span>
       <button type="button" class="popup-paid-btn" id="popupPaidBtn">
         <i class="fa-solid fa-flag-checkered"></i> Done
       </button>
@@ -1189,6 +1209,7 @@ function openPopup(id) {
       : ''}
     ${b.customer_phone ? `<a class="popup-phone" href="tel:${escHtml(b.customer_phone)}"><i class="fa-solid fa-phone"></i> ${escHtml(b.customer_phone)}</a>` : '<div style="margin-bottom:1.25rem;"></div>'}
     ${b.notes ? `<div class="popup-notes"><i class="fa-solid fa-note-sticky"></i> ${escHtml(b.notes)}</div>` : ''}
+    <div id="popupClientNote"></div>
     ${canAct
       ? `<div class="popup-actions">
            <button class="sched-btn sched-btn-arrived" data-action="arrived" data-id="${b.id}"><i class="fa-solid fa-check"></i> Arrived</button>
@@ -1204,16 +1225,17 @@ function openPopup(id) {
       : ''}
     ${awaitingPayment ? paidBox(b) : ''}
     ${b.status !== 'cancelled' && b.status !== 'completed'
-      ? `<button type="button" class="popup-move-btn" id="popupMove"><i class="fa-solid fa-arrows-up-down-left-right"></i> Move this appointment</button>`
-      : ''}
-    <div id="popupClientNote"></div>
-    ${b.status !== 'cancelled' && b.status !== 'completed'
-      ? `<button type="button" class="popup-move-btn" id="popupEdit"><i class="fa-solid fa-pen"></i> Edit service or notes</button>`
+      // Side by side: they are the two everyday changes, and stacked with
+      // the client note between them they read as three unrelated things.
+      ? `<div class="popup-btn-row">
+           <button type="button" class="popup-move-btn" id="popupMove"><i class="fa-solid fa-arrows-up-down-left-right"></i> Move</button>
+           <button type="button" class="popup-move-btn" id="popupEdit"><i class="fa-solid fa-pen"></i> Edit</button>
+         </div>`
       : ''}
     ${b.status !== 'cancelled' && b.status !== 'completed'
       ? `<button type="button" class="popup-cancel-btn" id="popupCancel"><i class="fa-solid fa-ban"></i> Cancel this appointment</button>`
       : ''}
-    ${b.customer_phone || b.customer_name ? `<button type="button" class="popup-history-btn" id="popupCheckHistory"><i class="fa-solid fa-clock-rotate-left"></i> Check history of this person</button>` : ''}
+    ${b.customer_phone || b.customer_name ? `<button type="button" class="popup-history-btn" id="popupCheckHistory"><i class="fa-solid fa-clock-rotate-left"></i> Earlier visits by this client</button>` : ''}
     <div id="popupChanges"></div>
   `;
   const cancelBtn = document.getElementById('popupCancel');
@@ -1480,10 +1502,17 @@ histCalNext.addEventListener('click', () => { histCalViewMonth++; if (histCalVie
 // ── BLOCK TIME MODAL ── (single shared modal — owners additionally get a
 // "Whole Salon" option, staff blocking their own time don't need it)
 function openBlockModal() {
-  const wholeSalonOption = isOwnerMode ? '<option value="">Whole Salon</option>' : '';
+  const wholeSalonOption = isOwnerMode ? '<option value="">Whole salon</option>' : '';
   blockStaffSelect.innerHTML = wholeSalonOption + currentStaff.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
   if (!isOwnerMode && staffFilter !== 'all') { blockStaffSelect.value = staffFilter; blockStaffField.style.display = 'none'; }
-  else blockStaffField.style.display = '';
+  else {
+    blockStaffField.style.display = '';
+    // "Whole salon" was the first option and so the default, which made the
+    // owner blocking her own afternoon one missed tap away from closing the
+    // salon. It starts on the column in view, or on whoever is signed in.
+    const who = staffFilter !== 'all' ? staffFilter : currentActorStaffId;
+    if (currentStaff.some((st) => st.id === who)) blockStaffSelect.value = who;
+  }
   blockDate.value = selectedDate;
   blockAllDay.checked = false;
   blockTimeFields.classList.remove('disabled');
@@ -1504,13 +1533,13 @@ function renderExistingBlocks() {
   const staffId = blockStaffSelect.value || null; // '' option value = Whole Salon
   const rows = currentBlocked.filter((s) => s.staff_id === staffId);
   if (!rows.length) { blockExistingList.innerHTML = ''; return; }
-  blockExistingList.innerHTML = '<div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--sched-text-muted);margin-bottom:0.4rem;">Currently blocked (this window)</div>' +
+  blockExistingList.innerHTML = '<div class="block-existing-title">Already blocked</div>' +
     rows.map((s) => {
       const isAllDay = s.start_time.slice(0, 5) === '00:00' && s.end_time.slice(0, 5) === '23:59';
       const timeLabel = isAllDay ? 'All day' : `${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`;
       return `
       <div class="block-existing-row" data-id="${s.id}">
-        <span>${s.date} · ${timeLabel}${s.reason ? ' · ' + s.reason : ''}</span>
+        <span>${new Date(s.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeLabel}${s.reason ? ' · ' + escHtml(s.reason) : ''}</span>
         <button type="button" class="block-existing-row-remove" data-id="${s.id}"><i class="fa-solid fa-trash"></i></button>
       </div>
     `;
@@ -1874,10 +1903,6 @@ function closeRescheduleModal() {
   // than starting the move again.
 }
 
-// Kept so the old call sites read the same. Nothing is blocked: the schedule
-// is on screen, so a time chosen on it is a decision, not a mistake to catch.
-function checkRescheduleConflict() { return []; }
-
 document.getElementById('moveBarCancel').addEventListener('click', cancelMoveMode);
 rescheduleService.addEventListener('change', renderMoveSummary);
 moveBarConfirm.addEventListener('click', () => {
@@ -1955,7 +1980,7 @@ function openNoShowNotice(booking) {
   feeField.hidden = true;
   feeAmount.value = fee != null ? String(fee) : '';
   feeHint.textContent = fee != null
-    ? `Half of ${Number(booking.expected_total).toLocaleString('nb-NO')} NOK, which is what the policy says. The message tells her the amount; you charge it in Hano.`
+    ? `Half of ${Number(booking.expected_total).toLocaleString('nb-NO')} NOK, which is what the policy says. The message tells the client the amount; you charge it in Hano.`
     : 'This service has no fixed price, so there is no half to work from - enter the amount. You charge it in Hano.';
   syncNoShowFee();
 
@@ -1973,7 +1998,7 @@ function syncNoShowFee() {
   const label = document.getElementById('noShowSendLabel');
   if (!charge || !feeField || !label) return;
   feeField.hidden = !charge.checked;
-  label.textContent = charge.checked ? 'Send the message, with the fee' : 'Send her a message';
+  label.textContent = charge.checked ? 'Send the message, with the fee' : 'Send a message';
 }
 function closeNoShowNotice() {
   const modal = document.getElementById('noShowModal');
@@ -2036,7 +2061,7 @@ function changeLines(c) {
     return [d.added ? `Extra added: ${escHtml(d.added)}` : `Extra removed: ${escHtml(d.removed || '')}`];
   }
   const out = [];
-  if (c.kind === 'erased') out.push('Client\'s contact details deleted on her request');
+  if (c.kind === 'erased') out.push('Client\'s contact details deleted at their request');
   if (d.date || d.start) {
     const from = [d.date ? changeDay(d.date[0]) : '', d.start ? d.start[0] : ''].filter(Boolean).join(' ');
     const to = [d.date ? changeDay(d.date[1]) : '', d.start ? d.start[1] : ''].filter(Boolean).join(' ');
@@ -2100,7 +2125,7 @@ async function openEditModal(booking) {
   document.getElementById('editNotes').value = booking.notes || '';
   document.getElementById('editClientNote').value = '';
   document.getElementById('editClientNoteMeta').textContent =
-    'Shown on every future booking she makes, until someone changes it.';
+    'Shown on every future booking for this client, until someone changes it.';
   modal.style.display = 'flex';
 
   // Every active service, not just this stylist's. The obvious alternative -
@@ -2382,7 +2407,7 @@ async function openCancelModal(booking) {
     const feeHint = document.getElementById('cancelWaiveHint');
     if (q.fee == null) {
       notice.innerHTML = `${escHtml(when)} The policy asks for <strong>${notMuch}</strong>, so this counts as a late cancellation.`
-        + ` This service has no fixed price, so there is no half to work from - it is recorded as late and you settle the amount with her.`;
+        + ` This service has no fixed price, so there is no half to work from - it is recorded as late and you settle the amount with the client.`;
       feeHint.textContent = 'Nothing is invoiced automatically either way; this only records the decision.';
     } else {
       notice.innerHTML = `${escHtml(when)} The policy asks for <strong>${notMuch}</strong>, so a late-cancellation fee of `
@@ -2468,7 +2493,7 @@ function openAddBookingModal(prefill) {
   addBkService.innerHTML = addBkServicesSource.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
   addBkStaff.innerHTML = currentStaff.map((s) => `<option value="${s.id}"${s.id === prefill.staffId ? ' selected' : ''}>${s.name}</option>`).join('');
   addBookingModal.style.display = 'flex';
-  if (prefill.date && prefill.staffId) loadAddBookingAvailability();
+  if (prefill.date) loadAddBookingAvailability();
 }
 function closeAddBookingModal() { addBookingModal.style.display = 'none'; }
 addBookingClose.addEventListener('click', closeAddBookingModal);
@@ -2516,28 +2541,28 @@ btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
   });
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
 
-  // A walk-in written up after the fact is usually already paid. Completing it
-  // here is what puts the money into the revenue figures - otherwise the
-  // booking sits as upcoming and has to be found and completed a second time,
-  // which is how takings go unrecorded.
-  if (addBkPaid.checked) {
-    const created = (data && (Array.isArray(data) ? data[0] : data)) || null;
-    if (created && created.id) {
-      const { error: doneErr } = await completeBookingStaff({ pin: currentPin, bookingId: created.id });
-      if (doneErr) {
-        addBkStatus.textContent = 'Booked, but marking it done failed: ' + doneErr.message;
-        addBkStatus.style.color = '#b45309';
-        return;
-      }
-      addBkStatus.textContent = '✓ Booked and marked done.';
-      addBkStatus.style.color = '#059669';
-      setTimeout(() => { closeAddBookingModal(); switchOwnerTab(ownerActiveTab); }, 900);
-      return;
-    }
-  }
-
   addBkStatus.textContent = '✓ Booked.'; addBkStatus.style.color = '#059669';
-  setTimeout(() => { closeAddBookingModal(); switchOwnerTab(ownerActiveTab); }, 500);
+  setTimeout(() => {
+    closeAddBookingModal();
+    if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
+    // Onto the schedule now. It used to wait for the next half-minute poll, so
+    // a booking made by tapping the grid seemed not to have been saved.
+    if (data && !error) loadWindow(currentPin, windowFrom, windowTo).then(() => renderGrid()).catch(() => {});
+  }, 500);
+});
+
+// ── NEW BOOKING, FROM THE TOP BAR ──
+// The stylist is the column being looked at when only one is shown, otherwise
+// whoever is signed in on this device - most often the one who took the call.
+// The day is the day on screen, unless that day is already over.
+document.getElementById('btnNewBooking').addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeMoreMenu();
+  const who = staffFilter !== 'all' ? staffFilter : currentActorStaffId;
+  openAddBookingModal({
+    staffId: currentStaff.some((st) => st.id === who) ? who : undefined,
+    date: selectedDate && selectedDate >= todayStr() ? selectedDate : todayStr(),
+  });
 });
 
 // ── SERVICE COLORS MODAL ──
@@ -2578,7 +2603,6 @@ const OWNER_TAB_RENDERERS = {
   addons: renderOwnerAddonsTab,
   staff: renderOwnerStaffTab,
   bookings: renderOwnerBookingsTab,
-  revenue: renderOwnerRevenueTab,
   hours: renderOwnerHoursTab,
   activity: renderOwnerActivityTab,
   settings: renderOwnerSettingsTab,
@@ -2661,14 +2685,14 @@ function switchOwnerTab(tab) {
   ownerTabContent.innerHTML = '<p class="owner-empty">Loading…</p>';
   (OWNER_TAB_RENDERERS[tab] || (() => {}))();
   const btn = ownerTabs.querySelector(`.owner-tab[data-tab="${tab}"]`);
-  ownerPanelHeading.textContent = btn ? btn.textContent.trim() : 'Owner Panel';
+  ownerPanelHeading.textContent = btn ? btn.textContent.trim() : 'Owner panel';
   ownerPanelEl.classList.add('owner-viewing');
   ownerTabContent.scrollTop = 0;
 }
 
 function showOwnerMenu() {
   ownerPanelEl.classList.remove('owner-viewing');
-  ownerPanelHeading.textContent = 'Owner Panel';
+  ownerPanelHeading.textContent = 'Owner panel';
 }
 ownerBack.addEventListener('click', showOwnerMenu);
 btnOwnerPanel.addEventListener('click', () => { closeMoreMenu(); openOwnerPanel(); });
@@ -2805,6 +2829,27 @@ function wireOwnerDatePicker({ btnId, labelId, popoverId, prevId, nextId, monthL
 
 // Pill-button filter row (replaces boxy native <select> dropdowns to match
 // the rest of the app's pill idiom — staff-pills, view-toggle, owner-tabs).
+/** Wires an owner tab's add/edit form that stays closed until it is needed.
+ *  open() is also what the list's edit buttons call once they have filled it. */
+function ownerFormToggle({ formId, addBtnId, cancelBtnId, reset, focusId }) {
+  const form = document.getElementById(formId);
+  const addBtn = document.getElementById(addBtnId);
+  const cancelBtn = document.getElementById(cancelBtnId);
+  const open = () => { form.hidden = false; addBtn.hidden = true; cancelBtn.style.display = ''; ownerTabContent.scrollTop = 0; };
+  const close = () => { reset(); form.hidden = true; addBtn.hidden = false; };
+  addBtn.addEventListener('click', () => { reset(); open(); const f = document.getElementById(focusId); if (f) f.focus(); });
+  cancelBtn.addEventListener('click', close);
+  return { open, close };
+}
+/** A line above the list that says the save went through - the form it was
+ *  typed into has closed by then, and its own status line with it. */
+function ownerFlash(id, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text; el.style.color = '#059669';
+  setTimeout(() => { if (el.isConnected) el.textContent = ''; }, 3500);
+}
+
 function ownerPillRowHtml({ id, options, active }) {
   return `<div class="owner-pill-row" id="${id}">${options.map((o) => `<button type="button" class="owner-filter-pill${o.value === active ? ' active' : ''}" data-value="${o.value}">${o.label}</button>`).join('')}</div>`;
 }
@@ -2823,7 +2868,9 @@ async function renderOwnerServicesTab() {
   const { data, error } = await fetchAllServicesAdmin(currentPin);
   const services = !error && data ? data : FALLBACK_SERVICES_ADMIN;
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title" id="svcFormTitle">Add Service</h4>
+    <button type="button" class="owner-add-btn" id="btnNewService"><i class="fa-solid fa-plus"></i> Add a service</button>
+    <div class="owner-form-card" id="svcForm" hidden>
+    <h4 class="owner-section-title" id="svcFormTitle">New service</h4>
     <input type="hidden" id="svcId" />
     <div class="owner-form-grid">
       <div class="block-field"><label>Name (EN)</label><input type="text" id="svcName" /></div>
@@ -2841,16 +2888,18 @@ async function renderOwnerServicesTab() {
     <label class="owner-checkbox-row" style="margin-bottom:0.6rem;"><input type="checkbox" id="svcFeatured" /> Featured</label>
     <label class="owner-checkbox-row" style="margin-bottom:1rem;"><input type="checkbox" id="svcActive" checked /> Active</label>
     <div class="owner-form-actions">
-      <button type="button" id="btnSaveService" class="block-save-btn" style="width:auto;flex:1;">Save Service</button>
+      <button type="button" id="btnSaveService" class="block-save-btn" style="width:auto;flex:1;">Save service</button>
       <button type="button" id="btnCancelServiceEdit" class="owner-cancel-edit-btn" style="display:none;">Cancel</button>
     </div>
     <div id="svcStatusMsg" class="owner-status-msg"></div>
+    </div>
+    <div id="svcListMsg" class="owner-status-msg"></div>
     <div class="owner-list" id="svcList"></div>
   `;
   wireOwnerPhotoPicker({ fileId: 'svcImageFile', previewId: 'svcImagePreview', previewEmptyId: 'svcImagePreviewEmpty', statusId: 'svcImageStatus', hiddenId: 'svcImageUrl', folder: 'services' });
 
   function resetServiceForm() {
-    document.getElementById('svcFormTitle').textContent = 'Add Service';
+    document.getElementById('svcFormTitle').textContent = 'New service';
     ['svcId', 'svcName', 'svcNameNo', 'svcPriceFrom', 'svcPriceTo', 'svcDuration', 'svcDurationAddons', 'svcImageUrl'].forEach((id) => { document.getElementById(id).value = ''; });
     document.getElementById('svcCategory').value = OWNER_CATEGORIES[0];
     document.getElementById('svcColor').value = '#9a9aa2';
@@ -2901,8 +2950,7 @@ async function renderOwnerServicesTab() {
         document.getElementById('svcOnConsultation').checked = !!s.price_on_consultation;
         document.getElementById('svcFeatured').checked = !!s.featured;
         document.getElementById('svcActive').checked = !!s.active;
-        document.getElementById('btnCancelServiceEdit').style.display = '';
-        ownerTabContent.scrollTop = 0;
+        svcFormUi.open();
       });
     });
     list.querySelectorAll('.owner-icon-btn.delete').forEach((btn) => {
@@ -2915,9 +2963,8 @@ async function renderOwnerServicesTab() {
       });
     });
   }
+  const svcFormUi = ownerFormToggle({ formId: 'svcForm', addBtnId: 'btnNewService', cancelBtnId: 'btnCancelServiceEdit', reset: resetServiceForm, focusId: 'svcName' });
   renderServiceList();
-
-  document.getElementById('btnCancelServiceEdit').addEventListener('click', resetServiceForm);
   document.getElementById('btnSaveService').addEventListener('click', async () => {
     const statusEl = document.getElementById('svcStatusMsg');
     const id = document.getElementById('svcId').value || null;
@@ -2946,8 +2993,8 @@ async function renderOwnerServicesTab() {
       active: document.getElementById('svcActive').checked,
     });
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
-    statusEl.textContent = '✓ Saved.'; statusEl.style.color = '#059669';
-    renderOwnerServicesTab();
+    await renderOwnerServicesTab();
+    ownerFlash('svcListMsg', `✓ Saved ${name}.`);
   });
 }
 
@@ -3012,7 +3059,7 @@ function depositInfoHtml(r) {
       <button type="button" class="owner-action-btn" data-req-mark-paid="${r.order_id}"><i class="fa-solid fa-sack-dollar"></i> Mark deposit paid</button>
       ${r.booking_allowed_before_deposit
         ? `<button type="button" class="owner-action-btn" data-req-before-deposit="${r.order_id}" data-allowed="false">Require deposit first</button>`
-        : `<button type="button" class="owner-action-btn" data-req-before-deposit="${r.order_id}" data-allowed="true"><i class="fa-solid fa-unlock"></i> Let her book before deposit</button>`}
+        : `<button type="button" class="owner-action-btn" data-req-before-deposit="${r.order_id}" data-allowed="true"><i class="fa-solid fa-unlock"></i> Allow booking before the deposit</button>`}
     </div>`;
   }
   return `<div class="owner-booking-meta" style="margin-top:0.35rem;">${badges.join(' ')}</div>${buttons}`;
@@ -3066,7 +3113,7 @@ async function renderOwnerRequestsTab() {
 
   const body = document.getElementById('reqTabBody');
   body.innerHTML = `
-    <h4 class="owner-section-title">Booking Requests</h4>
+    <h4 class="owner-section-title">Booking requests</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:1rem;">
       Extensions bookings wait here until you confirm them. Each one holds its time for two days -
       after that the slot is released, but the request stays so you can still answer it.
@@ -3330,19 +3377,19 @@ async function renderOwnerExportTab() {
     </div>
 
     <div class="export-card personal">
-      <div class="export-card-title">Forget a client (when she asks to be deleted)</div>
+      <div class="export-card-title">Forget a client (when they ask to be deleted)</div>
       <p class="export-card-note">
-        Removes her <strong>email, phone number, Instagram and notes</strong> from every appointment,
-        takes her off the waiting list and deletes the client note. The appointments themselves stay
-        with her name on them, because the bookkeeping rules require the appointment book for five
-        years; her name is removed from each one automatically when it passes five years. Tell her
-        that, if she asks. This cannot be undone.
+        Removes the client's <strong>email, phone number, Instagram and notes</strong> from every appointment,
+        takes them off the waiting list and deletes the client note. The appointments themselves stay
+        with the name on them, because the bookkeeping rules require the appointment book for five
+        years; the name is removed from each one automatically when it passes five years. Tell the
+        client that, if they ask. This cannot be undone.
       </p>
       <div class="export-range">
-        <label>Her email <input type="email" id="forgetEmail" autocomplete="off" placeholder="name@example.com"></label>
+        <label>Client's email <input type="email" id="forgetEmail" autocomplete="off" placeholder="name@example.com"></label>
       </div>
       <button type="button" class="owner-action-btn reject" id="forgetBtn">
-        <i class="fa-solid fa-user-xmark"></i> Delete her details
+        <i class="fa-solid fa-user-xmark"></i> Delete the client's details
       </button>
       <span class="export-status" id="forgetMsg"></span>
     </div>
@@ -3407,15 +3454,15 @@ async function renderOwnerExportTab() {
     const input = document.getElementById('forgetEmail');
     const msg = document.getElementById('forgetMsg');
     const email = input.value.trim();
-    if (!email || !email.includes('@')) { msg.textContent = 'Type her email address first.'; msg.style.color = '#dc2626'; return; }
-    if (!confirm(`Delete the contact details of ${email}?\n\nHer email, phone number, Instagram and notes are removed from every appointment, and she is taken off the waiting list. Her appointments stay in the book with her name, as the bookkeeping rules require.\n\nThis cannot be undone.`)) return;
+    if (!email || !email.includes('@')) { msg.textContent = 'Type the client\'s email address first.'; msg.style.color = '#dc2626'; return; }
+    if (!confirm(`Delete the contact details of ${email}?\n\nThe email, phone number, Instagram and notes are removed from every appointment, and the client is taken off the waiting list. The appointments stay in the book with the name, as the bookkeeping rules require.\n\nThis cannot be undone.`)) return;
     msg.textContent = 'Deleting…';
     msg.style.color = 'var(--sched-text-muted)';
     const { data, error } = await forgetClient({ pin: currentPin, email });
     if (error) { msg.textContent = 'Error: ' + error.message; msg.style.color = '#dc2626'; return; }
     msg.textContent = data
       ? `Done: removed from ${data} appointment${data === 1 ? '' : 's'}.`
-      : 'No appointments with that email. Waiting list and messages were cleared if she was on them.';
+      : 'No appointments with that email. Waiting list and messages were cleared if they were on them.';
     msg.style.color = '#059669';
     input.value = '';
   });
@@ -3459,7 +3506,9 @@ async function renderOwnerAddonsTab() {
   });
 
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title" id="adnFormTitle">Add Add-on</h4>
+    <button type="button" class="owner-add-btn" id="btnNewAddon"><i class="fa-solid fa-plus"></i> Add an add-on</button>
+    <div class="owner-form-card" id="adnForm" hidden>
+    <h4 class="owner-section-title" id="adnFormTitle">New add-on</h4>
     <input type="hidden" id="adnId" />
     <div class="owner-form-grid">
       <div class="block-field"><label>Name (EN)</label><input type="text" id="adnName" /></div>
@@ -3487,10 +3536,12 @@ async function renderOwnerAddonsTab() {
       `).join('')}
     </div>
     <div class="owner-form-actions" style="margin-top:1rem;">
-      <button type="button" id="btnSaveAddon" class="block-save-btn" style="width:auto;flex:1;">Save Add-on</button>
+      <button type="button" id="btnSaveAddon" class="block-save-btn" style="width:auto;flex:1;">Save add-on</button>
       <button type="button" id="btnCancelAddonEdit" class="owner-cancel-edit-btn" style="display:none;">Cancel</button>
     </div>
     <div id="adnStatusMsg" class="owner-status-msg"></div>
+    </div>
+    <div id="adnListMsg" class="owner-status-msg"></div>
     <div class="owner-list" id="adnList"></div>
   `;
 
@@ -3501,7 +3552,7 @@ async function renderOwnerAddonsTab() {
   }
 
   function resetAddonForm() {
-    document.getElementById('adnFormTitle').textContent = 'Add Add-on';
+    document.getElementById('adnFormTitle').textContent = 'New add-on';
     ['adnId', 'adnName', 'adnNameNo', 'adnPrice'].forEach((id) => { document.getElementById(id).value = ''; });
     document.getElementById('adnKind').value = 'addon';
     document.getElementById('adnSortOrder').value = 0;
@@ -3549,8 +3600,7 @@ async function renderOwnerAddonsTab() {
         document.getElementById('adnPriceIsFrom').checked = !!a.price_is_from;
         document.getElementById('adnActive').checked = !!a.active;
         setCheckedServices(addonServiceMap[a.id]);
-        document.getElementById('btnCancelAddonEdit').style.display = '';
-        ownerTabContent.scrollTop = 0;
+        adnFormUi.open();
       });
     });
 
@@ -3566,9 +3616,8 @@ async function renderOwnerAddonsTab() {
       });
     });
   }
+  const adnFormUi = ownerFormToggle({ formId: 'adnForm', addBtnId: 'btnNewAddon', cancelBtnId: 'btnCancelAddonEdit', reset: resetAddonForm, focusId: 'adnName' });
   renderAddonList();
-
-  document.getElementById('btnCancelAddonEdit').addEventListener('click', resetAddonForm);
   document.getElementById('btnSaveAddon').addEventListener('click', async () => {
     const statusEl = document.getElementById('adnStatusMsg');
     const name = document.getElementById('adnName').value.trim();
@@ -3596,8 +3645,8 @@ async function renderOwnerAddonsTab() {
       const { error: mapErr } = await setAddonServicesAdmin({ pin: currentPin, addonId, serviceIds });
       if (mapErr) { statusEl.textContent = 'Saved, but services failed: ' + mapErr.message; statusEl.style.color = '#dc2626'; return; }
     }
-    statusEl.textContent = '✓ Saved.'; statusEl.style.color = '#059669';
-    renderOwnerAddonsTab();
+    await renderOwnerAddonsTab();
+    ownerFlash('adnListMsg', `✓ Saved ${name}.`);
   });
 }
 
@@ -3613,7 +3662,9 @@ async function renderOwnerStaffTab() {
   });
 
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title" id="stfFormTitle">Add Stylist</h4>
+    <button type="button" class="owner-add-btn" id="btnNewStaff"><i class="fa-solid fa-plus"></i> Add a stylist</button>
+    <div class="owner-form-card" id="stfForm" hidden>
+    <h4 class="owner-section-title" id="stfFormTitle">New stylist</h4>
     <input type="hidden" id="stfId" />
     <div class="owner-form-grid">
       <div class="block-field"><label>Name</label><input type="text" id="stfName" /></div>
@@ -3628,7 +3679,7 @@ async function renderOwnerStaffTab() {
     </div>
     ${ownerPhotoFieldHtml({ fileId: 'stfPhotoFile', previewId: 'stfPhotoPreview', previewEmptyId: 'stfPhotoPreviewEmpty', statusId: 'stfPhotoStatus', hiddenId: 'stfPhotoUrl', label: 'Photo' })}
     <label class="owner-checkbox-row" style="margin-bottom:0.6rem;margin-top:1rem;"><input type="checkbox" id="stfBookable" checked /> Bookable in this system</label>
-    <label class="owner-checkbox-row" style="margin-bottom:0.6rem;"><input type="checkbox" id="stfOverlap" /> Allow Balayage overlap-pairing (Hassan-style)</label>
+    <label class="owner-checkbox-row" style="margin-bottom:0.6rem;"><input type="checkbox" id="stfOverlap" /> Can take a second client while a balayage develops</label>
     <label class="owner-checkbox-row" style="margin-bottom:1rem;"><input type="checkbox" id="stfActive" checked /> Active</label>
     <p style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--sched-text-muted);margin-bottom:0.6rem;">Services this stylist performs</p>
     <div id="stfServiceChecklist" class="stf-service-checklist">
@@ -3640,10 +3691,12 @@ async function renderOwnerStaffTab() {
       `).join('')}
     </div>
     <div class="owner-form-actions" style="margin-top:1rem;">
-      <button type="button" id="btnSaveStaff" class="block-save-btn" style="width:auto;flex:1;">Save Stylist</button>
+      <button type="button" id="btnSaveStaff" class="block-save-btn" style="width:auto;flex:1;">Save stylist</button>
       <button type="button" id="btnCancelStaffEdit" class="owner-cancel-edit-btn" style="display:none;">Cancel</button>
     </div>
     <div id="stfStatusMsg" class="owner-status-msg"></div>
+    </div>
+    <div id="stfListMsg" class="owner-status-msg"></div>
     <div class="owner-list" id="stfList"></div>
   `;
   wireOwnerPhotoPicker({ fileId: 'stfPhotoFile', previewId: 'stfPhotoPreview', previewEmptyId: 'stfPhotoPreviewEmpty', statusId: 'stfPhotoStatus', hiddenId: 'stfPhotoUrl', folder: 'staff' });
@@ -3653,7 +3706,7 @@ async function renderOwnerStaffTab() {
   }
 
   function resetStaffForm() {
-    document.getElementById('stfFormTitle').textContent = 'Add Stylist';
+    document.getElementById('stfFormTitle').textContent = 'New stylist';
     ['stfId', 'stfName', 'stfRole', 'stfRoleNo', 'stfInstagram', 'stfBio', 'stfBioNo', 'stfPhotoUrl', 'stfExternalUrl', 'stfExternalLabel'].forEach((id) => { document.getElementById(id).value = ''; });
     document.getElementById('stfSortOrder').value = '0';
     document.getElementById('stfBookable').checked = true;
@@ -3702,14 +3755,12 @@ async function renderOwnerStaffTab() {
         document.getElementById('stfOverlap').checked = !!s.allow_overlap_booking;
         document.getElementById('stfActive').checked = !!s.active;
         setCheckedServices(staffServiceMap[s.id]);
-        document.getElementById('btnCancelStaffEdit').style.display = '';
-        ownerTabContent.scrollTop = 0;
+        stfFormUi.open();
       });
     });
   }
+  const stfFormUi = ownerFormToggle({ formId: 'stfForm', addBtnId: 'btnNewStaff', cancelBtnId: 'btnCancelStaffEdit', reset: resetStaffForm, focusId: 'stfName' });
   renderStaffList();
-
-  document.getElementById('btnCancelStaffEdit').addEventListener('click', resetStaffForm);
   document.getElementById('btnSaveStaff').addEventListener('click', async () => {
     const statusEl = document.getElementById('stfStatusMsg');
     const name = document.getElementById('stfName').value.trim();
@@ -3734,8 +3785,8 @@ async function renderOwnerStaffTab() {
       const { error: svcErr } = await setStaffServicesAdmin({ pin: currentPin, staffId: savedStaff.id, serviceIds: checkedServiceIds });
       if (svcErr) { statusEl.textContent = 'Saved stylist, but services failed: ' + svcErr.message; statusEl.style.color = '#dc2626'; return; }
     }
-    statusEl.textContent = '✓ Saved.'; statusEl.style.color = '#059669';
-    renderOwnerStaffTab();
+    await renderOwnerStaffTab();
+    ownerFlash('stfListMsg', `✓ Saved ${name}.`);
     loadStaff();
   });
 }
@@ -3745,145 +3796,15 @@ async function renderOwnerStaffTab() {
 function ownerBookingActionsFor(status) {
   const actions = [];
   if (status === 'pending' || status === 'confirmed') actions.push({ type: 'move', cls: 'move', icon: 'fa-arrows-up-down-left-right', label: 'Move' });
-  if (status === 'pending' || status === 'confirmed' || status === 'arrived') actions.push({ type: 'status', status: 'completed', cls: 'complete', icon: 'fa-flag-checkered', label: 'Complete' });
+  if (status === 'pending' || status === 'confirmed' || status === 'arrived') actions.push({ type: 'status', status: 'completed', cls: 'complete', icon: 'fa-flag-checkered', label: 'Mark done' });
   if (status !== 'cancelled' && status !== 'completed') actions.push({ type: 'status', status: 'cancelled', cls: 'cancel', icon: 'fa-xmark', label: 'Cancel' });
   return actions;
-}
-
-const REVENUE_PERIODS = [
-  { value: 'today', label: 'Today' }, { value: 'week', label: 'This Week' },
-  { value: 'lastweek', label: 'Last Week' }, { value: 'last2weeks', label: 'Last 2 Weeks' },
-  { value: 'month', label: 'This Month' }, { value: 'year', label: 'This Year' },
-  { value: 'all', label: 'All Time' },
-];
-async function renderOwnerRevenueTab() {
-  ownerTabContent.innerHTML = `
-    <p class="hano-attention" style="background:var(--sched-accent-light);border-color:var(--sched-border);">
-      <i class="fa-solid fa-circle-info"></i> Payments are taken in Hano, so that is where the money is:
-      <strong>Payment → Reports → Sales report ordered by hairdresser</strong>.
-      Amounts below are only from visits recorded here before 2 December 2026.
-    </p>
-    ${ownerPillRowHtml({ id: 'revPeriodPills', active: 'month', options: REVENUE_PERIODS })}
-    <div class="revenue-range-row">
-      <span class="revenue-range-sep">or a custom range -</span>
-      ${ownerDatePickerHtml({ btnId: 'revFromBtn', labelId: 'revFromLabel', popoverId: 'revFromPop', prevId: 'revFromPrev', nextId: 'revFromNext', monthLabelId: 'revFromMonth', gridId: 'revFromGrid', placeholder: 'From' })}
-      <span class="revenue-range-sep">to</span>
-      ${ownerDatePickerHtml({ btnId: 'revToBtn', labelId: 'revToLabel', popoverId: 'revToPop', prevId: 'revToPrev', nextId: 'revToNext', monthLabelId: 'revToMonth', gridId: 'revToGrid', placeholder: 'To' })}
-      <button type="button" id="revRangeClear" class="history-date-clear" style="display:none;">Clear</button>
-    </div>
-    <div id="revenueContent"><p class="owner-empty">Loading…</p></div>
-  `;
-  const periodPills = wireOwnerPillRow({ id: 'revPeriodPills', onChange: () => { fromPicker.clear(); toPicker.clear(); document.getElementById('revRangeClear').style.display = 'none'; load(); } });
-  const onRangePick = () => {
-    if (fromPicker.value && toPicker.value) {
-      document.querySelectorAll('#revPeriodPills .owner-filter-pill').forEach((b) => b.classList.remove('active'));
-      document.getElementById('revRangeClear').style.display = '';
-      load();
-    }
-  };
-  const fromPicker = wireOwnerDatePicker({ btnId: 'revFromBtn', labelId: 'revFromLabel', popoverId: 'revFromPop', prevId: 'revFromPrev', nextId: 'revFromNext', monthLabelId: 'revFromMonth', gridId: 'revFromGrid', placeholder: 'From', onSelect: onRangePick });
-  const toPicker = wireOwnerDatePicker({ btnId: 'revToBtn', labelId: 'revToLabel', popoverId: 'revToPop', prevId: 'revToPrev', nextId: 'revToNext', monthLabelId: 'revToMonth', gridId: 'revToGrid', placeholder: 'To', onSelect: onRangePick });
-  document.getElementById('revRangeClear').addEventListener('click', () => {
-    fromPicker.clear(); toPicker.clear();
-    document.getElementById('revRangeClear').style.display = 'none';
-    document.querySelector('#revPeriodPills .owner-filter-pill[data-value="month"]').classList.add('active');
-    load();
-  });
-
-  let expandedStaffId = null;
-  let cache = null; // { rows, completedDetail, from, to, useCustomRange } from the last fetch
-
-  function renderList() {
-    const content = document.getElementById('revenueContent');
-    const { rows, completedDetail, from, to, useCustomRange } = cache;
-    const total = rows.reduce((sum, r) => sum + Number(r.total_revenue), 0);
-    const count = rows.reduce((sum, r) => sum + Number(r.booking_count), 0);
-    const avg = count ? total / count : 0;
-    const fmtDay = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    const periodLabel = useCustomRange
-      ? (from === to ? fmtDay(from) : `${fmtDay(from)} – ${fmtDay(to)}`)
-      : (REVENUE_PERIODS.find((p) => p.value === (periodPills.value || 'month')) || {}).label || 'This period';
-    const maxRevenue = Math.max(1, ...rows.map((r) => Number(r.total_revenue)));
-
-    content.innerHTML = `
-      <div class="revenue-summary">
-        <div class="revenue-period-label">${periodLabel} · Total Revenue</div>
-        <div class="revenue-total-amount">${Math.round(total).toLocaleString('en-US')} NOK</div>
-        <div class="revenue-stats-row">
-          <div class="revenue-stat"><strong>${count}</strong>Completed booking${count === 1 ? '' : 's'}</div>
-          <div class="revenue-stat"><strong>${Math.round(avg).toLocaleString('en-US')} NOK</strong>Average per booking</div>
-        </div>
-      </div>
-      <h4 class="owner-section-title">By Stylist <span style="font-weight:400;color:var(--sched-text-muted);font-size:0.72rem;text-transform:none;letter-spacing:0;">- tap a stylist for the breakdown</span></h4>
-      <div class="revenue-stylist-list">
-        ${rows.length ? rows.map((r) => {
-          const isOpen = expandedStaffId === r.staff_id;
-          const mine = completedDetail.filter((b) => b.staff_id === r.staff_id)
-            .slice().sort((a, b) => (b.date + b.start_time).localeCompare(a.date + a.start_time));
-          return `
-          <div class="revenue-stylist-row${isOpen ? ' open' : ''}" data-staff="${r.staff_id}">
-            <div class="revenue-stylist-main">
-              <div class="revenue-stylist-name"><i class="fa-solid fa-chevron-right revenue-expand-icon"></i> ${escHtml(r.staff_name)}</div>
-              <div class="revenue-stylist-meta">${r.booking_count} completed booking${Number(r.booking_count) === 1 ? '' : 's'}</div>
-              <div class="revenue-bar-track"><div class="revenue-bar-fill" style="width:${(Number(r.total_revenue) / maxRevenue) * 100}%;"></div></div>
-            </div>
-            <div class="revenue-stylist-amount">${Math.round(Number(r.total_revenue)).toLocaleString('en-US')} NOK</div>
-          </div>
-          ${isOpen ? `
-          <div class="revenue-detail-list">
-            ${mine.length ? mine.map((b) => `
-              <div class="revenue-detail-row">
-                <div class="revenue-detail-main">
-                  <div class="revenue-detail-service">${escHtml(b.service_name)}</div>
-                  <div class="revenue-detail-meta">${escHtml(b.customer_name)} · ${new Date(b.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
-                </div>
-                <div class="revenue-detail-amount">${b.amount_charged != null ? Math.round(Number(b.amount_charged)).toLocaleString('en-US') + ' NOK' : '-'}</div>
-              </div>
-            `).join('') : '<p class="owner-empty">No completed bookings in this period.</p>'}
-          </div>` : ''}
-        `;
-        }).join('') : '<p class="owner-empty">No stylists found.</p>'}
-      </div>
-    `;
-    content.querySelectorAll('.revenue-stylist-row').forEach((row) => {
-      row.addEventListener('click', () => {
-        expandedStaffId = expandedStaffId === row.dataset.staff ? null : row.dataset.staff;
-        renderList();
-      });
-    });
-  }
-
-  async function load() {
-    document.getElementById('revenueContent').innerHTML = '<p class="owner-empty">Loading…</p>';
-    const useCustomRange = fromPicker.value && toPicker.value;
-    const { from, to } = useCustomRange ? { from: fromPicker.value, to: toPicker.value } : revenueRangeFor(periodPills.value || 'month');
-    const [revRes, bkRes] = await Promise.all([
-      fetchRevenueAdmin({ pin: currentPin, dateFrom: from, dateTo: to }),
-      fetchBookingsAdmin({ pin: currentPin, dateFrom: from, status: 'completed' }),
-    ]);
-    let rows = revRes.data;
-    let completedDetail = !bkRes.error && bkRes.data ? bkRes.data.filter((b) => b.date <= to) : null;
-    if (revRes.error || !completedDetail) {
-      completedDetail = [...fallbackWindowBookings(todayStr()), ...fallbackHistoryBookings(todayStr())]
-        .filter((b) => b.status === 'completed' && b.amount_charged != null && b.date >= from && b.date <= to);
-    }
-    if (revRes.error) {
-      rows = FALLBACK_STAFF_ADMIN.filter((s) => s.bookable).map((s) => {
-        const mine = completedDetail.filter((b) => b.staff_id === s.id);
-        return { staff_id: s.id, staff_name: s.name, total_revenue: mine.reduce((sum, b) => sum + b.amount_charged, 0), booking_count: mine.length };
-      }).sort((a, b) => b.total_revenue - a.total_revenue);
-    }
-    expandedStaffId = null;
-    cache = { rows, completedDetail, from, to, useCustomRange };
-    renderList();
-  }
-  load();
 }
 
 async function renderOwnerBookingsTab() {
   ownerTabContent.innerHTML = `
     <div class="owner-filter-row">
-      <button type="button" id="btnAddBooking" class="owner-action-btn move" style="flex-shrink:0;"><i class="fa-solid fa-plus"></i> Add Booking</button>
+      <button type="button" id="btnAddBooking" class="owner-action-btn move" style="flex-shrink:0;"><i class="fa-solid fa-plus"></i> New booking</button>
       <button type="button" id="btnRefreshAdmBookings" class="owner-cancel-edit-btn">Refresh</button>
     </div>
     <div class="history-search-row" style="margin-bottom:0.9rem;">
@@ -4012,7 +3933,7 @@ async function renderOwnerBookingsTab() {
       btn.addEventListener('click', async () => {
         // Zero is a real answer here - it waives the fee - so it is offered
         // rather than making the owner guess which button means nothing.
-        const raw = prompt('What should she be charged, in kroner? Enter 0 to charge nothing.');
+        const raw = prompt('What should the client be charged, in kroner? Enter 0 to charge nothing.');
         if (raw === null) return;
         const amount = parseFloat(String(raw).replace(',', '.'));
         if (!Number.isFinite(amount) || amount < 0) { alert('Enter a number of zero or more.'); return; }
@@ -4060,21 +3981,23 @@ async function renderOwnerBookingsTab() {
 }
 
 const OWNER_WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// The week as it is lived here: Monday to Sunday. The numbers stay Postgres's.
+const OWNER_WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 async function renderOwnerHoursTab() {
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title">Business Hours</h4>
+    <h4 class="owner-section-title">Opening hours</h4>
     <div id="admHoursGrid" style="margin-bottom:1.5rem;"><p class="owner-empty">Loading…</p></div>
-    <button type="button" id="btnSaveHours" class="block-save-btn" style="margin-bottom:1.75rem;">Save Hours</button>
+    <button type="button" id="btnSaveHours" class="block-save-btn" style="margin-bottom:1.75rem;">Save opening hours</button>
     <div id="admHoursStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
-    <h4 class="owner-section-title">Per-Stylist Hour Overrides</h4>
+    <h4 class="owner-section-title">Stylists who close at another time</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin:-0.5rem 0 1rem;">For a stylist who closes later or earlier than the salon's general hours on a specific day - e.g. Kani stays until 18:00 on Mon/Wed/Fri.</p>
     <div class="owner-form-grid">
       <div class="block-field"><label>Stylist</label><select id="hoStaff"></select></div>
-      <div class="block-field"><label>Day</label><select id="hoWeekday">${OWNER_WEEKDAY_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></div>
+      <div class="block-field"><label>Day</label><select id="hoWeekday">${OWNER_WEEK_ORDER.map((i) => `<option value="${i}">${OWNER_WEEKDAY_NAMES[i]}</option>`).join('')}</select></div>
       <div class="block-field full"><label>Closes at</label><input type="time" id="hoCloseTime" /></div>
     </div>
-    <button type="button" id="btnSaveHourOverride" class="block-save-btn" style="margin-bottom:0.6rem;">Save Override</button>
+    <button type="button" id="btnSaveHourOverride" class="block-save-btn" style="margin-bottom:0.6rem;">Save closing time</button>
     <div id="hoStatus" class="owner-status-msg" style="margin-bottom:1.25rem;"></div>
     <div class="owner-list" id="hoList"></div>
   `;
@@ -4132,21 +4055,24 @@ async function renderOwnerHoursTab() {
     const byDay = {};
     (data || []).forEach((d) => { byDay[d.weekday] = d; });
     grid.innerHTML = '';
-    for (let w = 0; w <= 6; w++) {
+    for (const w of OWNER_WEEK_ORDER) {
       const d = byDay[w] || { weekday: w, open_time: '11:00', close_time: '17:30', closed: w === 0 || w === 6 };
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;border-bottom:1px solid var(--sched-border);flex-wrap:wrap;';
+      row.className = 'hrs-row' + (d.closed ? ' is-closed' : '');
       row.dataset.weekday = w;
       row.innerHTML = `
-        <span style="width:90px;font-size:0.8rem;color:var(--sched-text);">${OWNER_WEEKDAY_NAMES[w]}</span>
-        <input type="time" class="hrs-open" value="${(d.open_time || '11:00').slice(0, 5)}" style="padding:0.4rem;border-radius:8px;border:1px solid var(--sched-border);" ${d.closed ? 'disabled' : ''} />
-        <span style="color:var(--sched-text-muted);font-size:0.75rem;">to</span>
-        <input type="time" class="hrs-close" value="${(d.close_time || '17:30').slice(0, 5)}" style="padding:0.4rem;border-radius:8px;border:1px solid var(--sched-border);" ${d.closed ? 'disabled' : ''} />
-        <label style="display:flex;align-items:center;gap:0.3rem;font-size:0.76rem;color:var(--sched-text-muted);"><input type="checkbox" class="hrs-closed" ${d.closed ? 'checked' : ''} /> Closed</label>
+        <span class="hrs-day">${OWNER_WEEKDAY_NAMES[w]}</span>
+        <span class="hrs-times">
+          <input type="time" class="hrs-open" aria-label="${OWNER_WEEKDAY_NAMES[w]} opens" value="${(d.open_time || '11:00').slice(0, 5)}" ${d.closed ? 'disabled' : ''} />
+          <span class="hrs-to">to</span>
+          <input type="time" class="hrs-close" aria-label="${OWNER_WEEKDAY_NAMES[w]} closes" value="${(d.close_time || '17:30').slice(0, 5)}" ${d.closed ? 'disabled' : ''} />
+        </span>
+        <label class="hrs-closed-label"><input type="checkbox" class="hrs-closed" ${d.closed ? 'checked' : ''} /> Closed</label>
       `;
       row.querySelector('.hrs-closed').addEventListener('change', (e) => {
         row.querySelector('.hrs-open').disabled = e.target.checked;
         row.querySelector('.hrs-close').disabled = e.target.checked;
+        row.classList.toggle('is-closed', e.target.checked);
       });
       grid.appendChild(row);
     }
@@ -4165,7 +4091,7 @@ async function renderOwnerHoursTab() {
       const { error } = await upsertBusinessHoursAdmin({ pin: currentPin, weekday, openTime, closeTime, closed });
       if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
     }
-    statusEl.textContent = '✓ Hours saved.'; statusEl.style.color = '#059669';
+    statusEl.textContent = '✓ Opening hours saved.'; statusEl.style.color = '#059669';
   });
 }
 
@@ -4175,7 +4101,15 @@ const OWNER_ACTIVITY_META = {
   confirmed: { icon: 'fa-rotate-left', bg: '#6b7280', title: (s) => `Undid an Arrived/No-show${s ? ' - ' + s : ''}` },
   block_created: { icon: 'fa-ban', bg: '#6b7280', title: (s) => `Blocked time - ${s || 'Whole salon'}` },
   block_removed: { icon: 'fa-rotate-left', bg: '#6b7280', title: (s) => `Removed a block - ${s || 'Whole salon'}` },
+  data_export: { icon: 'fa-file-arrow-down', bg: '#6b7280', title: () => 'Downloaded an export' },
+  client_data_deleted: { icon: 'fa-user-xmark', bg: '#6b7280', title: () => 'Client details deleted' },
 };
+// Anything the list above does not know yet still reads as words, not as a
+// database key like "client_data_deleted".
+function activityTitleFallback(action) {
+  const words = String(action || 'Activity').replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 async function renderOwnerActivityTab() {
   ownerTabContent.innerHTML = `
     <div class="owner-filter-row">
@@ -4216,7 +4150,7 @@ async function renderOwnerActivityTab() {
         lastDate = dateKey;
         html += `<div class="owner-date-header">${new Date(a.created_at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div>`;
       }
-      const meta = OWNER_ACTIVITY_META[a.action] || { icon: 'fa-circle', bg: 'var(--sched-text-muted)', title: () => a.action };
+      const meta = OWNER_ACTIVITY_META[a.action] || { icon: 'fa-circle', bg: 'var(--sched-text-muted)', title: () => activityTitleFallback(a.action) };
       const time = new Date(a.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
       html += `
         <div class="owner-timeline-item">
@@ -4224,11 +4158,11 @@ async function renderOwnerActivityTab() {
           <div class="owner-timeline-body">
             <div class="owner-timeline-top">
               <div>
-                <div class="owner-timeline-title">${meta.title(a.subject_name)}</div>
-                ${a.detail ? `<div class="owner-timeline-detail">${a.detail}</div>` : ''}
+                <div class="owner-timeline-title">${escHtml(meta.title(a.subject_name))}</div>
+                ${a.detail ? `<div class="owner-timeline-detail">${escHtml(a.detail)}</div>` : ''}
               </div>
               <div class="owner-timeline-meta">
-                <div class="owner-timeline-actor">${a.actor_name || 'Unknown'}</div>
+                <div class="owner-timeline-actor">${escHtml(a.actor_name || 'Unknown')}</div>
                 <div class="owner-timeline-time">${time}</div>
               </div>
             </div>
@@ -4310,12 +4244,12 @@ async function renderOwnerSettingsTab() {
   } catch (e) { /* keep the default */ }
 
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title">Text Messages</h4>
+    <h4 class="owner-section-title">Text messages</h4>
     <div id="smsBalanceBox" class="sms-balance checking">
       <i class="fa-solid fa-circle-notch fa-spin"></i> Checking how many texts are left&hellip;
     </div>
 
-    <h4 class="owner-section-title">Booking Window</h4>
+    <h4 class="owner-section-title">Booking window</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">
       How far ahead clients can book. It rolls forward on its own every day, so there's nothing to renew.
       Keep it at or below the notice you get for holidays - if the calendar opens further ahead than you
@@ -4325,14 +4259,14 @@ async function renderOwnerSettingsTab() {
     <button type="button" id="btnSaveHorizon" class="block-save-btn" style="width:auto;margin-bottom:0.5rem;">Save</button>
     <div id="setHorizonStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
-    <h4 class="owner-section-title">Team Schedule PIN</h4>
+    <h4 class="owner-section-title">Team PIN</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">Everyday PIN every stylist uses to open the schedule.</p>
     <div class="block-field" style="max-width:220px;"><label>Staff PIN</label><input type="text" id="setStaffPin" /></div>
     <button type="button" id="btnSaveStaffPinNew" class="block-save-btn" style="width:auto;margin-bottom:0.5rem;">Save</button>
     <div id="setStaffPinStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
     <h4 class="owner-section-title">Owner PIN</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">This PIN unlocks the Owner Panel - keep it different from the staff PIN and don't share it with the team.</p>
+    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">This PIN unlocks the owner panel - keep it different from the staff PIN and don't share it with the team.</p>
     <div class="block-field" style="max-width:220px;"><label>Owner PIN</label><input type="text" id="setOwnerPin" /></div>
     <button type="button" id="btnSaveOwnerPinNew" class="block-save-btn" style="width:auto;">Save</button>
     <div id="setOwnerPinStatus" class="owner-status-msg"></div>
@@ -4374,7 +4308,7 @@ async function renderOwnerSettingsTab() {
     statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
     const { error } = await setPinAdmin({ pin: currentPin, key: 'owner_pin', newValue: val });
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
-    statusEl.textContent = '✓ Saved - use this new PIN next time you open the Owner Panel.'; statusEl.style.color = '#059669';
+    statusEl.textContent = '✓ Saved - use this new PIN next time you open the owner panel.'; statusEl.style.color = '#059669';
   });
 }
 
@@ -4507,6 +4441,9 @@ function enterApp(pin, pendingWindow) {
   identityScreen.style.display = 'none';
   scheduleApp.style.display = '';
   topbarActions.style.display = 'flex';
+  const me = currentStaff.find((st) => st.id === currentActorStaffId);
+  const menuWho = document.getElementById('menuWho');
+  if (menuWho) { menuWho.textContent = me ? `Signed in as ${me.name}` : ''; menuWho.hidden = !me; }
   relocateStaffPills();
   DAYS_AHEAD = computeDaysAhead();
   const ready = pendingWindow
@@ -4662,10 +4599,10 @@ const extBadge = document.getElementById('extBadge');
 // here and she is coming, so there is nothing to do and it should not sit among
 // the jobs that do need doing.
 const EXT_GROUPS = [
-  { key: 'tell', title: 'Tell her', hint: 'Hair is here, no appointment booked' },
+  { key: 'tell', title: 'Tell the client', hint: 'Hair is here, no appointment booked' },
   { key: 'ordered', title: 'On order', hint: 'Waiting on the supplier' },
-  { key: 'ready', title: 'Ready', hint: 'Hair is here and she is already booked' },
-  { key: 'notified', title: 'Told her', hint: 'Waiting for her to come in' },
+  { key: 'ready', title: 'Ready', hint: 'Hair is here and the client is already booked' },
+  { key: 'notified', title: 'Told the client', hint: 'Waiting for the client to come in' },
   { key: 'done', title: 'Finished', hint: '' },
 ];
 
@@ -4858,7 +4795,7 @@ function extCard(o, historyView) {
     ? (o.booking_allowed_before_deposit
         ? `<span class="ext-before-deposit-badge"><i class="fa-solid fa-check"></i> Can book before deposit</span>
            <button type="button" class="owner-action-btn" data-ext-before-deposit="${extEsc(o.id)}" data-allowed="false">Require deposit first</button>`
-        : `<button type="button" class="owner-action-btn" data-ext-before-deposit="${extEsc(o.id)}" data-allowed="true"><i class="fa-solid fa-unlock"></i> Let her book before deposit</button>`)
+        : `<button type="button" class="owner-action-btn" data-ext-before-deposit="${extEsc(o.id)}" data-allowed="true"><i class="fa-solid fa-unlock"></i> Allow booking before the deposit</button>`)
     : '';
 
   let actions = '';
@@ -4867,7 +4804,7 @@ function extCard(o, historyView) {
       actions = `<button type="button" class="owner-action-btn confirm" data-ext-arrived="${extEsc(o.id)}"><i class="fa-solid fa-box-open"></i> It arrived</button>`;
     } else if (group === 'tell') {
       actions = `
-        <button type="button" class="owner-action-btn confirm" data-ext-tell="${extEsc(o.id)}"><i class="fa-solid fa-paper-plane"></i> Tell her</button>
+        <button type="button" class="owner-action-btn confirm" data-ext-tell="${extEsc(o.id)}"><i class="fa-solid fa-paper-plane"></i> Tell the client</button>
         <a class="owner-action-btn" href="tel:${extEsc(o.customer_phone)}"><i class="fa-solid fa-phone"></i> Call</a>`;
     } else if (group === 'ready') {
       // "Ready" means the hair is here and she is already booked. This used
@@ -4880,7 +4817,7 @@ function extCard(o, historyView) {
       // appointment and carries no booking button, because telling somebody
       // who is already booked to go and book would read as a mistake.
       actions = `
-        <button type="button" class="owner-action-btn" data-ext-tell="${extEsc(o.id)}"><i class="fa-solid fa-paper-plane"></i> Tell her it is here</button>
+        <button type="button" class="owner-action-btn" data-ext-tell="${extEsc(o.id)}"><i class="fa-solid fa-paper-plane"></i> Tell the client it is here</button>
         <a class="owner-action-btn" href="tel:${extEsc(o.customer_phone)}"><i class="fa-solid fa-phone"></i> Call</a>`;
     }
     // 'ready' and 'notified' get no button of their own - the owner said
@@ -4958,7 +4895,7 @@ async function markArrived(id, btn) {
   if (row && !row.booking_date) {
     const msg = document.getElementById(`extMsg-${id}`);
     if (msg) {
-      msg.textContent = 'Marked arrived - she still needs telling.';
+      msg.textContent = 'Marked arrived - the client still needs telling.';
       msg.style.color = '#b45309';
     }
   }
@@ -5026,7 +4963,7 @@ async function tellHer(id, btn) {
   // here, she has been told, and there is nothing to redo.
   if (marked === false) {
     msg.textContent = (sent && sent.sent)
-      ? 'Someone marked this as told first — she may have had two messages.'
+      ? 'Someone marked this as told first — the client may have had two messages.'
       : 'Someone marked this as told first — nothing more to do.';
     msg.style.color = '#b45309';
     setTimeout(() => refreshExtensions(), 1800);
@@ -5034,12 +4971,12 @@ async function tellHer(id, btn) {
   }
 
   if (sent && sent.sent) {
-    msg.textContent = '✓ Told her.';
+    msg.textContent = '✓ Told the client.';
     msg.style.color = '#059669';
   } else {
     msg.innerHTML = `Marked as told, but nothing was sent`
       + `<div class="req-mail-warn">${extEsc((sent && sent.reason) || 'Messaging is not set up yet')}</div>`
-      + `<div class="req-mail-warn">Ring her: <a href="tel:${extEsc(order.customer_phone)}">${extEsc(order.customer_phone)}</a></div>`;
+      + `<div class="req-mail-warn">Call the client: <a href="tel:${extEsc(order.customer_phone)}">${extEsc(order.customer_phone)}</a></div>`;
     msg.style.color = '#b45309';
   }
   setTimeout(() => refreshExtensions(), 1800);

@@ -222,20 +222,6 @@ export async function fetchFeeDecisionsCount({ pin }) {
   return supabase.rpc('staff_fee_decisions_count', { p_pin: pin });
 }
 
-// Creates the invoice, or hands back the one already there so a second press
-// resends rather than billing her twice. Marking it sent is deliberately a
-// separate call, made only once the mail has actually gone.
-export async function createFeeInvoice({ pin, bookingId, amount }) {
-  return supabase.rpc('staff_invoice_for_fee', {
-    p_pin: pin, p_booking_id: bookingId,
-    p_amount: amount == null ? null : amount,
-  });
-}
-
-export async function markInvoiceSent({ pin, id }) {
-  return supabase.rpc('staff_mark_invoice_sent', { p_pin: pin, p_id: id });
-}
-
 // ── CANCELLING FROM THE PANEL ──
 // Two calls, deliberately: what it would cost is asked and shown before
 // anything is written, so the fee is on screen before the button that
@@ -373,14 +359,6 @@ export async function rescheduleBookingAdmin({ pin, bookingId, date, startTime, 
   });
 }
 
-export async function completeBookingAdmin({ pin, bookingId, amountCharged }) {
-  return supabase.rpc('admin_complete_booking', { p_pin: pin, p_booking_id: bookingId, p_amount_charged: amountCharged });
-}
-
-export async function fetchRevenueAdmin({ pin, dateFrom, dateTo }) {
-  return supabase.rpc('admin_get_revenue', { p_pin: pin, p_date_from: dateFrom, p_date_to: dateTo });
-}
-
 export async function fetchStaffServicesAdmin(pin) {
   return supabase.rpc('admin_get_staff_services', { p_pin: pin });
 }
@@ -407,10 +385,6 @@ export async function upsertBusinessHoursAdmin({ pin, weekday, openTime, closeTi
   });
 }
 
-export async function fetchBlockedSlotsAdmin({ pin, dateFrom }) {
-  return supabase.rpc('admin_get_blocked_slots', { p_pin: pin, p_date_from: dateFrom || null });
-}
-
 export async function addBlockedSlotAdmin({ pin, staffId, date, startTime, endTime, reason }) {
   return supabase.rpc('admin_add_blocked_slot', {
     p_pin: pin, p_staff_id: staffId || null, p_date: date, p_start_time: startTime, p_end_time: endTime, p_reason: reason || null,
@@ -435,26 +409,6 @@ export async function addBlockedRangeAdmin({ pin, staffId, dateFrom, dateTo, sta
   });
 }
 
-// ── THE "PLEASE CALL US" LIST ──
-export async function fetchGateCandidates({ pin, min }) {
-  return supabase.rpc('admin_gate_candidates', { p_pin: pin, p_min: min ?? 1 });
-}
-
-export async function setClientGate({ pin, phone, name, gated, reason }) {
-  return supabase.rpc('admin_set_client_gate', {
-    p_pin: pin, p_phone: phone, p_name: name || null,
-    p_gated: !!gated, p_reason: reason || null,
-  });
-}
-
-// ── UNPAID CANCELLATION FEES ──
-// Read when a stylist opens the Complete screen: an unpaid fee is only ever
-// collectable at the one moment the client is standing there paying for
-// something else.
-export async function fetchClientOutstanding({ pin, phone }) {
-  return supabase.rpc('client_outstanding', { p_pin: pin, p_phone: phone });
-}
-
 export async function settleCancellationFee({ pin, bookingId }) {
   return supabase.rpc('staff_settle_cancellation_fee', { p_pin: pin, p_booking_id: bookingId });
 }
@@ -471,25 +425,6 @@ export async function joinWaitlist(w) {
     p_consent_text: w.consentText, p_consent_sms: !!w.consentSms,
     p_lang: w.lang || 'no', p_notes: w.notes || null,
   });
-}
-
-export async function leaveWaitlist(token) {
-  return supabase.rpc('leave_waitlist', { p_token: token });
-}
-
-export async function fetchWaitlist(pin) {
-  return supabase.rpc('admin_waitlist', { p_pin: pin });
-}
-
-export async function removeFromWaitlist({ pin, id, reason }) {
-  return supabase.rpc('admin_remove_from_waitlist', {
-    p_pin: pin, p_id: id, p_reason: reason || null,
-  });
-}
-
-// Hours nobody has bought yet — the proactive half of the list.
-export async function fetchUnsoldGaps({ pin, daysAhead }) {
-  return supabase.rpc('admin_unsold_gaps', { p_pin: pin, p_days_ahead: daysAhead ?? 2 });
 }
 
 // ── EXTENSIONS ORDER BOOK ──
@@ -512,17 +447,6 @@ export async function fetchExtensionOrders({ pin, status }) {
   return supabase.rpc('staff_list_extension_orders', { p_pin: pin, p_status: status || null });
 }
 
-export async function updateExtensionOrder(o) {
-  return supabase.rpc('staff_update_extension_order', {
-    p_pin: o.pin, p_order_id: o.id,
-    p_colour: o.colour || null, p_length_cm: o.lengthCm || null,
-    p_quantity: o.quantity || null, p_supplier: o.supplier || null,
-    p_total_agreed: o.totalAgreed ?? null, p_deposit_amount: o.depositAmount ?? null,
-    p_deposit_paid: !!o.depositPaid,
-    p_notes: o.notes || null, p_booking_id: o.bookingId || null,
-  });
-}
-
 // Returns what the arrival message needs, including whether she is already
 // booked in — that decides which of the two messages goes out.
 export async function markExtensionsArrived({ pin, id }) {
@@ -539,10 +463,6 @@ export async function markDepositPaid({ pin, id }) {
 
 export async function setBookingBeforeDeposit({ pin, id, allowed }) {
   return supabase.rpc('staff_set_booking_before_deposit', { p_pin: pin, p_order_id: id, p_allowed: allowed !== false });
-}
-
-export async function setExtensionOrderStatus({ pin, id, status }) {
-  return supabase.rpc('staff_set_extension_order_status', { p_pin: pin, p_order_id: id, p_status: status });
 }
 
 // One search box: a name, a phone number, or part of either.

@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/schedule.css?v=40">
+    <link rel="stylesheet" href="/css/schedule.css?v=41">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -30,15 +30,20 @@
     <header class="sched-topbar">
         <div class="sched-topbar-logo"><span class="sched-topbar-logo-full">Studio <span class="sched-topbar-logo-accent">Serena</span> - Team Schedule</span><span class="sched-topbar-logo-short">Studio <span class="sched-topbar-logo-accent">Serena</span></span></div>
         <div class="sched-topbar-actions" id="topbarActions" style="display:none;">
-            <button id="btnMoreMenu" class="topbar-menu-btn" aria-label="More actions"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+            <!-- Online booking is paused, so every appointment is typed in here.
+                 Tapping an empty slot still works, but nobody finds that on
+                 their own - the button is the way in that explains itself. -->
+            <button type="button" id="btnNewBooking" class="topbar-new-btn"><i class="fa-solid fa-plus"></i> <span>New booking</span></button>
+            <button id="btnMoreMenu" class="topbar-menu-btn" aria-label="More actions" aria-haspopup="true" aria-expanded="false"><i class="fa-solid fa-ellipsis-vertical"></i></button>
             <div id="moreMenu" class="topbar-menu" style="display:none;">
-                <button id="btnServiceColors" class="topbar-menu-item"><i class="fa-solid fa-palette"></i> Colors</button>
-                <button id="btnBlockTime" class="topbar-menu-item"><i class="fa-solid fa-ban"></i> Block Time</button>
-                <button id="btnExtensions" class="topbar-menu-item"><i class="fa-solid fa-boxes-stacked"></i> Extensions <span id="extBadge" class="topbar-menu-badge" hidden></span></button>
-                <button id="btnHano" class="topbar-menu-item"><i class="fa-solid fa-list-check"></i> Hano list <span id="hanoBadge" class="topbar-menu-badge" hidden></span></button>
+                <div class="topbar-menu-who" id="menuWho" hidden></div>
+                <button id="btnBlockTime" class="topbar-menu-item"><i class="fa-solid fa-ban"></i> Block time</button>
                 <button id="btnWorkDays" class="topbar-menu-item" hidden><i class="fa-regular fa-calendar-check"></i> Working days</button>
+                <button id="btnHano" class="topbar-menu-item"><i class="fa-solid fa-list-check"></i> Hano list <span id="hanoBadge" class="topbar-menu-badge" hidden></span></button>
+                <button id="btnExtensions" class="topbar-menu-item"><i class="fa-solid fa-boxes-stacked"></i> Extensions <span id="extBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnFees" class="topbar-menu-item"><i class="fa-solid fa-file-invoice"></i> Cancellation fees <span id="feesBadge" class="topbar-menu-badge" hidden></span></button>
-                <button id="btnOwnerPanel" class="topbar-menu-item" style="display:none;"><i class="fa-solid fa-user-shield"></i> Owner Panel</button>
+                <button id="btnServiceColors" class="topbar-menu-item"><i class="fa-solid fa-palette"></i> Service colours</button>
+                <button id="btnOwnerPanel" class="topbar-menu-item" style="display:none;"><i class="fa-solid fa-user-shield"></i> Owner panel</button>
                 <button id="btnSwitchPin" class="topbar-menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> Switch PIN</button>
             </div>
         </div>
@@ -149,8 +154,8 @@
     <div id="blockTimeModal" class="appt-popup-overlay" style="display:none;">
         <div class="appt-popup">
             <button type="button" class="appt-popup-close" id="blockTimeClose" aria-label="Close">&times;</button>
-            <h3 class="block-modal-title">Block Time Off</h3>
-            <p class="block-modal-sub">Marks you unavailable - clients won't be able to book this slot.</p>
+            <h3 class="block-modal-title">Block time off</h3>
+            <p class="block-modal-sub">Nobody can be booked in this time - online or here.</p>
             <div class="block-field" id="blockStaffField" style="display:none;">
                 <label>Stylist</label>
                 <select id="blockStaffSelect"></select>
@@ -169,7 +174,7 @@
                 <div class="block-field"><label>To</label><input type="time" id="blockEnd" /></div>
             </div>
             <div class="block-field"><label>Reason (optional)</label><input type="text" id="blockReason" placeholder="Break, appointment, sick…" /></div>
-            <button type="button" id="btnSaveBlock" class="block-save-btn"><i class="fa-solid fa-ban"></i> Block This Time</button>
+            <button type="button" id="btnSaveBlock" class="block-save-btn"><i class="fa-solid fa-ban"></i> Block this time</button>
             <div id="blockStatus" class="block-status"></div>
             <div id="blockExistingList" class="block-existing-list"></div>
         </div>
@@ -290,7 +295,7 @@
             </div>
             <p class="noshow-warn" id="noShowNoEmail" hidden>No email address on this booking, so nothing can be sent.</p>
             <div class="noshow-actions">
-                <button type="button" id="noShowSend" class="owner-action-btn confirm"><i class="fa-solid fa-paper-plane"></i> <span id="noShowSendLabel">Send her a message</span></button>
+                <button type="button" id="noShowSend" class="owner-action-btn confirm"><i class="fa-solid fa-paper-plane"></i> <span id="noShowSendLabel">Send a message</span></button>
                 <button type="button" id="noShowSkip" class="owner-action-btn">Don't send anything</button>
             </div>
             <div id="noShowStatus" class="block-status"></div>
@@ -390,13 +395,13 @@
 
             <div class="block-field">
                 <label for="editNotes">Note for this appointment</label>
-                <textarea id="editNotes" rows="2" placeholder="Anything about today - running late, allergies, what she asked for."></textarea>
+                <textarea id="editNotes" rows="2" placeholder="Anything about today - running late, allergies, what was asked for."></textarea>
             </div>
 
             <div class="block-field">
-                <label for="editClientNote">Note for next time <span class="edit-note-badge">stays on her file</span></label>
-                <textarea id="editClientNote" rows="3" placeholder="Colour formula, development time, what she wants next visit..."></textarea>
-                <span class="block-field-hint" id="editClientNoteMeta">Shown on every future booking she makes, until someone changes it.</span>
+                <label for="editClientNote">Note for next time <span class="edit-note-badge">stays on the client's file</span></label>
+                <textarea id="editClientNote" rows="3" placeholder="Colour formula, development time, what they want next visit..."></textarea>
+                <span class="block-field-hint" id="editClientNoteMeta">Shown on every future booking for this client, until someone changes it.</span>
             </div>
 
             <div class="noshow-actions">
@@ -423,7 +428,7 @@
             <div class="noshow-fee-box" id="cancelFeeBox" hidden>
                 <label class="block-allday-check">
                     <input type="checkbox" id="cancelWaive" />
-                    Waive the fee - do not charge her
+                    Waive the fee - don't charge the client
                 </label>
                 <span class="block-field-hint" id="cancelWaiveHint"></span>
             </div>
@@ -436,15 +441,15 @@
                 <label>Who cancelled?</label>
                 <select id="cancelWhoCancelled">
                     <option value="salon">We cancelled</option>
-                    <option value="client">She cancelled</option>
+                    <option value="client">The client cancelled</option>
                 </select>
                 <span class="block-field-hint">Only changes how it is recorded and worded. It does not change the fee.</span>
             </div>
             <label class="block-allday-check">
                 <input type="checkbox" id="cancelNotify" checked />
-                Let her know
+                Let the client know
             </label>
-            <span class="block-field-hint" id="cancelNotifyHint">Untick if you have already spoken to her.</span>
+            <span class="block-field-hint" id="cancelNotifyHint">Untick if you have already spoken to them.</span>
             <div class="noshow-actions">
                 <button type="button" id="cancelConfirm" class="owner-action-btn reject"><i class="fa-solid fa-ban"></i> <span id="cancelConfirmLabel">Cancel the appointment</span></button>
                 <button type="button" id="cancelKeep" class="owner-action-btn">Keep it</button>
@@ -457,8 +462,8 @@
     <div id="colorsModal" class="appt-popup-overlay" style="display:none;">
         <div class="appt-popup">
             <button type="button" class="appt-popup-close" id="colorsClose" aria-label="Close">&times;</button>
-            <h3 class="block-modal-title">Service Colors</h3>
-            <p class="block-modal-sub">Pick any color per service - it updates the schedule grid for everyone.</p>
+            <h3 class="block-modal-title">Service colours</h3>
+            <p class="block-modal-sub">The colour each service has on the schedule. A change shows for everyone.</p>
             <div id="colorsList" class="colors-list"></div>
         </div>
     </div>
@@ -469,7 +474,7 @@
             <button type="button" class="appt-popup-close" id="ownerPanelClose" aria-label="Close">&times;</button>
             <h3 class="block-modal-title owner-head">
                 <button type="button" class="owner-back" id="ownerBack" aria-label="Back to menu"><i class="fa-solid fa-chevron-left"></i></button>
-                <span id="ownerPanelHeading">Owner Panel</span>
+                <span id="ownerPanelHeading">Owner panel</span>
             </h3>
             <div class="owner-body">
             <div class="owner-tabs" id="ownerTabs">
@@ -477,7 +482,6 @@
                 <button type="button" class="owner-tab" data-tab="addons">Add-ons</button>
                 <button type="button" class="owner-tab" data-tab="staff">Staff</button>
                 <button type="button" class="owner-tab" data-tab="bookings">Bookings</button>
-                <button type="button" class="owner-tab" data-tab="revenue">Revenue</button>
                 <button type="button" class="owner-tab" data-tab="hours">Hours</button>
                 <button type="button" class="owner-tab" data-tab="activity">Activity</button>
                 <button type="button" class="owner-tab" data-tab="settings">Settings</button>
@@ -491,7 +495,7 @@
     <div id="rescheduleModal" class="appt-popup-overlay" style="display:none;">
         <div class="appt-popup resched-popup">
             <button type="button" class="appt-popup-close" id="rescheduleClose" aria-label="Close">&times;</button>
-            <h3 class="block-modal-title">Move Appointment</h3>
+            <h3 class="block-modal-title">Move appointment</h3>
             <div class="resched-body">
                 <p class="block-modal-sub" id="rescheduleSub"></p>
 
@@ -507,7 +511,7 @@
                 <div class="block-field">
                     <label for="rescheduleService">Service</label>
                     <select id="rescheduleService"></select>
-                    <span class="block-field-hint">Leave it unless she is having something different - the length follows the service.</span>
+                    <span class="block-field-hint">Leave it unless the client wants something different - the length follows the service.</span>
                 </div>
 
                 <input type="hidden" id="rescheduleTime" />
@@ -532,17 +536,17 @@
         </div>
     </div>
 
-    <!-- ADD BOOKING MODAL (manual entry for phone/walk-in clients) -->
+    <!-- NEW BOOKING MODAL (clients who call, text or message - no walk-ins) -->
     <div id="addBookingModal" class="appt-popup-overlay" style="display:none;">
         <div class="appt-popup wide-popup addbk-popup">
             <button type="button" class="appt-popup-close" id="addBookingClose" aria-label="Close">&times;</button>
-            <h3 class="block-modal-title">Add Booking</h3>
+            <h3 class="block-modal-title">New booking</h3>
             <!-- Everything below the heading lives in one wrapper. The popup
                  pads its own children, so a bare button as a direct child got
                  that padding applied to its own box - the dark fill ran edge
                  to edge instead of sitting inset like the fields above it. -->
             <div class="addbk-body">
-                <p class="block-modal-sub">For phone or walk-in clients - checked against the same rules as online bookings.</p>
+                <p class="block-modal-sub">For a client who called, texted or messaged. Tip: tapping an empty time on the schedule fills in the stylist, day and time for you.</p>
 
                 <!-- Six columns, so the fields pair the way they are read:
                      who she is across the top, what and with whom, then when.
@@ -579,31 +583,21 @@
                 <div id="addBkAvailability" class="reschedule-availability compact"></div>
 
                 <!-- On by default, same as every other booking path - unchecked
-                     for the case this exists for: a walk-in or phone booking
-                     where she already has the details from the conversation
-                     and a follow-up text reads as a mistake, not a courtesy. -->
+                     for the case this exists for: a phone booking where the
+                     client already has the details from the conversation and a
+                     follow-up text reads as a mistake, not a courtesy. -->
                 <label class="block-allday-check">
                     <input type="checkbox" id="addBkNotify" checked />
-                    Send her a confirmation by SMS/email
+                    Send the client a confirmation by SMS/email
                 </label>
 
-                <!-- A walk-in is often written up after the visit. Marking it done
-                     here saves finding it again later. The payment itself is
-                     taken in Hano, so there is no amount to enter. -->
-                <div class="addbk-paid-box">
-                    <label class="block-allday-check">
-                        <input type="checkbox" id="addBkPaid" />
-                        Already done (paid in Hano)
-                    </label>
-                </div>
-
-                <button type="button" id="btnSaveAddBooking" class="block-save-btn"><i class="fa-solid fa-plus"></i> Add Booking</button>
+                <button type="button" id="btnSaveAddBooking" class="block-save-btn"><i class="fa-solid fa-check"></i> Save booking</button>
                 <div id="addBkStatus" class="block-status"></div>
             </div>
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=27"></script>
+    <script type="module" src="/js/schedule.js?v=28"></script>
 </body>
 
 </html>

@@ -753,9 +753,6 @@ body { background: var(--sched-bg); }
 /* Paid is the same green as arrived on purpose - it is the same visit, one
    step further on - but doubled, so the two are not confused at a glance. */
 .sched-block-badge.badge-paid { background: #047857; }
-/* Finished with nothing entered against it. Amber, not red: nothing has gone
-   wrong, but there is money here that the revenue figures do not have. */
-.sched-block-badge.badge-unpaid { background: #d97706; }
 
 /* The figure on the block itself, so a day can be read down the column
    without opening anything. */
@@ -965,8 +962,6 @@ body { background: var(--sched-bg); }
 }
 .block-field-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .block-field-row .block-field { flex: 1; min-width: 130px; }
-.block-field-row-3 { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-.block-field-row-3 .block-field { flex: 1; min-width: 150px; }
 .appt-popup.wide-popup { max-width: 600px; }
 .block-field-row.disabled { opacity: 0.45; pointer-events: none; }
 .block-allday-check {
@@ -1207,41 +1202,6 @@ body { background: var(--sched-bg); }
 .reschedule-conflict-warning { font-size: 0.78rem; color: #92400e; font-weight: 600; margin-top: 0.4rem; }
 .reschedule-conflict-warning.blocking { color: #dc2626; }
 
-/* ── OWNER PANEL: REVENUE ── */
-.revenue-summary {
-  background: var(--sched-accent-strong); color: #fff; border-radius: 16px;
-  padding: 1.4rem 1.5rem; margin-bottom: 1.25rem;
-}
-.revenue-period-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; }
-.revenue-total-amount { font-family: var(--font-display); font-size: 2.4rem; font-weight: 500; line-height: 1.15; margin: 0.15rem 0 0.7rem; }
-.revenue-stats-row { display: flex; gap: 1.5rem; flex-wrap: wrap; }
-.revenue-stat { font-size: 0.76rem; opacity: 0.9; }
-.revenue-stat strong { display: block; font-size: 0.95rem; font-weight: 700; }
-.revenue-range-row { display: flex; gap: 0.5rem; align-items: center; margin: 1rem 0 1.25rem; flex-wrap: wrap; }
-.revenue-range-sep { font-size: 0.76rem; color: var(--sched-text-muted); }
-.revenue-stylist-row {
-  display: flex; align-items: center; gap: 0.9rem; padding: 0.7rem 0.9rem;
-  border: 1px solid var(--sched-border); border-radius: 12px; margin-bottom: 0.5rem;
-}
-.revenue-stylist-name { font-size: 0.84rem; font-weight: 600; color: var(--sched-text); }
-.revenue-stylist-meta { font-size: 0.7rem; color: var(--sched-text-muted); margin-top: 0.1rem; }
-.revenue-stylist-main { flex: 1; min-width: 0; }
-.revenue-bar-track { height: 5px; border-radius: 3px; background: var(--sched-bg); margin-top: 0.4rem; overflow: hidden; }
-.revenue-bar-fill { height: 100%; background: var(--sched-accent-strong); border-radius: 3px; }
-.revenue-stylist-amount { font-size: 0.86rem; font-weight: 700; color: var(--sched-text); flex-shrink: 0; }
-.revenue-stylist-row { cursor: pointer; transition: border-color 0.15s; }
-.revenue-stylist-row:hover, .revenue-stylist-row.open { border-color: var(--sched-accent-strong); }
-.revenue-expand-icon { font-size: 0.6rem; color: var(--sched-text-muted); margin-right: 0.15rem; transition: transform 0.15s; display: inline-block; }
-.revenue-stylist-row.open .revenue-expand-icon { transform: rotate(90deg); }
-.revenue-detail-list { margin: -0.15rem 0 0.5rem; padding: 0 0.9rem 0.3rem; }
-.revenue-detail-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
-  padding: 0.5rem 0; border-top: 1px solid var(--sched-border);
-}
-.revenue-detail-service { font-size: 0.78rem; font-weight: 600; color: var(--sched-text); }
-.revenue-detail-meta { font-size: 0.7rem; color: var(--sched-text-muted); margin-top: 0.1rem; }
-.revenue-detail-amount { font-size: 0.78rem; font-weight: 600; color: var(--sched-text); flex-shrink: 0; }
-
 /* ── OWNER PANEL: STAFF ⇄ SERVICE CHECKLIST ── */
 .stf-service-checklist {
   border: 1px solid var(--sched-border); border-radius: 12px; padding: 0.85rem 1rem;
@@ -1253,12 +1213,6 @@ body { background: var(--sched-bg); }
 }
 .stf-service-cat-label:first-child { margin-top: 0; }
 .stf-service-checklist .owner-checkbox-row { margin-bottom: 0.4rem; }
-
-/* Per-service add-on price, shown beside the service in the Add-ons tab's
-   checklist. Read-only on purpose - these figures come straight off the
-   printed price list, so they shouldn't drift by an accidental keystroke. */
-.adn-override { color: var(--sched-text-muted); font-size: 0.72rem; font-style: italic; }
-
 
 /* Bookings that fall inside a just-blocked period. Amber rather than red:
    nothing has gone wrong, but the owner has calls to make. */
@@ -1531,40 +1485,6 @@ body { background: var(--sched-bg); }
   .ext-card { grid-template-columns: 1fr; }
   .ext-card-actions { flex-direction: row; flex-wrap: wrap; }
 }
-
-/* ── UNPAID CANCELLATION FEE, AT THE TILL ── */
-.outstanding {
-  border: 1px solid rgba(194, 94, 75, 0.35);
-  border-left: 3px solid #C25E4B;
-  border-radius: 8px;
-  padding: 0.8rem 0.9rem;
-  margin-bottom: 0.9rem;
-  background: rgba(194, 94, 75, 0.05);
-}
-.outstanding-title {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: #C25E4B;
-  margin-bottom: 0.5rem;
-}
-.outstanding-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.8rem;
-  padding: 0.2rem 0;
-}
-.outstanding-fee { font-variant-numeric: tabular-nums; font-weight: 600; }
-.outstanding-actions {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-  margin-top: 0.7rem;
-}
-.outstanding-added { font-size: 0.8rem; color: #059669; font-weight: 600; }
-
-/* ── NO-SHOW NOTICE ── */
-.noshow-fee { font-size: 0.8rem; color: var(--sched-text-muted); margin: 0.2rem 0 0.9rem; }
 .noshow-warn { font-size: 0.8rem; color: #C25E4B; margin: 0.4rem 0; }
 
 /* The cancellation verdict. Two states, and the difference between them is
@@ -1984,24 +1904,6 @@ body.modal-open { overflow: hidden; }
   font-size: 0.85rem;
 }
 
-/* Marked-as-paid is a decision about money, set apart from the booking
-   details so it is never ticked by accident on the way past. */
-.addbk-paid-box {
-  border: 1px solid var(--sched-border);
-  border-radius: 12px;
-  padding: 0.85rem 0.95rem 0.1rem;
-  margin-bottom: 1rem;
-  background: var(--sched-bg);
-}
-.addbk-paid-box .block-allday-check { margin-bottom: 0.75rem; }
-.addbk-paid-box .block-field-hint {
-  display: block;
-  margin-top: 0.35rem;
-  font-size: 0.72rem;
-  line-height: 1.5;
-  color: var(--sched-text-muted);
-}
-
 @media (max-width: 560px) {
   /* One question at a time on a phone. Three names across a 390px screen
      leaves each about 100px, which is not a field anyone can read. */
@@ -2033,30 +1935,6 @@ body.modal-open { overflow: hidden; }
   margin-bottom: 0.75rem;
 }
 .popup-paid-title i { color: var(--sched-accent-strong); }
-.popup-paid-label {
-  display: block;
-  font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--sched-text-muted);
-  margin-bottom: 0.3rem;
-}
-.popup-paid-input {
-  width: 100%;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--sched-border);
-  border-radius: 8px;
-  background: var(--sched-surface);
-  font-family: var(--font-body);
-  /* 16px or larger, or iOS Safari zooms the whole panel in on focus and the
-     stylist has to pinch back out mid-transaction. */
-  font-size: 1rem;
-  color: var(--sched-text);
-}
-.popup-paid-input:focus {
-  outline: none;
-  border-color: var(--sched-accent-strong);
-}
 .popup-paid-hint {
   display: block;
   margin-top: 0.35rem;
@@ -2108,50 +1986,6 @@ body.modal-open { overflow: hidden; }
   font-size: 0.85rem;
 }
 .popup-paid-done strong { font-weight: 700; }
-/* The opposite case, and the more important one: the visit happened, the
-   money did not get written down, and the day's takings are short by however
-   much this was. */
-.popup-paid-missing {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin-top: 0.9rem;
-  padding: 0.65rem 0.8rem;
-  border-radius: 12px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
-  font-size: 0.78rem;
-  line-height: 1.5;
-  text-align: left;
-}
-
-/* ── MOVE APPOINTMENT ──
-   Date beside stylist, then the day itself as something to tap. */
-.resched-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 0.7rem;
-}
-.resched-grid > .block-field { min-width: 0; }
-/* The date button is a field in this row, so it fills its cell and matches
-   the select beside it. Left to itself it shrank to its own text - 90px
-   beside a full-width control. */
-.resched-grid .owner-date-pick-btn {
-  width: 100%;
-  justify-content: flex-start;
-  padding: 0.55rem 0.7rem;
-  font-size: 0.85rem;
-}
-
-.resched-picker { margin-bottom: 1rem; }
-.resched-picker-title {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--sched-text-muted);
-  margin: 0 0 0.5rem;
-}
 /* Move, on the appointment popup itself, so any booking on the grid can be
    moved by opening it - not only from the list inside the owner panel. */
 .popup-move-btn {
@@ -2281,21 +2115,6 @@ body.modal-open { overflow: hidden; }
   background: var(--sched-surface);
 }
 .fees-row .owner-booking-meta em { color: var(--sched-text-muted); }
-.fees-amount {
-  width: 9rem;
-  padding: 0.4rem 0.55rem;
-  border: 1px solid var(--sched-border);
-  border-radius: 8px;
-  background: var(--sched-bg);
-  color: var(--sched-text);
-  font-family: var(--font-body);
-  font-size: 0.82rem;
-}
-.fees-amount:focus-visible { outline: none; border-color: var(--sched-text); }
-
-@media (max-width: 560px) {
-  .resched-grid { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* ── A NOTE ON A BOOKING ──
    Usually something that changes the appointment - an allergy, a thing to
@@ -2801,3 +2620,203 @@ body.is-moving #gridWrap { padding-bottom: 5rem; }
 }
 .field-hint-actions button[data-hint="use"] { background: var(--sched-accent-strong); border-color: var(--sched-accent-strong); color: #fff; }
 input.field-bad { border-color: #d92d20 !important; }
+
+/* ══ UI PASS, 2 DECEMBER 2026 ══
+   Kept together at the end so each rule here wins over the older one it
+   adjusts without hunting through the file for it. */
+
+/* ── NEW BOOKING, IN THE TOP BAR ──
+   With online booking paused, typing in a booking is the thing the salon does
+   all day, so it is a button you can see rather than a tap on an empty slot
+   that nobody finds on their own. */
+.sched-topbar-actions { align-items: center; gap: 0.5rem; }
+.topbar-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.2rem;
+  padding: 0 0.95rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--sched-accent-strong);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.topbar-new-btn i { font-size: 0.75em; }
+.topbar-new-btn:hover { opacity: 0.9; }
+@media (max-width: 359px) {
+  .topbar-new-btn { width: 2.2rem; padding: 0; justify-content: center; }
+  .topbar-new-btn span { display: none; }
+}
+/* Who this device is signed in as, above Switch PIN's list. */
+.topbar-menu-who {
+  padding: 0.45rem 0.75rem 0.55rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--sched-border);
+  font-size: 0.72rem;
+  color: var(--sched-text-muted);
+}
+.topbar-menu-who[hidden] { display: none; }
+
+/* ── HELP LINES UNDER A FIELD ──
+   They only had a size inside a few particular boxes, so on Edit and Cancel
+   they came out at full body size - louder than the field they explain. */
+.block-field-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--sched-text-muted);
+  text-align: left;
+}
+.block-allday-check + .block-field-hint { margin: -0.45rem 0 0.9rem; }
+
+/* ── A SAVE BUTTON DIRECTLY INSIDE A POPUP ──
+   It took the popup's side padding onto its own box, so the dark fill ran
+   wider than every field above it (Block time). Inset like the fields. The
+   :not() chain matches the specificity of the padding rule it corrects. */
+.appt-popup > .block-save-btn:not(.block-modal-title):not(.popup-name):not(.appt-popup-close) {
+  width: calc(100% - 3.5rem);
+  margin-left: 1.75rem;
+  margin-right: 1.75rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+@media (max-width: 560px) {
+  .appt-popup > .block-save-btn:not(.block-modal-title):not(.popup-name):not(.appt-popup-close) {
+    width: calc(100% - 2.2rem);
+    margin-left: 1.1rem;
+    margin-right: 1.1rem;
+  }
+}
+.block-existing-title {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sched-text-muted);
+  margin-bottom: 0.4rem;
+}
+
+/* ── ON THE GRID ── */
+/* A finished visit: quiet, because nothing is wrong with it. */
+.sched-block-badge.badge-done { background: #9a948e; }
+/* Blocked time says what it is. */
+.sched-block-unavailable { display: flex; align-items: flex-start; overflow: hidden; }
+.sched-block-unavailable-label {
+  max-width: calc(100% - 0.8rem);
+  margin: 0.3rem 0.4rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--sched-text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sched-block-unavailable-label i { font-size: 0.85em; margin-right: 0.15rem; }
+/* Whoever is off to the right on a phone. Just under the header row, not on
+   it - on it, it sat over the name of the column you could see. That first
+   row is the half hour before the day's first booking, so it is empty. */
+.sched-grid { position: relative; }
+.sched-more-cols {
+  position: absolute;
+  top: 2.5rem;
+  right: 0.75rem;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.5rem;
+  padding: 0 0.65rem;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--sched-text);
+  box-shadow: 0 1px 4px rgba(20, 20, 30, 0.3);
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sched-more-cols i { font-size: 0.8em; }
+.sched-more-cols[hidden] { display: none; }
+
+/* ── THE APPOINTMENT POPUP ── */
+.popup-btn-row { display: flex; gap: 0.55rem; margin-top: 0.9rem; }
+.popup-btn-row .popup-move-btn { flex: 1; width: auto; margin-top: 0; }
+
+/* ── OWNER PANEL: LIST FIRST, FORM WHEN ASKED ── */
+.owner-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+  padding: 0.55rem 1rem;
+  border: 1px dashed var(--sched-text-muted);
+  border-radius: 10px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.owner-add-btn:hover { border-style: solid; border-color: var(--sched-text); }
+.owner-add-btn[hidden], .owner-form-card[hidden] { display: none; }
+.owner-form-card {
+  margin-bottom: 1.25rem;
+  padding: 1.1rem 1.1rem 0.6rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 14px;
+  background: var(--sched-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* ── OWNER PANEL: OPENING HOURS ──
+   Monday to Sunday, one row a day. On a phone the old flex row wrapped into
+   "Sunday 11:00 to" / "17:30 Closed", with the times split across two lines. */
+.hrs-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--sched-border);
+}
+.hrs-day { font-size: 0.84rem; font-weight: 500; color: var(--sched-text); }
+.hrs-times {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 20rem;
+}
+.hrs-times input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 8px;
+  background: var(--sched-bg);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  color: var(--sched-text);
+}
+.hrs-to { font-size: 0.75rem; color: var(--sched-text-muted); }
+.hrs-closed-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--sched-text-muted); cursor: pointer; }
+.hrs-closed-label input { accent-color: var(--sched-accent-strong); }
+.hrs-row.is-closed .hrs-times { opacity: 0.35; }
+.hrs-row.is-closed .hrs-day { color: var(--sched-text-muted); }
+@media (max-width: 560px) {
+  .hrs-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'day closed' 'times times'; row-gap: 0.4rem; }
+  .hrs-day { grid-area: day; }
+  .hrs-closed-label { grid-area: closed; }
+  .hrs-times { grid-area: times; max-width: none; }
+}
