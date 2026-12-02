@@ -101,15 +101,28 @@ function initChrome() {
   const scrollProgress = document.getElementById('scroll-progress');
   const backTop = document.getElementById('back-top');
 
-  window.addEventListener('scroll', () => {
-    if (navbar) navbar.classList.toggle('scrolled', window.scrollY > 60);
-    if (backTop) backTop.classList.toggle('visible', window.scrollY > 400);
+  // One update per animation frame, from a passive listener that never holds
+  // the scroll. Everything is read first and written after, and the bar moves
+  // with a transform (style.css): it used to set its width on every scroll
+  // event, so each read of the page height that followed made the browser lay
+  // the whole page out again. A transform leaves the layout clean, so reading
+  // the height here costs nothing.
+  let pending = false;
+  const update = () => {
+    pending = false;
+    const y = window.scrollY;
+    const scrollable = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+    if (navbar) navbar.classList.toggle('scrolled', y > 60);
+    if (backTop) backTop.classList.toggle('visible', y > 400);
     if (scrollProgress) {
-      const docH = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      const pct = docH > 0 ? (window.scrollY / docH) * 100 : 0;
-      scrollProgress.style.width = pct.toFixed(2) + '%';
+      const ratio = scrollable > 0 ? Math.min(1, y / scrollable) : 0;
+      scrollProgress.style.transform = `scaleX(${ratio.toFixed(4)})`;
     }
-  });
+  };
+  window.addEventListener('scroll', () => {
+    if (!pending) { pending = true; requestAnimationFrame(update); }
+  }, { passive: true });
+  update();
   if (backTop) backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
   const hamburger = document.getElementById('hamburger');

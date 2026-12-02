@@ -1,6 +1,11 @@
 // ── SHARED SUPABASE CLIENT + BOOKING RPC WRAPPERS ──
-// Same createClient/CDN pattern used throughout the site's pages.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/+esm';
+// supabase-js 2.39.3, the same version as before, bundled into one file on
+// this site. Imported from cdn.jsdelivr.net's +esm build it arrived as a chain
+// of about seven modules, each requested only once the one before it had
+// loaded, from a third-party server - so the services, team and every booking
+// call waited on that whole chain first. Rebuild with esbuild (--bundle
+// --format=esm --platform=browser) and keep the version in the file name.
+import { createClient } from '/js/vendor/supabase-js-2.39.3.esm.js';
 import { SUPABASE_URL, SUPABASE_ANON } from '../supabase-config.js';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON);

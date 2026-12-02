@@ -745,7 +745,11 @@
   background: var(--linen);
   border-radius: 20px;
 }
-.wizard-unavailable i { font-size: 2rem; color: var(--taupe); margin-bottom: 1rem; }
+/* Direct child only: the panel's big calendar icon. As a plain descendant
+   selector it also caught the Instagram icon inside the taupe button and made
+   it 2rem tall and taupe - invisible on its own button, leaving a gap before
+   the label. */
+.wizard-unavailable > i { font-size: 2rem; color: var(--taupe); margin-bottom: 1rem; }
 .wizard-unavailable p { color: var(--greige); font-size: 0.9rem; line-height: 1.7; max-width: 420px; margin: 0 auto 1.5rem; }
 
 /* Success screen */

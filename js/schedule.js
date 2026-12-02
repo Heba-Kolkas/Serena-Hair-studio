@@ -470,10 +470,25 @@ function updateDayLabel() {
 
 async function selectDate(dateStr, cellEl) {
   selectedDate = dateStr;
+  // The strip is only rebuilt when the loaded window moves. For a day already
+  // on it, moving the highlight is all that changes; rebuilding up to 84 day
+  // buttons - each formatting its own weekday - on every tap was the biggest
+  // part of what a day change cost on a phone. Everything that changes what
+  // the strip shows (a new window, a booking moved or cancelled, a resize)
+  // calls renderDayStrip itself.
   if (dateStr < windowFrom || dateStr > windowTo) {
     await loadWindow(currentPin, dateStr, addDays(dateStr, DAYS_AHEAD));
+    renderDayStrip();
+  } else {
+    const prev = dayStripEl.querySelector('.day-cell.active');
+    const next = dayStripEl.querySelector(`.day-cell[data-date="${dateStr}"]`);
+    if (next) {
+      if (prev) prev.classList.remove('active');
+      next.classList.add('active');
+    } else {
+      renderDayStrip();
+    }
   }
-  renderDayStrip();
   updateDayLabel();
   renderGrid();
   // Bring the chosen day into view however it was chosen. This used to happen

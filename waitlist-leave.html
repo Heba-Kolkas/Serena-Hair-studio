@@ -8,9 +8,9 @@
      identifies one person's place on the list. -->
 <meta name="robots" content="noindex, nofollow" />
 <link rel="icon" href="/favicon.ico" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+<link rel="preload" href="/css/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/css/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/css/fonts.css?v=1" />
 <style>
   :root {
     --cream: #faf6ef; --linen: #fdfaf5; --rule: #ece7df;
@@ -62,40 +62,6 @@
     </div>
   </div>
 
-<script type="module">
-  // Deliberately a confirmation rather than a one-click removal on load.
-  // Mail clients and security scanners fetch every link in an email to check
-  // it, and a page that removes on GET would take people off the list who
-  // never touched it.
-  import { supabase } from '/js/supabase-client.js';
-
-  const token = new URLSearchParams(location.search).get('t') || '';
-  const view = document.getElementById('view');
-
-  if (!token) {
-    view.innerHTML = '<h1>Link not recognised</h1>'
-      + '<p class="muted">This link is missing its code. Use the link in the email exactly as it was sent, '
-      + 'or message us on Instagram <strong>@studioserena.hair</strong> and we will take you off.</p>'
-      + '<a class="back" href="/book.html">See available times</a>';
-  } else {
-    document.getElementById('go').addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = 'One moment…';
-      const { error } = await supabase.rpc('leave_waitlist', { p_token: token });
-      if (error) {
-        view.innerHTML = '<h1>That did not work</h1>'
-          + '<p class="bad">' + (error.message || 'Something went wrong.') + '</p>'
-          + '<p class="muted">Message us on Instagram <strong>@studioserena.hair</strong> and we will take you off by hand.</p>';
-        return;
-      }
-      view.innerHTML = '<h1>Done</h1>'
-        + '<p class="ok">You are off the waiting list.</p>'
-        + '<p class="muted">We will not message you about openings again. If you change your mind, '
-        + 'you can join again from the booking page any time.</p>'
-        + '<a class="back" href="/book.html">See available times</a>';
-    });
-  }
-</script>
+<script type="module" src="/js/waitlist-leave.js"></script>
 </body>
 </html>

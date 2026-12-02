@@ -9,13 +9,19 @@
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://studioserena.no/book.html" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Jost:wght@200;300;400;500&display=swap" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="preload" href="/css/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/css/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/css/fonts.css?v=1" />
+    <!-- The nav, footer and cookie banner are shared snippets that js/include.js
+         fetches into the page. Preloading starts those requests while the head is
+         still being read, instead of after every stylesheet has arrived. -->
+    <link rel="preload" href="/partials/cookie-banner.html" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/nav.html" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/footer.html" as="fetch" crossorigin />
+    <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
-    <link rel="stylesheet" href="/style.css?v=14">
-    <link rel="stylesheet" href="/css/booking.css?v=10">
+    <link rel="stylesheet" href="/style.css?v=15">
+    <link rel="stylesheet" href="/css/booking.css?v=11">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -187,8 +193,8 @@
 
     <div data-include="/partials/footer.html"></div>
 
-    <script src="/js/include.js"></script>
-    <script src="/js/nav.js?v=2" defer></script>
+    <script src="/js/include.js" async></script>
+    <script src="/js/nav.js?v=3" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
     <script type="module" src="/js/booking.js?v=21"></script>
 </body>

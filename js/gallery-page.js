@@ -1,8 +1,21 @@
-import { SUPABASE_URL, SUPABASE_ANON } from '/supabase-config.js';
-
-// ── STATIC GALLERY DATA (ported as-is from the previous single-page site) ──
+// ── GALLERY DATA ──
+// Every photo and video lives in the site itself, sized for a gallery tile
+// (photos 720px wide, videos 480px H.264 with a .poster.jpg still beside each).
+//
+// The first six Balayage items used to be fetched from Supabase Storage on
+// every visit - three 4K .mov files of 6-34MB each and three photos, uploaded
+// through the old admin page in April. A phone opening Balayage started on
+// over 60MB before anything else. They are the same pictures, now converted
+// and kept here (vid29-31, Balayage33-35), in the order they used to appear.
+// Nothing uploads to those Storage folders any more (the owner panel uploads
+// to owner-uploads/ only), so the eight list requests that looked for new
+// files there on every page load are gone too. The originals are still in
+// the bucket, untouched.
 const galleryData = {
   Balayage: [
+    './html/Pics/Balayage/Balayage33.jpeg', './html/Pics/Balayage/vid29.mp4',
+    './html/Pics/Balayage/vid30.mp4', './html/Pics/Balayage/vid31.mp4',
+    './html/Pics/Balayage/Balayage34.jpeg', './html/Pics/Balayage/Balayage35.jpeg',
     './html/Pics/Balayage/Balayage1.jpeg', './html/Pics/Balayage/vid1.mp4',
     './html/Pics/Balayage/Balayage2.jpeg', './html/Pics/Balayage/vid10.mp4',
     './html/Pics/Balayage/Balayage23.jpeg', './html/Pics/Balayage/vid2.mp4',
@@ -82,71 +95,6 @@ const galleryData = {
   ],
 };
 
-// ── CLOUD MERGE (Supabase Storage) ──
-(async function loadCloudGallery() {
-  try {
-    const CATEGORIES = ['Balayage', 'Farge', 'HairTreatment', 'Extensions', 'Haircut', 'Styling', 'Brides'];
-    await Promise.all(CATEGORIES.map(async (cat) => {
-      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/gallery`, {
-        method: 'POST',
-        headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prefix: cat + '/', limit: 200, offset: 0 }),
-      });
-      if (!res.ok) return;
-      const files = await res.json();
-      if (!Array.isArray(files) || files.length === 0) return;
-      const urls = files.map((f) => `${SUPABASE_URL}/storage/v1/object/public/gallery/${cat}/${f.name}`);
-      galleryData[cat] = [...urls, ...(galleryData[cat] || [])];
-    }));
-  } catch (e) { /* static gallery still works */ }
-})();
-
-// ── CUSTOM CATEGORIES (added via admin.html) ──
-(async function loadCustomCategories() {
-  try {
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/public/gallery/_custom_cats.json`);
-    if (!res.ok) return;
-    const cats = await res.json();
-    if (!Array.isArray(cats) || cats.length === 0) return;
-    const grid = document.getElementById('galleryGrid');
-    if (!grid) return;
-
-    await Promise.all(cats.map(async ({ name, key, coverUrl }) => {
-      if (!galleryData[key]) galleryData[key] = [];
-      const listRes = await fetch(`${SUPABASE_URL}/storage/v1/object/list/gallery`, {
-        method: 'POST',
-        headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prefix: key + '/', limit: 200, offset: 0 }),
-      });
-      if (listRes.ok) {
-        const files = await listRes.json();
-        if (Array.isArray(files)) {
-          const urls = files.filter((f) => f.name !== 'cover.jpg').map((f) => `${SUPABASE_URL}/storage/v1/object/public/gallery/${key}/${f.name}`);
-          galleryData[key] = [...urls, ...galleryData[key]];
-        }
-      }
-      const card = document.createElement('div');
-      card.className = 'gallery-cat-card';
-      card.dataset.cat = key;
-      card.addEventListener('click', () => openLightbox(key));
-      const imgWrap = document.createElement('div');
-      imgWrap.className = 'gallery-cat-img-wrap';
-      if (coverUrl) {
-        const img = document.createElement('img');
-        img.src = coverUrl; img.alt = name; img.loading = 'lazy'; img.decoding = 'async';
-        imgWrap.appendChild(img);
-      } else {
-        imgWrap.innerHTML = '<div style="background:var(--warmgrey);width:100%;height:100%;display:flex;align-items:center;justify-content:center"><i class="fa-solid fa-images" style="font-size:2rem;color:#fff;opacity:0.5"></i></div>';
-      }
-      const labelEl = document.createElement('div');
-      labelEl.className = 'gallery-cat-label';
-      labelEl.textContent = name;
-      card.append(imgWrap, labelEl);
-      grid.appendChild(card);
-    }));
-  } catch (e) { /* no custom categories yet */ }
-})();
-
 // ── LIGHTBOX ──
 // Every video in a category used to fetch and start playing the moment the
 // category opened - preload:auto plus an immediate .load() and three play
@@ -196,9 +144,22 @@ function _buildVideoWrapper(src) {
   wrapper.className = 'video-wrap';
   wrapper.style.cssText = 'position:relative;width:100%;padding-bottom:125%;height:0;overflow:hidden;border-radius:10px;background:#1a1715;display:block;';
 
-  const shimmer = document.createElement('div');
-  shimmer.className = 'video-shimmer';
-  wrapper.appendChild(shimmer);
+  // A still frame from the video, shown until the video itself has a frame to
+  // show. Only the site's own videos have one (<name>.poster.jpg, made when the
+  // videos were shrunk); one uploaded through Supabase Storage has none, and a
+  // missing poster simply removes itself, leaving the dark tile as before.
+  // loading="lazy" so a category's stills load as they scroll into view, not
+  // all twenty-odd the moment it opens.
+  if (!/^https?:/i.test(src)) {
+    const poster = document.createElement('img');
+    poster.className = 'video-poster';
+    poster.alt = '';
+    poster.loading = 'lazy';
+    poster.decoding = 'async';
+    poster.addEventListener('error', () => poster.remove(), { once: true });
+    poster.src = src.replace(/\.(mp4|mov|webm)$/i, '.poster.jpg');
+    wrapper.appendChild(poster);
+  }
 
   const video = document.createElement('video');
   video.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block;pointer-events:none;';
@@ -235,9 +196,8 @@ function _buildVideoWrapper(src) {
     // The only place 'loaded' is ever set - see the observer above for why.
     video.dataset.loaded = '1';
     delete video.dataset.loading;
-    shimmer.style.transition = 'opacity 0.3s';
-    shimmer.style.opacity = '0';
-    setTimeout(() => { if (shimmer.parentNode) shimmer.remove(); }, 320);
+    // The video fades in over its still frame (style.css, .has-frame).
+    wrapper.classList.add('has-frame');
   }, { once: true });
   video.addEventListener('playing', () => wrapper.classList.add('playing'), { once: true });
   // A load that fails or gets interrupted - net::ERR_ABORTED from the grid
@@ -364,40 +324,14 @@ function closeLightbox() {
 window.openLightbox = openLightbox;
 window.closeLightbox = closeLightbox;
 
-// ── TAP TO REVEAL, THEN OPEN ──
-// The tiles are blurred until hovered, which shows the client the cover
-// before they commit to opening a whole gallery. A phone has no hover, so a
-// tap went straight past that to the lightbox and the cover was never seen at
-// all - the blurred version was the only version a phone user ever got.
-//
-// So on a touch device the first tap clears the blur and holds it for half a
-// second before opening - long enough to register the cover, short enough
-// that it never feels like a wait. A second tap during that pause opens at
-// once.
-//
-// Devices that can hover are untouched - the cover is already clear by the
-// time the pointer is over it, so a delay there would just be a delay.
-const CAN_HOVER = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-const REVEAL_PAUSE_MS = 500;
-
+// ── ONE TAP OPENS ──
+// The covers are blurred until hovered, but only where there is a mouse to
+// hover with. On a phone they are shown sharp (style.css), so the client sees
+// the cover straight away and one tap opens the category. They used to be
+// blurred on phones too, which meant every cover looked out of focus and
+// opening one took a tap to clear the blur plus a half-second wait.
 document.querySelectorAll('.gallery-cat-card[data-cat]').forEach((card) => {
-  let pending = null;
-  card.addEventListener('click', () => {
-    if (CAN_HOVER) { openLightbox(card.dataset.cat); return; }
-    if (pending) {
-      clearTimeout(pending);
-      pending = null;
-      openLightbox(card.dataset.cat);
-      return;
-    }
-    card.classList.add('touched');
-    pending = setTimeout(() => {
-      pending = null;
-      openLightbox(card.dataset.cat);
-      // Re-blur behind the lightbox, so coming back the tile is as it was.
-      card.classList.remove('touched');
-    }, REVEAL_PAUSE_MS);
-  });
+  card.addEventListener('click', () => openLightbox(card.dataset.cat));
 });
 
 document.getElementById('lightboxCloseBtn').addEventListener('click', (e) => {

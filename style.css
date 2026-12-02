@@ -987,10 +987,20 @@ section {
 }
 
 .gallery-cat-card:hover .gallery-cat-img-wrap img,
-.gallery-cat-card:focus .gallery-cat-img-wrap img,
-.gallery-cat-card.touched .gallery-cat-img-wrap img {
+.gallery-cat-card:focus .gallery-cat-img-wrap img {
   filter: blur(0px) brightness(0.88);
   transform: scale(1.04);
+}
+
+/* Phones and tablets have no hover to clear the blur with, so the covers are
+   simply shown sharp there. A blur filter is also costly for a phone to keep
+   redrawing while the page scrolls. */
+@media (hover: none), (pointer: coarse) {
+  .gallery-cat-img-wrap img {
+    filter: brightness(0.88);
+    transform: scale(1.04);
+    transition: none;
+  }
 }
 
 /* Label at bottom */
@@ -1196,34 +1206,30 @@ section {
 .lightbox-grid .media-wrap img {
   object-position: center top !important;
 }
+/* No translateZ / will-change here: that gave every video in a category its
+   own graphics layer - 28 of them at once - which is exactly what a phone runs
+   out of memory on. The video fades in over its still frame once it has data. */
 .lightbox-grid .video-wrap video {
   object-position: center !important;
-  transform: translateZ(0);
-  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.lightbox-grid .video-wrap.has-frame video {
+  opacity: 1;
 }
 
-/* ── Shimmer ── */
-.video-shimmer {
+/* ── Still frame shown until the video plays ──
+   Replaces an animated shimmer that repainted every tile on every frame for as
+   long as the gallery was open. A still frame is free to show and tells the
+   client what the video is before a single byte of it has loaded. */
+.lightbox-grid .video-wrap .video-poster {
   position: absolute;
   inset: 0;
-  z-index: 2;
-  background: linear-gradient(
-    90deg,
-    #1a1715 0%,
-    #2d2824 40%,
-    #3a3330 50%,
-    #2d2824 60%,
-    #1a1715 100%
-  );
-  background-size: 200% 100%;
-  animation: videoShimmer 1.6s ease-in-out infinite;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
   pointer-events: none;
-  transition: opacity 0.3s ease;
-  border-radius: 8px;
-}
-@keyframes videoShimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
 }
 
 /* ── Tablet (600–899px) — 3 cols, slightly smaller gap ── */
@@ -2795,18 +2801,24 @@ footer {
   .lang-toggle { font-size: 0.6rem !important; }
 }
 /* ───── SCROLL PROGRESS BAR ───── */
+/* Full width, scaled down from the left. A transform is the one property the
+   browser can change without laying the page out again; the bar used to grow
+   its width, which re-laid-out the whole page on every scroll event - the main
+   cause of stutter when scrolling on a phone. nav.js sets the scale. */
 #scroll-progress {
   position: absolute;
   bottom: 0;
   left: 0;
   height: 2px;
-  width: 0%;
+  width: 100%;
   background: linear-gradient(90deg, #B5A89A 0%, #C9A96E 60%, #d6bfa4 100%);
   border-radius: 0 2px 2px 0;
-  transition: width 0.08s linear;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.08s linear;
   pointer-events: none;
   z-index: 101;
-  will-change: width;
+  will-change: transform;
 }
 
 /* Hide on hero (before user scrolls — only show once nav is scrolled) */
@@ -2816,7 +2828,7 @@ nav:not(.scrolled) #scroll-progress {
 
 nav.scrolled #scroll-progress {
   opacity: 1;
-  transition: width 0.08s linear, opacity 0.3s ease;
+  transition: transform 0.08s linear, opacity 0.3s ease;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -3650,13 +3662,23 @@ body.cookie-banner-open .wizard-sticky-bar {
     text-align: center;
   }
 }
-/* ── THE TOUCH REVEAL HAS TO OUTRUN ITS OWN PAUSE ──
-   On a phone the tap clears the blur and opens the gallery half a second
-   later. The unblur transition is 0.4s, which would leave the cover sharp for
-   about a tenth of a second - technically revealed, not actually seen. So the
-   touch reveal is instant: the whole half second is spent looking at a clear
-   picture rather than watching it arrive. Hover keeps the slower, softer 0.4s
-   fade, because there is no deadline there. */
-.gallery-cat-card.touched .gallery-cat-img-wrap img {
-  transition: none;
+
+/* ───── RENDER BELOW-THE-FOLD SECTIONS ONLY AS THEY COME NEAR ─────
+   On a phone the home page spent close to two seconds laying itself out,
+   because every section - team, reviews, map, FAQ - was laid out and painted
+   up front and again each time a photo or the team list arrived. With
+   content-visibility the browser skips that work for sections still off
+   screen, and does it as they scroll close. contain-intrinsic-size keeps the
+   scrollbar honest meanwhile ('auto' remembers the real height once seen).
+   #gallery is deliberately not on this list: its lightbox is position:fixed,
+   and the containment this applies would trap it inside the section. */
+@supports (content-visibility: auto) {
+  .why-choose-section,
+  #team,
+  #location,
+  #faq,
+  .info-strip-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 700px;
+  }
 }
