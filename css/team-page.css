@@ -400,6 +400,30 @@ body.bio-modal-open { overflow: hidden; }
 .bio-modal-name, .bio-modal-role { text-align: left; }
 .bio-modal-links { justify-content: flex-start; }
 
+/* Portraits are tall and faces sit high, so aim the crop there. */
+.bio-modal-photo img { object-position: center 18%; }
+
+/* On a phone the photo was a 210px-high strip across the top, which cut
+   through the face of every portrait. It becomes a circle like the cards,
+   framed on the face, with the name and text underneath. */
+@media (max-width: 700px) {
+  .bio-modal-panel { padding-top: 1.6rem; }
+  .bio-modal-photo {
+    width: 140px;
+    height: 140px;
+    margin: 0 auto;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 3px solid var(--linen, #fdfaf5);
+    box-shadow: 0 6px 20px rgba(44, 36, 32, 0.15);
+  }
+  .bio-modal-photo .team-card-initial { font-size: 2.8rem; }
+  .bio-modal-body { padding: 1rem 1.3rem 1.5rem; }
+  .bio-modal-name, .bio-modal-role { text-align: center; }
+  .bio-modal-links { justify-content: center; }
+  .bio-modal-close { background: var(--warmgrey, #e9e3db); }
+}
+
 
 /* The founder's info column centres itself vertically, which left the short
    bio marooned in the middle with dead space above and below. Packed to the

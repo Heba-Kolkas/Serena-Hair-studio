@@ -172,6 +172,21 @@ function initChrome() {
     bellDot.hidden = false;
   }
 
+  // On "My appointments" itself the bell pointed at the page already open, so
+  // pressing it only reloaded it and looked like a dead button. Show it as
+  // the current page instead, and take the visitor to the lookup form.
+  const bell = document.getElementById('navBell');
+  if (bell && here === '/appointments.html') {
+    bell.classList.add('is-current');
+    bell.setAttribute('aria-current', 'page');
+    bell.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const field = document.getElementById('lookupEmail');
+      if (field && field.offsetParent) field.focus({ preventScroll: true });
+    });
+  }
+
   applyLang(); // re-apply now that nav/footer text nodes with data-en exist
 }
 

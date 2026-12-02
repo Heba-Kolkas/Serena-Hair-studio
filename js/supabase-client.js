@@ -782,3 +782,65 @@ export async function clearWorkingDays({ pin, staffId, dates, actorStaffId }) {
     p_pin: pin, p_staff_id: staffId, p_dates: dates, p_actor_staff_id: actorStaffId || null,
   });
 }
+
+// ── PRIVATE TEST LINK (migration 0064) ──
+// book.html?test=<secret>: the booking page works for whoever holds the link,
+// and every booking made through it is marked as a test.
+export async function verifyTestPass({ pass }) {
+  return supabase.rpc('verify_test_pass', { p_pass: pass });
+}
+export async function bookAppointmentTest({ pass, serviceId, staffId, date, startTime, name, email, phone, notes, addonIds, termsVersion, firstName, lastName, instagram, smsConsent }) {
+  return supabase.rpc('book_appointment_test', {
+    p_test_pass: pass,
+    p_service_id: serviceId,
+    p_staff_id: staffId,
+    p_date: date,
+    p_start_time: startTime,
+    p_customer_name: name,
+    p_customer_email: email,
+    p_customer_phone: phone,
+    p_notes: notes || null,
+    p_addon_ids: (addonIds && addonIds.length) ? addonIds : null,
+    p_terms_version: termsVersion ?? null,
+    p_first_name: firstName || null,
+    p_last_name: lastName || null,
+    p_instagram: instagram || null,
+    p_sms_consent: !!smsConsent,
+  });
+}
+export async function clearTestBookings({ pass }) {
+  return supabase.rpc('clear_test_bookings', { p_test_pass: pass });
+}
+
+// ── APPOINTMENT CHANGE HISTORY (0064) ──
+export async function fetchBookingChanges({ pin, bookingId }) {
+  return supabase.rpc('staff_booking_changes', { p_pin: pin, p_booking_id: bookingId });
+}
+
+// ── "FORGET THIS CLIENT" (owner) ──
+export async function forgetClient({ pin, email }) {
+  return supabase.rpc('admin_forget_client', { p_pin: pin, p_email: email });
+}
+
+// ── STAFF LIST / PERSONALLISTE (0064) ──
+export async function fetchStaffListToday({ pin }) {
+  return supabase.rpc('staff_list_today', { p_pin: pin });
+}
+export async function staffListStart({ pin, staffId }) {
+  return supabase.rpc('staff_list_start', { p_pin: pin, p_staff_id: staffId });
+}
+export async function staffListFinish({ pin, staffId, endTime }) {
+  return supabase.rpc('staff_list_finish', { p_pin: pin, p_staff_id: staffId, p_end_time: endTime || null });
+}
+export async function fetchStaffListReport({ pin, from, to }) {
+  return supabase.rpc('staff_list_report', { p_pin: pin, p_from: from, p_to: to });
+}
+export async function staffListAdd({ pin, staffId, date, start, end, note }) {
+  return supabase.rpc('admin_staff_list_add', { p_pin: pin, p_staff_id: staffId, p_date: date, p_start: start, p_end: end, p_note: note });
+}
+export async function staffListVoid({ pin, entryId, reason }) {
+  return supabase.rpc('admin_staff_list_void', { p_pin: pin, p_entry_id: entryId, p_reason: reason });
+}
+export async function staffListPeople({ pin, staffId, on, code }) {
+  return supabase.rpc('admin_staff_list_people', { p_pin: pin, p_staff_id: staffId, p_on: on, p_code: code || null });
+}

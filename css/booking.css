@@ -1687,3 +1687,32 @@ body.has-sticky-bar #back-top.visible {
 }
 .form-check input{width:auto; margin:.2rem 0 0; accent-color:var(--taupe,#9a8577); flex:none}
 
+
+/* ── TEST MODE (private test link, migration 0064) ── */
+.test-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px dashed #b45309;
+  border-radius: 12px;
+  background: #fff7ed;
+  color: #7c2d12;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.test-mode-banner > div { flex: 1 1 260px; }
+.test-mode-banner strong { margin-right: 0.35rem; }
+.test-mode-banner button {
+  border: 1px solid #b45309;
+  background: #fff;
+  color: #7c2d12;
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+}
+.test-mode-banner #testClearMsg { flex-basis: 100%; font-size: 0.8rem; }
+.test-mode-banner #testClearMsg:empty { display: none; }

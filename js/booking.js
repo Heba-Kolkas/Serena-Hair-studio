@@ -17,6 +17,9 @@ import {
   checkClientMustCall,
   fetchExtensionsStatus,
   fetchWorkingDays,
+  bookAppointmentTest,
+  verifyTestPass,
+  clearTestBookings,
 } from '/js/supabase-client.js';
 
 // ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
@@ -2018,6 +2021,8 @@ const WAITLIST_CONSENT_SMS = {
 
 function renderWaitlistOffer(grid) {
   if (!state.service || !state.staff) return;
+  // The waiting list stays closed while booking is paused, test link or not.
+  if (TEST_PASS) return;
   if (document.getElementById('waitlistOffer')) return;
   const no = lang() === 'no';
   const el = document.createElement('div');
@@ -2374,7 +2379,10 @@ async function confirmBooking() {
     // book_appointment re-validates each one against the service's offer
     // list, snapshots its name and price onto the booking, and stores the
     // expected total. `notes` goes back to being only what the client typed.
-    const { data, error } = await bookAppointment({
+    // Through the private test link the booking goes to book_appointment_test,
+    // which marks it TEST; everyone else gets book_appointment (closed while paused).
+    const send = TEST_PASS ? (a) => bookAppointmentTest({ pass: TEST_PASS, ...a }) : bookAppointment;
+    const { data, error } = await send({
       serviceId: state.service.id,
       staffId: state.staff.id,
       date: state.date,
@@ -2666,14 +2674,64 @@ applyNotesPlaceholder();
 // comes back and every booking fails.
 const ONLINE_BOOKING_PAUSED = true;
 
-if (ONLINE_BOOKING_PAUSED) {
+// ── PRIVATE TEST LINK (migration 0064) ──
+// book.html?test=<secret> opens the booking steps while booking is paused, for
+// the owner to try everything. The database checks the secret on every
+// booking, so nothing in this code gives it away. It is kept for this tab only
+// and taken out of the address bar, so a screenshot or a shared link does not
+// carry it.
+const TEST_PASS = (() => {
+  const fromUrl = new URLSearchParams(location.search).get('test');
+  if (fromUrl) {
+    sessionStorage.setItem('ss_test_pass', fromUrl);
+    const u = new URL(location.href);
+    u.searchParams.delete('test');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
+  return fromUrl || sessionStorage.getItem('ss_test_pass') || '';
+})();
+
+function showPausedPanel() {
   // Not showPanel(): that scrolls to the wizard, which on arrival just hides
   // the page heading above it.
   document.getElementById('wizardSteps').style.display = 'none';
   document.querySelector('.wizard-panel[data-panel="paused"]').classList.add('active');
-} else {
+}
+function startWizard() {
   initDateInput();
   loadBookingTerms();
   loadServices();
   showPanel('1');
+}
+
+// The test banner says what this is, and clears the test bookings when done.
+function showTestBanner() {
+  const bar = document.createElement('div');
+  bar.className = 'test-mode-banner';
+  bar.innerHTML = `
+    <div><strong><i class="fa-solid fa-flask"></i> Test mode</strong>
+      Bookings made here are marked TEST, stay off the Hano list, and only work through your private link.</div>
+    <button type="button" id="testClear"><i class="fa-solid fa-trash-can"></i> Delete all test bookings</button>
+    <span id="testClearMsg"></span>`;
+  const steps = document.getElementById('wizardSteps');
+  steps.parentNode.insertBefore(bar, steps);
+  document.getElementById('testClear').addEventListener('click', async () => {
+    if (!confirm('Delete every test booking? Real bookings are never touched.')) return;
+    const msg = document.getElementById('testClearMsg');
+    msg.textContent = 'Deleting…';
+    const { data, error } = await clearTestBookings({ pass: TEST_PASS });
+    msg.textContent = error ? 'Could not delete: ' + error.message : `${data || 0} test booking${data === 1 ? '' : 's'} deleted.`;
+  });
+}
+
+if (TEST_PASS) {
+  verifyTestPass({ pass: TEST_PASS }).then(({ data: ok }) => {
+    if (ok === true) { showTestBanner(); startWizard(); return; }
+    sessionStorage.removeItem('ss_test_pass');
+    if (ONLINE_BOOKING_PAUSED) showPausedPanel(); else startWizard();
+  });
+} else if (ONLINE_BOOKING_PAUSED) {
+  showPausedPanel();
+} else {
+  startWizard();
 }

@@ -15,6 +15,11 @@ const FALLBACK_STAFF = [
     bio: '8+ years of experience. Specialist in balayage, bridal artistry, makeup, and styling for all-including hijabis.',
     bio_no: '8+ års erfaring. Spesialist på balayage, brudestyling, makeup, og styling for alle.',
     photo_url: './html/Pics/Team/Kani.jpeg', instagram: 'https://www.instagram.com/hairgasmofficial?igsh=b3poaWo2dTZwOXo4', bookable: true },
+  // No photo by his own choice: the card shows his initial.
+  { name: 'Hadi Z.', role: 'Senior Stylist', role_no: 'Seniorstylist',
+    bio: '20 years of experience. A talented stylist in colour, haircuts, toners and blow-dries.',
+    bio_no: '20 års erfaring. En talentfull stylist innen farge, klipp, toning og føning.',
+    photo_url: null, bookable: true },
   { name: 'Taniya S.', role: 'Keratin & Hair Treatment Specialist', role_no: 'Keratin & Hårbehandlingsspesialist',
     bio: 'Extensive luxury experience. A highly talented specialist in Keratin and restorative hair treatments for all clients-including hijabis.',
     bio_no: 'Omfattende luksuserfaring. En svært talentfull spesialist på Keratin og gjenoppbyggende hårbehandlinger.',

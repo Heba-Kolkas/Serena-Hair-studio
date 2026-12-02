@@ -379,8 +379,29 @@ h2 {
   .row .name { max-width: 64%; }
 }
 
+/* ?sign=1: the dated, signed copy for the salon (js/pricelist-sign.js) */
+.sign-bar, .sign-block { display: none; }
+body.sign-mode .back-btn, body.sign-mode .book-cta { display: none; }
+body.sign-mode .sign-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; justify-content: center;
+  padding: 0.7rem 1rem; background: #27272a; color: #fff; font-family: var(--f-sans); font-size: 0.8rem;
+}
+body.sign-mode .sign-bar input { font: inherit; padding: 0.25rem 0.4rem; border-radius: 6px; border: none; margin-left: 0.35rem; }
+body.sign-mode .sign-bar button {
+  font: inherit; font-weight: 600; padding: 0.4rem 1.1rem; border-radius: 6px; border: none; background: #c9a96e; color: #27272a; cursor: pointer;
+}
+body.sign-mode .sign-block {
+  display: block; margin: 1.6rem 0 0.4rem; padding-top: 1rem; border-top: 1px solid rgba(0,0,0,0.15);
+  font-size: 0.78rem; line-height: 1.6; text-align: left;
+}
+.sign-org { margin-bottom: 0.4rem; }
+.sign-date { margin-bottom: 1.6rem; }
+.sign-lines { display: flex; gap: 1.6rem; flex-wrap: wrap; }
+.sign-lines > div { flex: 1 1 180px; font-size: 0.7rem; color: #555; }
+.sign-line { display: block; border-bottom: 1px solid #333; height: 2.2rem; margin-bottom: 0.25rem; }
+
 @media print {
-  .back-btn, .book-cta, .contact { display: none; }
+  .back-btn, .book-cta, .contact, .sign-bar { display: none !important; }
   body, .sheet { background: #fff; box-shadow: none; }
 }
 </style>
@@ -471,5 +492,6 @@ h2 {
   </div>
 </div>
 
+<script src="/js/pricelist-sign.js?v=1" defer></script>
 </body>
 </html>

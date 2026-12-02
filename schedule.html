@@ -12,8 +12,8 @@
     <link rel="stylesheet" href="/css/fonts.css?v=1" />
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
-    <link rel="stylesheet" href="/style.css?v=15">
-    <link rel="stylesheet" href="/css/schedule.css?v=38">
+    <link rel="stylesheet" href="/style.css?v=16">
+    <link rel="stylesheet" href="/css/schedule.css?v=39">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -29,6 +29,7 @@
                 <button id="btnBlockTime" class="topbar-menu-item"><i class="fa-solid fa-ban"></i> Block Time</button>
                 <button id="btnExtensions" class="topbar-menu-item"><i class="fa-solid fa-boxes-stacked"></i> Extensions <span id="extBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnHano" class="topbar-menu-item"><i class="fa-solid fa-list-check"></i> Hano list <span id="hanoBadge" class="topbar-menu-badge" hidden></span></button>
+                <button id="btnStaffList" class="topbar-menu-item"><i class="fa-solid fa-id-badge"></i> Staff list</button>
                 <button id="btnWorkDays" class="topbar-menu-item" hidden><i class="fa-regular fa-calendar-check"></i> Working days</button>
                 <button id="btnFees" class="topbar-menu-item"><i class="fa-solid fa-file-invoice"></i> Cancellation fees <span id="feesBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnOwnerPanel" class="topbar-menu-item" style="display:none;"><i class="fa-solid fa-user-shield"></i> Owner Panel</button>
@@ -331,6 +332,49 @@
         </div>
     </div>
 
+    <!-- STAFF LIST (personalliste)
+         Who is at work, signed in and out as it happens. Lines are never
+         changed: the owner strikes a wrong one out with a reason, or adds a
+         missed shift marked as added afterwards. Print prints the month. -->
+    <div id="staffListModal" class="appt-popup-overlay" style="display:none;">
+        <div class="appt-popup ext-panel staff-list-panel">
+            <button type="button" class="appt-popup-close" id="staffListClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title">Staff list</h3>
+            <p class="block-modal-sub sl-no-print">Sign in when you start and out when you finish. The tax office can ask to see this list at any time.</p>
+            <div id="slToday" class="sl-today sl-no-print"></div>
+            <p class="sl-msg sl-no-print" id="slMsg" role="status"></p>
+
+            <div class="sl-print-head">
+                <div class="sl-print-title" id="slPrintTitle">Personalliste</div>
+                <div class="sl-print-org">Salon Serena AS (Studio Serena) · Org.nr. 929 908 678 · Torshovgata 5H, 0476 Oslo</div>
+                <div class="sl-print-date" id="slPrintDate"></div>
+            </div>
+            <div class="hano-daynav sl-no-print">
+                <button type="button" class="day-strip-nav-btn" id="slPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
+                <div class="hano-daylabel" id="slMonthLabel"></div>
+                <button type="button" class="day-strip-nav-btn" id="slNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <div id="slReport" class="sl-report"></div>
+            <div class="sl-no-print sl-print-row"><button type="button" class="owner-action-btn" id="slPrint"><i class="fa-solid fa-print"></i> Print this month</button></div>
+
+            <div id="slOwner" class="sl-owner sl-no-print" hidden>
+                <h4 class="owner-section-title">Add a shift nobody signed for</h4>
+                <div class="sl-add">
+                    <label>Who <select id="slAddWho"></select></label>
+                    <label>Date <input type="date" id="slAddDate"></label>
+                    <label>Start <input type="time" id="slAddStart"></label>
+                    <label>Finish <input type="time" id="slAddEnd"></label>
+                    <label class="sl-add-note">Why <input type="text" id="slAddNote" placeholder="e.g. forgot to sign in" maxlength="200"></label>
+                </div>
+                <button type="button" class="owner-action-btn" id="slAddBtn"><i class="fa-solid fa-plus"></i> Add to the list</button>
+
+                <h4 class="owner-section-title" style="margin-top:1.4rem;">Who is on the list</h4>
+                <p class="export-card-note">Everyone who works here, employed or not, owners included. Give each a code (S01, S02 …) and write the code with their full name and fødselsnummer (national ID number) on the paper key kept in the salon folder.</p>
+                <div id="slPeople"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- WORKING DAYS
          For stylists who choose their own days (Hadi): not bookable except on
          the days and hours opened here. Tap days, set the hours, save. A day
@@ -596,7 +640,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=25"></script>
+    <script type="module" src="/js/schedule.js?v=26"></script>
 </body>
 
 </html>

@@ -380,7 +380,8 @@ nav.scrolled {
   transition: all var(--transition);
   flex-shrink: 0;
 }
-.nav-bell:hover {
+.nav-bell:hover,
+.nav-bell.is-current {
   background: var(--taupe);
   border-color: var(--taupe);
   color: #fff;
