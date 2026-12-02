@@ -330,10 +330,42 @@
   background: var(--warmgrey);
 }
 .service-thumb-img img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.35s ease;
+  opacity: 0;
+  transition: transform 0.35s ease, opacity 0.25s ease;
+}
+/* The grey circle is the placeholder; the photo fades in once it has arrived. */
+.service-thumb-img.is-loaded img { opacity: 1; }
+
+/* ── PLACEHOLDER CARDS ──
+   Written into index.html, so the row has its shape from the first paint
+   instead of an empty gap; js/home.js replaces them. They pulse by opacity
+   only, which the phone animates without repainting anything. */
+/* As tall as a real card with a three-line name, so nothing below moves when
+   the services arrive. */
+.service-thumb-skeleton { pointer-events: none; min-height: calc(96px + 0.6rem + 3 * 1.25em + 1.1rem); }
+@media (max-width: 600px) { .service-thumb-skeleton { min-height: calc(72px + 0.6rem + 3 * 0.72rem * 1.3 + 0.95rem); } }
+@media (min-width: 900px) { .service-thumb-skeleton { min-height: calc(130px + 0.6rem + 3.25rem + 2 * 1.4em + 2.4rem); } }
+.service-thumb-skeleton .service-thumb-img { box-shadow: none; }
+.service-thumb-skeleton .service-thumb-img,
+.service-thumb-skeleton .sk-line { animation: sk-pulse 1.1s ease-in-out infinite alternate; }
+.sk-line {
+  display: block;
+  width: 78%;
+  height: 0.62rem;
+  margin: 0.2rem auto 0;
+  border-radius: 6px;
+  background: var(--warmgrey);
+}
+.sk-line.sk-mid { width: 58%; }
+.sk-line.sk-short { width: 44%; height: 0.5rem; margin-top: 0.4rem; }
+@keyframes sk-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .service-thumb-skeleton .service-thumb-img,
+  .service-thumb-skeleton .sk-line { animation: none; }
 }
 .service-thumb:hover .service-thumb-img img { transform: scale(1.08); }
 .service-thumb-label {

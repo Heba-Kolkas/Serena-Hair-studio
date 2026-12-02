@@ -62,6 +62,13 @@
 
     <link rel="preload" href="/css/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/css/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- The database code is three files, each found only once the one before it
+         has loaded. Asking for all three here starts them with the page, so the
+         first data call is not held up by that chain. -->
+    <link rel="preconnect" href="https://drejwxijygwwhnfpgxvl.supabase.co" crossorigin />
+    <link rel="modulepreload" href="/js/supabase-client.js" />
+    <link rel="modulepreload" href="/js/vendor/supabase-js-2.39.3.esm.js" />
+    <link rel="modulepreload" href="/supabase-config.js" />
     <link rel="stylesheet" href="/css/fonts.css?v=1" />
     <!-- The nav, footer and cookie banner are shared snippets that js/include.js
          fetches into the page. Preloading starts those requests while the head is
@@ -73,9 +80,14 @@
          inline onload handler, which a strict CSP refuses to run - the icons
          would simply never appear. -->
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
+    <!-- The icon font is drawn invisible until it has arrived (font-display: block),
+         and it is asked for only once the page is laid out - so the round icons on
+         the four tiles near the top sat empty. Fetch the two faces they use now. -->
+    <link rel="preload" href="/css/fontawesome/webfonts/fa-regular-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/css/fontawesome/webfonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin />
 
-    <link rel="stylesheet" href="/style.css?v=16">
-    <link rel="stylesheet" href="/css/home.css?v=4">
+    <link rel="stylesheet" href="/style.css?v=17">
+    <link rel="stylesheet" href="/css/home.css?v=5">
     <link rel="stylesheet" href="/css/team-page.css?v=3">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
@@ -146,8 +158,14 @@
 
         <section class="popular-services-section">
             <p class="mini-section-title" data-en="Popular Services" data-no="Populære Tjenester">Popular Services</p>
-            <div class="popular-services-row" id="popularServicesRow">
-                <!-- populated by js/home.js, with a static fallback if Supabase is unreachable -->
+            <div class="popular-services-row" id="popularServicesRow" aria-busy="true">
+                <!-- Grey cards the size of the real ones, so the row is never empty while
+                     js/home.js fetches the services (it shows last visit's copy at once,
+                     and a static fallback if Supabase is unreachable). -->
+                <span class="service-thumb service-thumb-skeleton" aria-hidden="true"><span class="service-thumb-img"></span><span class="sk-line"></span><span class="sk-line sk-mid"></span><span class="sk-line sk-short"></span></span>
+                <span class="service-thumb service-thumb-skeleton" aria-hidden="true"><span class="service-thumb-img"></span><span class="sk-line"></span><span class="sk-line sk-mid"></span><span class="sk-line sk-short"></span></span>
+                <span class="service-thumb service-thumb-skeleton" aria-hidden="true"><span class="service-thumb-img"></span><span class="sk-line"></span><span class="sk-line sk-mid"></span><span class="sk-line sk-short"></span></span>
+                <span class="service-thumb service-thumb-skeleton" aria-hidden="true"><span class="service-thumb-img"></span><span class="sk-line"></span><span class="sk-line sk-mid"></span><span class="sk-line sk-short"></span></span>
             </div>
             <div class="services-cta-row">
                 <a href="/book.html" class="view-all-link">
@@ -249,38 +267,38 @@
             <p class="mini-section-title" data-en="Browse the Gallery" data-no="Se Galleriet">Browse the Gallery</p>
             <div class="gallery-grid" id="galleryGrid">
                 <div class="gallery-cat-card" data-cat="Balayage">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/balayage-and-highlights.jpeg" alt="Balayage" loading="lazy"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/balayage-and-highlights.jpg" alt="Balayage" loading="lazy"></div>
                     <div class="gallery-cat-label">Balayage</div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Farge">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/color.jpeg" alt="Colour" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/color.jpg" alt="Colour" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Colour" data-no="Farge">Colour</div>
                 </div>
                 <div class="gallery-cat-card" data-cat="HairTreatment">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/keratin-and-treatments.jpeg" alt="Keratin Treatment" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/keratin-and-treatments.jpg" alt="Keratin Treatment" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Keratin Treatment" data-no="Keratinbehandling">
                         Keratin Treatment
                         <a href="https://www.instagram.com/lavellaprofessional?igsh=ZngyNHZkamFwa3J4" target="_blank" rel="noopener noreferrer" class="team-social-link gallery-ig-link"><i class="fa-brands fa-instagram"></i></a>
                     </div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Extensions">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/hair-extensions.jpeg" alt="Extensions" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/hair-extensions.jpg" alt="Extensions" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label">Extensions</div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Haircut">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/haircuts-and-styling.jpeg" alt="Cut & Style" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/haircuts-and-styling.jpg" alt="Cut & Style" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Cut & Style" data-no="Klipp & Style">Cut & Style</div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Styling">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/styling.jpeg" alt="Styling" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/styling.jpg" alt="Styling" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label">Styling</div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Brides">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/bridal-and-updos.jpeg" alt="Bridal" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/bridal-and-updos.jpg" alt="Bridal" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Bridal" data-no="Brud">Bridal</div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Nails">
-                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/nails.jpeg" alt="Nails" loading="lazy" decoding="async"></div>
+                    <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/nails.jpg" alt="Nails" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Nails" data-no="Negler">
                         Nails
                         <a href="https://www.instagram.com/studio.serena.nailsbypati?igsh=amFoY2Y2bTAzbTZq" target="_blank" rel="noopener noreferrer" class="team-social-link gallery-ig-link"><i class="fa-brands fa-instagram"></i></a>
@@ -396,7 +414,7 @@
     <div data-include="/partials/footer.html"></div>
 
     <script src="/js/include.js" async></script>
-    <script src="/js/nav.js?v=4" defer></script>
+    <script src="/js/nav.js?v=5" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
     <script src="/js/location-page.js" defer></script>
     <script type="module" src="/js/home.js"></script>

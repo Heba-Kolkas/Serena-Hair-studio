@@ -1,4 +1,6 @@
-import { fetchFeaturedServices, fetchProductImages } from '/js/supabase-client.js';
+// The database client is loaded without holding this file up: the popular
+// services from the last visit are drawn first, before it has even arrived.
+const client = import('/js/supabase-client.js');
 
 // Static fallback mirrors the real pricing on /pricelist.html so the homepage
 // still looks complete (and accurate) while the database is paused/unreachable,
@@ -23,29 +25,76 @@ function priceLabel(s) {
   return (s.price_is_from ? 'From ' : '') + Number(s.price_from).toLocaleString('en-US') + ' NOK';
 }
 
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// The covers are photos of about 90 KB each, shown in a circle 72-130px wide.
+// A 264px square copy of each (about 10 KB) is in html/Pics/Covers/thumb/;
+// if one is missing the full photo is used instead.
+function thumbOf(url) {
+  const m = /^(?:\.?\/)?html\/Pics\/Covers\/([^/]+)\.jpe?g$/i.exec(url || '');
+  return m ? `/html/Pics/Covers/thumb/${m[1]}.jpg` : url;
+}
+
+// The list as it was last time, kept on the phone, so a return visit shows
+// the services at once instead of waiting for the database. It holds only
+// what is on the card (no personal data) and is replaced whenever the
+// database gives a different list.
+const CACHE_KEY = 'ss_featured_v1';
+const CARD_FIELDS = ['id', 'name', 'price_from', 'price_to', 'price_is_from', 'price_on_consultation', 'image_url'];
+const slim = (list) => list.map((s) => Object.fromEntries(CARD_FIELDS.map((k) => [k, s[k] ?? null])));
+function readCache() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CACHE_KEY));
+    return Array.isArray(v) && v.length ? v : null;
+  } catch (e) { return null; }
+}
+function writeCache(list) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(list)); } catch (e) { /* private mode: just no copy */ }
+}
+
 function renderServices(row, services) {
+  // The same list again (the database agreeing with last visit's copy) is
+  // left as it is, so the photos do not flash.
+  const key = JSON.stringify(slim(services));
+  if (row.dataset.shown === key) return;
+  row.dataset.shown = key;
+  row.removeAttribute('aria-busy');
   row.innerHTML = services.map((s) => `
-    <a class="service-thumb" href="/book.html?service=${s.id || ''}">
-      <span class="service-thumb-img"><img src="${s.image_url}" alt="${s.name}" loading="lazy"></span>
-      <span class="service-thumb-label">${s.name}</span>
-      <span class="service-thumb-price">${priceLabel(s)}</span>
+    <a class="service-thumb" href="/book.html?service=${encodeURIComponent(s.id || '')}">
+      <span class="service-thumb-img"><img src="${esc(thumbOf(s.image_url))}" data-full="${esc(s.image_url)}" alt="${esc(s.name)}" width="96" height="96" decoding="async"></span>
+      <span class="service-thumb-label">${esc(s.name)}</span>
+      <span class="service-thumb-price">${esc(priceLabel(s))}</span>
       <span class="service-thumb-book">Book Now <i class="fa-solid fa-arrow-right"></i></span>
     </a>
   `).join('');
-  row.querySelectorAll('img').forEach((img) => {
-    img.addEventListener('error', () => window._applyImgFallback && window._applyImgFallback(img));
+  // Each photo fades in over its grey circle once it has arrived.
+  row.querySelectorAll('.service-thumb-img img').forEach((img) => {
+    const shown = () => img.parentElement.classList.add('is-loaded');
+    if (img.complete && img.naturalWidth) shown();
+    else img.addEventListener('load', shown, { once: true });
+    img.addEventListener('error', () => {
+      if (img.dataset.full && img.getAttribute('src') !== img.dataset.full) { img.src = img.dataset.full; return; }
+      if (window._applyImgFallback) window._applyImgFallback(img);
+      shown();
+    });
   });
 }
 
 async function initPopularServices() {
   const row = document.getElementById('popularServicesRow');
   if (!row) return;
+  // Until then the row holds the grey placeholder cards written in index.html.
+  const cached = readCache();
+  if (cached) renderServices(row, cached);
   try {
+    const { fetchFeaturedServices } = await client;
     const { data, error } = await fetchFeaturedServices();
     if (error || !data || !data.length) throw error || new Error('no featured services yet');
-    renderServices(row, data);
+    const list = slim(data);
+    writeCache(list);
+    renderServices(row, list);
   } catch (e) {
-    renderServices(row, FALLBACK_SERVICES);
+    if (!cached) renderServices(row, FALLBACK_SERVICES);
   }
 }
 
@@ -58,6 +107,7 @@ async function initBrandSlideshow() {
   const wrap = document.getElementById('brandSlideshow');
   if (!wrap) return;
   try {
+    const { fetchProductImages } = await client;
     const { data: urls, error } = await fetchProductImages();
     if (error || !urls || !urls.length) return; // keep the fallback video
 
