@@ -1716,3 +1716,28 @@ body.has-sticky-bar #back-top.visible {
 }
 .test-mode-banner #testClearMsg { flex-basis: 100%; font-size: 0.8rem; }
 .test-mode-banner #testClearMsg:empty { display: none; }
+
+/* ── CONTACT DETAILS THAT NEED FIXING (js/contact-check.js) ──
+   Said under the field itself, where she is already looking. */
+.field-hint {
+  margin-top: 0.45rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  text-align: left;
+  color: #b42318;
+}
+.field-hint.ask { color: var(--espresso); }
+.field-hint-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.field-hint-actions button {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  padding: 0.45rem 0.95rem;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--espresso);
+  background: transparent;
+  color: var(--espresso);
+  cursor: pointer;
+}
+.field-hint-actions button[data-hint="use"] { background: var(--espresso); color: #fff; }
+input.field-bad { border-color: #d92d20 !important; }

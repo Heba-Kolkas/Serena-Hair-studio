@@ -22,9 +22,8 @@ import {
   settleCancellationFee, fetchHanoList, setHano, fetchHanoStatus, completeBookingStaff,
   fetchWorkingDays, setWorkingDays, clearWorkingDays,
   fetchBookingChanges, forgetClient,
-  fetchStaffListToday, staffListStart, staffListFinish, fetchStaffListReport,
-  staffListAdd, staffListVoid, staffListPeople,
 } from '/js/supabase-client.js';
+import { checkContactFields, preloadPhoneCheck, fieldHint } from '/js/contact-check.js';
 
 const PIN_KEY = 'ss_staff_pin';
 const IDENTITY_KEY = 'ss_staff_identity';
@@ -2477,10 +2476,14 @@ addBookingModal.addEventListener('click', (e) => { if (e.target === addBookingMo
 addBkStaff.addEventListener('change', loadAddBookingAvailability);
 addBkService.addEventListener('change', checkAddBookingConflict);
 addBkTime.addEventListener('input', checkAddBookingConflict);
-btnSaveAddBooking.addEventListener('click', async () => {
+// Addresses kept after a "did you mean", so staff are asked once.
+const keptContactEmails = new Set();
+[addBkPhone, addBkEmail].forEach((el) => el && el.addEventListener('input', () => fieldHint(el, null)));
+addBkPhone.addEventListener('focus', preloadPhoneCheck, { once: true });
+btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
   const name = addBkName.value.trim();
-  const phone = addBkPhone.value.trim();
-  const email = addBkEmail.value.trim();
+  let phone = addBkPhone.value.trim();
+  let email = addBkEmail.value.trim();
   const date = addBkDatePicker.value;
   const time = addBkTime.value;
   if (!name || !phone || !email || !date || !time) {
@@ -2488,6 +2491,20 @@ btnSaveAddBooking.addEventListener('click', async () => {
     addBkStatus.style.color = '#dc2626';
     return;
   }
+  // A real mobile number and email, as on the booking page (js/contact-check.js).
+  addBkStatus.textContent = 'Checking the phone number and email…';
+  addBkStatus.style.color = 'var(--sched-text-muted)';
+  const contact = await checkContactFields({
+    phoneInput: addBkPhone, emailInput: addBkEmail, lang: 'en',
+    confirmed: keptContactEmails, retry: () => saveAddBooking(),
+  });
+  if (!contact) {
+    addBkStatus.textContent = 'Check the phone number and email (see the note under the field).';
+    addBkStatus.style.color = '#dc2626';
+    return;
+  }
+  phone = contact.phone;
+  email = contact.email;
   addBkStatus.textContent = 'Saving…'; addBkStatus.style.color = 'var(--sched-text-muted)';
   // staffBookAppointment, not bookAppointment: same rules bar the overlap
   // check, which a booking entered here is allowed to break. The online
@@ -5063,12 +5080,24 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
     document.getElementById(missing[0]).focus();
     return;
   }
+  status.textContent = 'Checking the phone number and email…';
+  status.style.color = 'var(--sched-text-muted)';
+  const contact = await checkContactFields({
+    phoneInput: document.getElementById('extPhone'),
+    emailInput: document.getElementById('extEmail'),
+    lang: 'en', confirmed: keptContactEmails,
+  });
+  if (!contact) {
+    status.textContent = 'Check the phone number and email (see the note under the field), then save again.';
+    status.style.color = '#dc2626';
+    return;
+  }
   status.textContent = 'Saving…';
   status.style.color = 'var(--sched-text-muted)';
 
   const { error } = await addExtensionOrder({
     pin: currentPin,
-    customerName: val('extName'), customerPhone: val('extPhone'), customerEmail: val('extEmail'),
+    customerName: val('extName'), customerPhone: contact.phone, customerEmail: contact.email,
     staffId: document.getElementById('extStaff').value || null,
     colour: val('extColour'), lengthCm: val('extLength'),
     quantity: val('extQty'), supplier: val('extSupplier'),
@@ -5591,238 +5620,6 @@ document.getElementById('workDaysNext').addEventListener('click', () => {
 });
 document.getElementById('workDaysSave').addEventListener('click', () => saveOrClearWorkDays(false));
 document.getElementById('workDaysClear').addEventListener('click', () => saveOrClearWorkDays(true));
-
-// ── STAFF LIST (PERSONALLISTE) ──
-// The tax office's list of who is at work: each person's code, and when they
-// started and finished, written at the moment it happens. It has nothing to
-// do with money or Hano - an inspector can walk in and compare it with the
-// people standing in the salon. Lines are never changed or deleted (the
-// database refuses): a wrong one is struck out with the reason, and a shift
-// nobody signed for is added by the owner, marked as added afterwards. The
-// codes are explained on a paper key the owner keeps (code -> full name and
-// fødselsnummer), so no ID numbers are stored here.
-let slMonth = '';            // 'YYYY-MM' shown in the list
-let slPeople = [];           // from staff_list_today
-
-const osloDay = (ts) => new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
-const osloTime = (ts) => (ts ? new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' }) : '');
-const osloStamp = (ts) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' });
-const slDayLabel = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-
-function slSay(text, bad) {
-  const el = document.getElementById('slMsg');
-  if (!el) return;
-  el.textContent = text || '';
-  el.style.color = bad ? '#dc2626' : '#059669';
-}
-
-async function renderStaffListToday() {
-  const box = document.getElementById('slToday');
-  box.innerHTML = '<p class="owner-empty">Loading…</p>';
-  const { data, error } = await fetchStaffListToday({ pin: currentPin });
-  if (error) {
-    box.innerHTML = `<p class="owner-empty">Could not load the staff list: ${escHtml(error.message)}</p>`;
-    return;
-  }
-  slPeople = data || [];
-  if (!slPeople.length) {
-    box.innerHTML = `<p class="owner-empty">Nobody is on the staff list yet.${isOwnerMode ? ' Add people under "Who is on the list" below.' : ' The owner adds people here.'}</p>`;
-    return;
-  }
-  const today = osloDay(new Date());
-  box.innerHTML = slPeople.map((p) => {
-    const lines = (p.today || []).map((l) => `${osloTime(l.start)}–${l.end ? osloTime(l.end) : '…'}`).join(', ');
-    const stale = p.open_since && osloDay(p.open_since) !== today;
-    const isIn = p.open_entry_id && !stale;
-    let action;
-    if (stale) {
-      action = `<div class="sl-stale">
-          <span>Never signed out on ${escHtml(slDayLabel(osloDay(p.open_since)))} (in at ${escHtml(osloTime(p.open_since))}). What time did ${escHtml(p.name)} finish that day?</span>
-          <span class="sl-stale-row"><input type="time" id="slStale-${p.staff_id}">
-          <button type="button" class="owner-action-btn" data-sl-finish-at="${p.staff_id}">Save finish time</button></span>
-        </div>`;
-    } else if (isIn) {
-      action = `<button type="button" class="sl-btn out" data-sl-finish="${p.staff_id}"><i class="fa-solid fa-right-from-bracket"></i> Finish</button>`;
-    } else {
-      action = `<button type="button" class="sl-btn in" data-sl-start="${p.staff_id}"><i class="fa-solid fa-right-to-bracket"></i> Start</button>`;
-    }
-    return `<div class="sl-person${isIn ? ' is-in' : ''}${stale ? ' is-stale' : ''}">
-        <div class="sl-who">
-          <div><strong>${escHtml(p.name)}</strong> <span class="sl-code">${escHtml(p.code || '')}</span></div>
-          <div class="sl-state">${isIn ? `At work since ${escHtml(osloTime(p.open_since))}` : 'Not at work'}${lines ? ` · today: ${escHtml(lines)}` : ''}</div>
-        </div>
-        <div class="sl-action">${action}</div>
-      </div>`;
-  }).join('');
-
-  const nameOf = (id) => (slPeople.find((p) => p.staff_id === id) || {}).name || '';
-  const after = async (error) => {
-    if (error) { slSay(error.message, true); box.querySelectorAll('button').forEach((x) => (x.disabled = false)); return; }
-    await renderStaffListToday();
-    if (document.getElementById('slReport').dataset.month === slMonth) renderStaffListReport();
-  };
-  box.querySelectorAll('[data-sl-start]').forEach((btn) => btn.addEventListener('click', async () => {
-    const id = btn.dataset.slStart;
-    if (!confirm(`Sign ${nameOf(id)} in now (${osloTime(new Date())})?`)) return;
-    box.querySelectorAll('button').forEach((x) => (x.disabled = true));
-    const { error } = await staffListStart({ pin: currentPin, staffId: id });
-    if (!error) slSay(`${nameOf(id)} signed in at ${osloTime(new Date())}.`);
-    after(error);
-  }));
-  box.querySelectorAll('[data-sl-finish]').forEach((btn) => btn.addEventListener('click', async () => {
-    const id = btn.dataset.slFinish;
-    if (!confirm(`Sign ${nameOf(id)} out now (${osloTime(new Date())})?`)) return;
-    box.querySelectorAll('button').forEach((x) => (x.disabled = true));
-    const { error } = await staffListFinish({ pin: currentPin, staffId: id });
-    if (!error) slSay(`${nameOf(id)} signed out at ${osloTime(new Date())}.`);
-    after(error);
-  }));
-  box.querySelectorAll('[data-sl-finish-at]').forEach((btn) => btn.addEventListener('click', async () => {
-    const id = btn.dataset.slFinishAt;
-    const t = document.getElementById(`slStale-${id}`).value;
-    if (!t) { slSay('Type the time they finished first.', true); return; }
-    box.querySelectorAll('button').forEach((x) => (x.disabled = true));
-    const { error } = await staffListFinish({ pin: currentPin, staffId: id, endTime: t });
-    if (!error) slSay(`Saved. It is marked on the list as entered afterwards.`);
-    after(error);
-  }));
-}
-
-function slMonthRange(ym) {
-  const [y, m] = ym.split('-').map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, '0')}` };
-}
-function slMonthLabel(ym) {
-  const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-}
-
-async function renderStaffListReport() {
-  const box = document.getElementById('slReport');
-  box.dataset.month = slMonth;
-  document.getElementById('slMonthLabel').textContent = slMonthLabel(slMonth);
-  document.getElementById('slPrintTitle').textContent = `Personalliste · ${slMonthLabel(slMonth)}`;
-  box.innerHTML = '<p class="owner-empty">Loading…</p>';
-  const { from, to } = slMonthRange(slMonth);
-  const { data, error } = await fetchStaffListReport({ pin: currentPin, from, to });
-  if (box.dataset.month !== slMonth) return;
-  if (error) { box.innerHTML = `<p class="owner-empty">Could not load: ${escHtml(error.message)}</p>`; return; }
-  if (!data || !data.length) { box.innerHTML = '<p class="owner-empty">Nobody signed in this month.</p>'; return; }
-
-  const notes = (r) => {
-    const n = [];
-    if (r.start_note) n.push(r.start_note);
-    if (r.end_note) n.push(`${r.end_note}${r.end_recorded_at ? ' (' + osloStamp(r.end_recorded_at) + ')' : ''}`);
-    if (r.voided_at) n.push(`Struck out ${osloStamp(r.voided_at)}: ${r.void_reason}`);
-    return n.map(escHtml).join('<br>');
-  };
-  box.innerHTML = `<table class="sl-table">
-      <thead><tr><th>Date</th><th>Code</th><th>Name</th><th>Start</th><th>Finish</th>${isOwnerMode ? '<th class="sl-no-print"></th>' : ''}</tr></thead>
-      <tbody>${data.map((r) => { const n = notes(r); return `<tr class="${r.voided_at ? 'voided' : ''}${n ? ' has-note' : ''}">
-          <td>${escHtml(slDayLabel(r.work_date))}</td>
-          <td>${escHtml(r.code || '')}</td>
-          <td>${escHtml(r.name)}</td>
-          <td>${escHtml(osloTime(r.started_at))}</td>
-          <td>${r.ended_at ? escHtml(osloTime(r.ended_at)) + (osloDay(r.ended_at) !== r.work_date ? ' <small>(' + escHtml(slDayLabel(osloDay(r.ended_at))) + ')</small>' : '') : '<em>still at work</em>'}</td>
-          ${isOwnerMode ? `<td class="sl-no-print">${r.voided_at ? '' : `<button type="button" class="owner-action-btn cancel" data-sl-void="${r.id}">Strike out</button>`}</td>` : ''}
-        </tr>${n ? `<tr class="sl-note-row"><td colspan="${isOwnerMode ? 6 : 5}">${n}</td></tr>` : ''}`; }).join('')}</tbody>
-    </table>`;
-  box.querySelectorAll('[data-sl-void]').forEach((btn) => btn.addEventListener('click', async () => {
-    const reason = prompt('Why is this line wrong? (It stays on the list, struck through, with this reason.)');
-    if (reason == null) return;
-    if (!reason.trim()) { alert('A reason is needed.'); return; }
-    btn.disabled = true;
-    const { error: err } = await staffListVoid({ pin: currentPin, entryId: Number(btn.dataset.slVoid), reason: reason.trim() });
-    if (err) { alert('Could not strike it out: ' + err.message); btn.disabled = false; return; }
-    renderStaffListReport();
-    renderStaffListToday();
-  }));
-}
-
-// Owner only: add a shift nobody signed for, and choose who is on the list.
-async function renderStaffListOwner() {
-  const box = document.getElementById('slOwner');
-  box.hidden = !isOwnerMode;
-  if (!isOwnerMode) return;
-  const sel = document.getElementById('slAddWho');
-  sel.innerHTML = slPeople.map((p) => `<option value="${p.staff_id}">${escHtml(p.name)} (${escHtml(p.code || '')})</option>`).join('');
-  document.getElementById('slAddDate').max = osloDay(new Date());
-  if (!document.getElementById('slAddDate').value) document.getElementById('slAddDate').value = osloDay(new Date());
-
-  const peopleBox = document.getElementById('slPeople');
-  peopleBox.innerHTML = '<p class="owner-empty">Loading…</p>';
-  const { data, error } = await fetchAllStaffAdmin(currentPin);
-  if (error) { peopleBox.innerHTML = `<p class="owner-empty">Could not load: ${escHtml(error.message)}</p>`; return; }
-  const staff = (data || []).filter((s) => s.active !== false);
-  peopleBox.innerHTML = staff.map((s) => `<div class="sl-people-row">
-      <label class="sl-people-on"><input type="checkbox" data-slp-on="${s.id}" ${s.on_staff_list ? 'checked' : ''}> ${escHtml(s.name)}</label>
-      <input type="text" class="sl-people-code" data-slp-code="${s.id}" value="${escHtml(s.staff_list_code || '')}" placeholder="Code" maxlength="8">
-      <button type="button" class="owner-action-btn" data-slp-save="${s.id}">Save</button>
-    </div>`).join('');
-  peopleBox.querySelectorAll('[data-slp-save]').forEach((btn) => btn.addEventListener('click', async () => {
-    const id = btn.dataset.slpSave;
-    const on = peopleBox.querySelector(`[data-slp-on="${id}"]`).checked;
-    const code = peopleBox.querySelector(`[data-slp-code="${id}"]`).value.trim();
-    btn.disabled = true;
-    const { error: err } = await staffListPeople({ pin: currentPin, staffId: id, on, code });
-    btn.disabled = false;
-    if (err) { slSay(err.message, true); return; }
-    slSay('Saved. Write the code on the paper key with the full name and fødselsnummer.');
-    await renderStaffListToday();
-    renderStaffListOwner();
-  }));
-}
-
-document.getElementById('slAddBtn').addEventListener('click', async () => {
-  const staffId = document.getElementById('slAddWho').value;
-  const date = document.getElementById('slAddDate').value;
-  const start = document.getElementById('slAddStart').value;
-  const end = document.getElementById('slAddEnd').value;
-  const note = document.getElementById('slAddNote').value.trim();
-  if (!staffId || !date || !start || !end) { slSay('Fill in the person, date, start and finish.', true); return; }
-  if (!note) { slSay('Say why it is added afterwards (for example "forgot to sign in").', true); return; }
-  const btn = document.getElementById('slAddBtn');
-  btn.disabled = true;
-  const { error } = await staffListAdd({ pin: currentPin, staffId, date, start, end, note });
-  btn.disabled = false;
-  if (error) { slSay(error.message, true); return; }
-  slSay('Added. It is marked on the list as added afterwards.');
-  document.getElementById('slAddNote').value = '';
-  if (date.slice(0, 7) !== slMonth) slMonth = date.slice(0, 7);
-  renderStaffListReport();
-});
-
-async function openStaffListModal() {
-  slMonth = osloDay(new Date()).slice(0, 7);
-  slSay('');
-  document.getElementById('staffListModal').style.display = 'flex';
-  await renderStaffListToday();
-  renderStaffListReport();
-  renderStaffListOwner();
-}
-function closeStaffListModal() { document.getElementById('staffListModal').style.display = 'none'; }
-function shiftSlMonth(n) {
-  const [y, m] = slMonth.split('-').map(Number);
-  const d = new Date(y, m - 1 + n, 1);
-  slMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  renderStaffListReport();
-}
-
-document.getElementById('btnStaffList').addEventListener('click', () => { closeMoreMenu(); openStaffListModal(); });
-document.getElementById('staffListClose').addEventListener('click', closeStaffListModal);
-document.getElementById('staffListModal').addEventListener('click', (e) => {
-  if (e.target === document.getElementById('staffListModal')) closeStaffListModal();
-});
-document.getElementById('slPrev').addEventListener('click', () => shiftSlMonth(-1));
-document.getElementById('slNext').addEventListener('click', () => shiftSlMonth(1));
-// Prints only the month's list (see .printing-staff-list in schedule.css).
-document.getElementById('slPrint').addEventListener('click', () => {
-  document.getElementById('slPrintDate').textContent = 'Printed ' + osloStamp(new Date());
-  document.body.classList.add('printing-staff-list');
-  window.print();
-});
-window.addEventListener('afterprint', () => document.body.classList.remove('printing-staff-list'));
 
 // ── HOLD THE PAGE STILL BEHIND AN OPEN MODAL ──
 // Every modal here is shown by setting style.display on its overlay, so one

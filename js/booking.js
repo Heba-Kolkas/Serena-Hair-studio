@@ -21,6 +21,7 @@ import {
   verifyTestPass,
   clearTestBookings,
 } from '/js/supabase-client.js';
+import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js';
 
 // ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
 // Hadi does not work the salon's opening hours: he is bookable only on the
@@ -2088,6 +2089,13 @@ function renderWaitlistOffer(grid) {
       status.className = 'waitlist-status bad';
       return;
     }
+    const contact = await checkContactFields({
+      phoneInput: document.getElementById('wlPhone'),
+      emailInput: document.getElementById('wlEmail'),
+      lang: no ? 'no' : 'en',
+      emailRequired: false,
+    });
+    if (!contact) { status.textContent = ''; status.className = 'waitlist-status'; return; }
     if (!document.getElementById('wlConsent').checked) {
       status.textContent = no
         ? 'Kryss av for at vi får lov til å si fra.'
@@ -2099,7 +2107,7 @@ function renderWaitlistOffer(grid) {
     status.className = 'waitlist-status';
 
     const { error } = await joinWaitlist({
-      name: val('wlName'), phone: val('wlPhone'), email: val('wlEmail'),
+      name: val('wlName'), phone: contact.phone, email: contact.email,
       serviceId: state.service.id,
       staffId: state.staff ? state.staff.id : null,
       earliest: val('wlFrom') || null,
@@ -2564,17 +2572,29 @@ document.getElementById('next3').addEventListener('click', () => {
   const email = document.getElementById('custEmail');
   if (phone && !phone.value.trim() && state.phone) phone.value = state.phone;
   if (email && !email.value.trim() && state.email) email.value = state.email;
+  // The phone rules are fetched while she types her name, not when she presses Next.
+  preloadPhoneCheck();
   showPanel('4');
 });
-document.getElementById('next4').addEventListener('click', () => {
+
+// A message under a field goes as soon as she starts correcting it.
+['custPhone', 'custEmail'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', () => fieldHint(el, null));
+});
+// Addresses she kept after a "did you mean", so she is asked only once.
+const keptEmails = new Set();
+let checkingDetails = false;
+document.getElementById('next4').addEventListener('click', async function onDetailsNext() {
+  if (checkingDetails) return;
   // Two name fields rather than one. A single box collects "Ada", "ada n" and
   // "Ada Nordmann Hansen" from the same person on different visits, and the
   // history search then shows her as three clients.
   const firstName = document.getElementById('custFirstName').value.trim();
   const lastName = document.getElementById('custLastName').value.trim();
   const name = [firstName, lastName].filter(Boolean).join(' ');
-  const email = document.getElementById('custEmail').value.trim();
-  const phone = document.getElementById('custPhone').value.trim();
+  let email = document.getElementById('custEmail').value.trim();
+  let phone = document.getElementById('custPhone').value.trim();
   const notes = document.getElementById('custNotes').value.trim();
   // Optional, and stored bare: @ and a pasted profile URL are both stripped
   // server-side, so she can type it however she has it to hand.
@@ -2583,7 +2603,33 @@ document.getElementById('next4').addEventListener('click', () => {
 
   if (!firstName || !lastName) { showError('Please give both your first and last name.'); return; }
   if (!email || !phone) { showError('Please fill in your email and phone.'); return; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { showError('Please enter a valid email address.'); return; }
+  clearError();
+
+  // A real mobile number and a real email address (js/contact-check.js).
+  // The database refuses anything else too; this says what is wrong, under
+  // the field. The phone is saved in one form, +4791234567.
+  const next4 = document.getElementById('next4');
+  const label = next4.innerHTML;
+  checkingDetails = true;
+  next4.disabled = true;
+  next4.textContent = lang() === 'no' ? 'Sjekker…' : 'Checking…';
+  let checked = null;
+  try {
+    checked = await checkContactFields({
+      phoneInput: document.getElementById('custPhone'),
+      emailInput: document.getElementById('custEmail'),
+      lang: lang(),
+      confirmed: keptEmails,
+      retry: () => onDetailsNext(),
+    });
+  } finally {
+    checkingDetails = false;
+    next4.disabled = false;
+    next4.innerHTML = label;
+  }
+  if (!checked) return;
+  phone = checked.phone;
+  email = checked.email;
 
   // Kept in step with the two fields so anything still reading the old single
   // input, including the summary, sees the same full name.

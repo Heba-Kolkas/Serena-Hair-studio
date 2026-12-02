@@ -2791,111 +2791,13 @@ body.is-moving #gridWrap { padding-bottom: 5rem; }
 .chg-line { display: block; }
 .chg-muted { color: var(--sched-text-muted); font-size: 0.7rem; }
 
-/* ── STAFF LIST (personalliste) ── */
-.appt-popup.ext-panel.staff-list-panel { width: min(780px, calc(100vw - 2.5rem)); }
-@media (max-width: 700px) {
-  .appt-popup.ext-panel.staff-list-panel { width: calc(100vw - 1rem); }
+/* ── CONTACT DETAILS THAT NEED FIXING (js/contact-check.js) ── */
+.field-hint { margin-top: 0.35rem; font-size: 0.74rem; line-height: 1.45; color: #b42318; text-align: left; }
+.field-hint.ask { color: var(--sched-text); }
+.field-hint-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.field-hint-actions button {
+  font-family: var(--font-body); font-size: 0.72rem; padding: 0.3rem 0.7rem; border-radius: 8px;
+  border: 1px solid var(--sched-border); background: var(--sched-surface); color: var(--sched-text); cursor: pointer;
 }
-.sl-today { display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 0.4rem; }
-.sl-person {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-  padding: 0.8rem 0.95rem;
-  border: 1px solid var(--sched-border);
-  border-radius: 12px;
-  background: var(--sched-surface);
-}
-.sl-person.is-in { border-color: #059669; background: rgba(5, 150, 105, 0.06); }
-.sl-person.is-stale { border-color: #d97706; background: rgba(217, 119, 6, 0.07); flex-wrap: wrap; }
-.sl-who { min-width: 0; }
-.sl-code {
-  display: inline-block;
-  margin-left: 0.3rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: 6px;
-  background: var(--sched-bg);
-  border: 1px solid var(--sched-border);
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--sched-text-muted);
-}
-.sl-state { font-size: 0.76rem; color: var(--sched-text-muted); margin-top: 0.15rem; }
-.sl-person.is-in .sl-state { color: #047857; font-weight: 600; }
-.sl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 44px;
-  padding: 0.55rem 1.1rem;
-  border-radius: 10px;
-  border: none;
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.sl-btn.in { background: #059669; color: #fff; }
-.sl-btn.out { background: var(--sched-accent-strong); color: #fff; }
-.sl-btn:disabled, .sl-person button:disabled { opacity: 0.55; cursor: default; }
-.sl-stale { display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.8rem; width: 100%; }
-.sl-stale-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-.sl-stale input[type="time"], .sl-add input, .sl-add select, .sl-people-code {
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  padding: 0.4rem 0.55rem;
-  border: 1px solid var(--sched-border);
-  border-radius: 8px;
-  background: var(--sched-surface);
-  color: var(--sched-text);
-}
-.sl-msg { min-height: 1.1rem; font-size: 0.78rem; margin: 0.2rem 0 0.9rem; }
-.sl-report { margin-top: 0.3rem; overflow-x: auto; }
-.sl-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
-.sl-table th, .sl-table td {
-  text-align: left;
-  padding: 0.45rem 0.5rem;
-  border-bottom: 1px solid var(--sched-border);
-  vertical-align: top;
-}
-.sl-table th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sched-text-muted); font-weight: 600; }
-.sl-table td { white-space: nowrap; }
-.sl-table tr.has-note td { border-bottom: none; padding-bottom: 0.1rem; }
-.sl-table tr.sl-note-row td {
-  white-space: normal; padding-top: 0; color: var(--sched-text-muted); font-size: 0.72rem; line-height: 1.45;
-}
-/* A struck-out line stays readable: an inspector must be able to see what
-   was there and why it no longer counts. */
-.sl-table tr.voided td:not(.sl-no-print) { text-decoration: line-through; color: var(--sched-text-muted); }
-.sl-print-row { margin-top: 0.8rem; }
-.sl-print-head { display: none; }
-.sl-owner { margin-top: 1.6rem; padding-top: 1.2rem; border-top: 1px solid var(--sched-border); }
-.sl-add { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.7rem; }
-.sl-add label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.72rem; color: var(--sched-text-muted); }
-.sl-add .sl-add-note { flex: 1 1 220px; }
-.sl-people-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--sched-border); }
-.sl-people-on { flex: 1; display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
-.sl-people-code { width: 5.5rem; }
-
-/* Print: only the month's list, as a plain document. */
-@media print {
-  body.printing-staff-list > *:not(#staffListModal) { display: none !important; }
-  body.printing-staff-list #staffListModal {
-    position: static !important; display: block !important; background: none; padding: 0;
-  }
-  body.printing-staff-list #staffListModal .appt-popup {
-    position: static; width: auto !important; max-width: none; max-height: none;
-    overflow: visible; box-shadow: none; border-radius: 0; padding: 0;
-  }
-  body.printing-staff-list .sl-no-print,
-  body.printing-staff-list #staffListModal .appt-popup-close,
-  body.printing-staff-list #staffListModal .block-modal-title { display: none !important; }
-  body.printing-staff-list .sl-print-head { display: block; margin-bottom: 0.8rem; }
-  body.printing-staff-list .sl-print-title { font-size: 16pt; font-weight: 700; }
-  body.printing-staff-list .sl-print-org,
-  body.printing-staff-list .sl-print-date { font-size: 9pt; color: #444; }
-  body.printing-staff-list .sl-table { font-size: 9pt; }
-  body.printing-staff-list .sl-table tr.sl-note-row td { color: #333; }
-}
+.field-hint-actions button[data-hint="use"] { background: var(--sched-accent-strong); border-color: var(--sched-accent-strong); color: #fff; }
+input.field-bad { border-color: #d92d20 !important; }

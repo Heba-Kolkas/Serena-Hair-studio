@@ -822,25 +822,14 @@ export async function forgetClient({ pin, email }) {
   return supabase.rpc('admin_forget_client', { p_pin: pin, p_email: email });
 }
 
-// ── STAFF LIST / PERSONALLISTE (0064) ──
-export async function fetchStaffListToday({ pin }) {
-  return supabase.rpc('staff_list_today', { p_pin: pin });
-}
-export async function staffListStart({ pin, staffId }) {
-  return supabase.rpc('staff_list_start', { p_pin: pin, p_staff_id: staffId });
-}
-export async function staffListFinish({ pin, staffId, endTime }) {
-  return supabase.rpc('staff_list_finish', { p_pin: pin, p_staff_id: staffId, p_end_time: endTime || null });
-}
-export async function fetchStaffListReport({ pin, from, to }) {
-  return supabase.rpc('staff_list_report', { p_pin: pin, p_from: from, p_to: to });
-}
-export async function staffListAdd({ pin, staffId, date, start, end, note }) {
-  return supabase.rpc('admin_staff_list_add', { p_pin: pin, p_staff_id: staffId, p_date: date, p_start: start, p_end: end, p_note: note });
-}
-export async function staffListVoid({ pin, entryId, reason }) {
-  return supabase.rpc('admin_staff_list_void', { p_pin: pin, p_entry_id: entryId, p_reason: reason });
-}
-export async function staffListPeople({ pin, staffId, on, code }) {
-  return supabase.rpc('admin_staff_list_people', { p_pin: pin, p_staff_id: staffId, p_on: on, p_code: code || null });
+
+// ── DOES THE EMAIL'S DOMAIN EXIST AND TAKE EMAIL? (Edge Function check-email) ──
+// Only answers about the part after the @. Resolves, never throws: a failed
+// lookup must not stop a booking (js/contact-check.js treats it as unknown).
+export async function checkEmailDomain(email) {
+  try {
+    return await supabase.functions.invoke('check-email', { body: { email } });
+  } catch (e) {
+    return { data: null, error: e };
+  }
 }
