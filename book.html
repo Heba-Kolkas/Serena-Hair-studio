@@ -3,11 +3,12 @@
 
 <head>
     <meta charset="UTF-8" />
+    <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Book an Appointment | Studio Serena</title>
     <meta name="description" content="Book your appointment online at Studio Serena, Oslo - choose your service, stylist and time." />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://studioserena.no/book.html" />
+    <link rel="canonical" href="https://studioserena.no/book" />
 
     <link rel="preload" href="/css/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/css/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -27,21 +28,21 @@
     <!-- The nav, footer and cookie banner are shared snippets that js/include.js
          fetches into the page. Preloading starts those requests while the head is
          still being read, instead of after every stylesheet has arrived. -->
-    <link rel="preload" href="/partials/cookie-banner.html" as="fetch" crossorigin />
-    <link rel="preload" href="/partials/nav.html" as="fetch" crossorigin />
-    <link rel="preload" href="/partials/footer.html" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/cookie-banner" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/nav" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/footer" as="fetch" crossorigin />
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/booking.css?v=15">
+    <link rel="stylesheet" href="/css/booking.css?v=18">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 </head>
 
 <body>
-    <div data-include="/partials/cookie-banner.html"></div>
-    <div data-include="/partials/nav.html"></div>
+    <div data-include="/partials/cookie-banner"></div>
+    <div data-include="/partials/nav"></div>
 
     <main>
         <div class="page-header">
@@ -51,11 +52,11 @@
 
         <div class="wizard" id="wizard">
             <div class="wizard-steps" id="wizardSteps">
-                <span class="wizard-step-dot" data-step="1"><span data-en="1. Service" data-no="1. Tjeneste">1. Service</span></span>
-                <span class="wizard-step-dot" data-step="2"><span data-en="2. Stylist" data-no="2. Stylist">2. Stylist</span></span>
-                <span class="wizard-step-dot" data-step="3"><span data-en="3. Date & Time" data-no="3. Dato & Tid">3. Date &amp; Time</span></span>
-                <span class="wizard-step-dot" data-step="4"><span data-en="4. Details" data-no="4. Detaljer">4. Details</span></span>
-                <span class="wizard-step-dot" data-step="5"><span data-en="5. Confirm" data-no="5. Bekreft">5. Confirm</span></span>
+                <button type="button" class="wizard-step-dot" data-step="1" tabindex="-1" aria-disabled="true"><span data-en="1. Service" data-no="1. Tjeneste">1. Service</span></button>
+                <button type="button" class="wizard-step-dot" data-step="2" tabindex="-1" aria-disabled="true"><span data-en="2. Stylist" data-no="2. Stylist">2. Stylist</span></button>
+                <button type="button" class="wizard-step-dot" data-step="3" tabindex="-1" aria-disabled="true"><span data-en="3. Date & Time" data-no="3. Dato & Tid">3. Date &amp; Time</span></button>
+                <button type="button" class="wizard-step-dot" data-step="4" tabindex="-1" aria-disabled="true"><span data-en="4. Details" data-no="4. Detaljer">4. Details</span></button>
+                <button type="button" class="wizard-step-dot" data-step="5" tabindex="-1" aria-disabled="true"><span data-en="5. Confirm" data-no="5. Bekreft">5. Confirm</span></button>
             </div>
 
             <div class="wizard-error" id="wizardError"></div>
@@ -112,11 +113,12 @@
                 <div class="form-row"><label for="custEmail" data-en="Email" data-no="E-post">Email</label><input type="email" id="custEmail" autocomplete="email"></div>
                 <div class="form-row"><label for="custPhone" data-en="Phone" data-no="Telefon">Phone</label><input type="tel" id="custPhone" autocomplete="tel"></div>
                 <!-- Unticked by default and it stays that way. A pre-ticked box is
-                     not consent, and in a dispute it is worth nothing. Confirmations
-                     and reminders are service messages and go regardless; this is
-                     only for anything the salon might send beyond them. -->
-                <label class="form-check"><input type="checkbox" id="custSmsConsent">
-                  <span data-en="Text me about offers and openings (optional)" data-no="Send meg SMS om tilbud og ledige timer (valgfritt)">Text me about offers and openings (optional)</span></label>
+                     not consent, and in a dispute it is worth nothing. Confirmation
+                     and reminder emails are about her appointment and go regardless;
+                     this is only for offers and events. Email only: the salon sends
+                     no texts (0071). -->
+                <label class="form-check"><input type="checkbox" id="custEmailOffers">
+                  <span data-en="Email me about offers and upcoming events (optional)" data-no="Send meg e-post om tilbud og kommende arrangementer (valgfritt)">Email me about offers and upcoming events (optional)</span></label>
                 <div class="form-row"><label for="custInstagram" data-en="Instagram (optional)" data-no="Instagram (valgfritt)">Instagram (optional)</label><input type="text" id="custInstagram" autocomplete="off" placeholder="@yourname" inputmode="text"></div>
                 <div class="form-row"><label for="custNotes" data-en="Notes (optional)" data-no="Notater (valgfritt)">Notes (optional)</label><textarea id="custNotes" placeholder="Anything we should know before your visit?" data-placeholder-en="Anything we should know before your visit?" data-placeholder-no="Noe vi bør vite før besøket ditt?"></textarea></div>
                 <div class="wizard-nav">
@@ -147,13 +149,13 @@
                 <div class="wizard-success">
                     <div class="wizard-success-icon"><i class="fa-solid fa-check"></i></div>
                     <h2 class="wizard-panel-title" style="margin-bottom:0.25rem;"><span data-en="You're" data-no="Du er">You're</span> <em data-en="Booked" data-no="Booket">Booked</em></h2>
-                    <p style="color:var(--greige);font-size:0.9rem;" id="successBlurb" data-en="A confirmation has been saved to your appointment." data-no="En bekreftelse er lagret på timen din.">A confirmation has been saved to your appointment.</p>
+                    <p style="color:var(--greige);font-size:0.9rem;" id="successBlurb" data-en="We have emailed you a confirmation, with a link to view or cancel your appointment." data-no="Vi har sendt deg en bekreftelse på e-post, med en lenke for å se eller avbestille timen.">We have emailed you a confirmation, with a link to view or cancel your appointment.</p>
                     <div class="wizard-success-ref" id="successRef"></div>
                     <!-- Shown only for services the salon has to confirm by hand. -->
                     <div class="notice-pending" id="pendingNotice" hidden></div>
                     <div class="wizard-success-actions">
-                        <a href="#" class="wizard-btn wizard-btn-back" id="icsDownload"><i class="fa-regular fa-calendar-plus"></i> <span data-en="Add to Calendar" data-no="Legg til i Kalender">Add to Calendar</span></a>
-                        <a href="/appointments.html" class="wizard-btn wizard-btn-next" style="margin-left:0;" data-en="View My Appointments" data-no="Se Mine Timer">View My Appointments</a>
+                        <a class="wizard-btn wizard-btn-back" id="icsDownload"><i class="fa-regular fa-calendar-plus"></i> <span data-en="Add to Calendar" data-no="Legg til i Kalender">Add to Calendar</span></a>
+                        <a href="/appointments" class="wizard-btn wizard-btn-next" style="margin-left:0;" data-en="View My Appointments" data-no="Se Mine Timer">View My Appointments</a>
                     </div>
                 </div>
             </section>
@@ -166,7 +168,7 @@
                         Online booking is finishing setup and isn't quite ready yet. In the meantime, book directly via Instagram or give us a call - we'll get you sorted.
                     </p>
                     <div class="wizard-success-actions">
-                        <a href="https://www.instagram.com/studioserena.hair?igsh=YnZhMmU2ZDRhNDI2&utm_source=qr" target="_blank" rel="noopener noreferrer" class="wizard-btn wizard-btn-next" style="margin-left:0;"><i class="fa-brands fa-instagram"></i> <span data-en="Message on Instagram" data-no="Send Melding på Instagram">Message on Instagram</span></a>
+                        <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer" class="wizard-btn wizard-btn-next" style="margin-left:0;"><i class="fa-brands fa-instagram"></i> <span data-en="Message on Instagram" data-no="Send Melding på Instagram">Message on Instagram</span></a>
                         <a href="tel:+4745397631" class="wizard-btn wizard-btn-back" data-en="Call +47 45 39 76 31" data-no="Ring +47 45 39 76 31">Call +47 45 39 76 31</a>
                     </div>
                 </div>
@@ -181,7 +183,7 @@
                         Online booking is paused for now. To book an appointment, send us a message on Instagram or give us a call - we'll find you a time.
                     </p>
                     <div class="wizard-success-actions">
-                        <a href="https://www.instagram.com/studioserena.hair?igsh=YnZhMmU2ZDRhNDI2&utm_source=qr" target="_blank" rel="noopener noreferrer" class="wizard-btn wizard-btn-next" style="margin-left:0;"><i class="fa-brands fa-instagram"></i> <span data-en="Message on Instagram" data-no="Send Melding på Instagram">Message on Instagram</span></a>
+                        <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer" class="wizard-btn wizard-btn-next" style="margin-left:0;"><i class="fa-brands fa-instagram"></i> <span data-en="Message on Instagram" data-no="Send Melding på Instagram">Message on Instagram</span></a>
                         <a href="tel:+4745397631" class="wizard-btn wizard-btn-back" data-en="Call +47 45 39 76 31" data-no="Ring +47 45 39 76 31">Call +47 45 39 76 31</a>
                     </div>
                 </div>
@@ -199,16 +201,16 @@
                 <span class="wizard-sticky-meta" id="stickyMeta"></span>
             </div>
             <button type="button" class="wizard-btn wizard-btn-next wizard-sticky-btn" id="stickyNext" data-en="Continue" data-no="Fortsett">Continue</button>
-            <a class="wizard-btn wizard-btn-next wizard-sticky-btn" id="stickyExternal" href="#" target="_blank" rel="noopener noreferrer" hidden></a>
+            <a class="wizard-btn wizard-btn-next wizard-sticky-btn" id="stickyExternal" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
     </main>
 
-    <div data-include="/partials/footer.html"></div>
+    <div data-include="/partials/footer"></div>
 
     <script src="/js/include.js" async></script>
-    <script src="/js/nav.js?v=5" defer></script>
+    <script src="/js/nav.js?v=6" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
-    <script type="module" src="/js/booking.js?v=28"></script>
+    <script type="module" src="/js/booking.js?v=30"></script>
 </body>
 
 </html>

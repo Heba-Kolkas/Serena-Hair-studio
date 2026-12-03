@@ -35,7 +35,8 @@ export type MessageKey =
   | 'waitlist_opening'
   | 'visit_thank_you'
   | 'no_show_notice'
-  | 'invoice';
+  | 'invoice'
+  | 'booking_links';
 
 export interface MessageContext {
   customerName: string;
@@ -49,8 +50,12 @@ export interface MessageContext {
   bookingRef?: string;
   /** Free text from the owner — shown on a rejection or a salon cancellation. */
   reason?: string;
-  /** Where the client manages the booking she already has. */
+  /** Where she manages the booking she already has: her own private link
+   *  (0069), so nobody else who knows her email can open it. */
   manageUrl?: string;
+  /** booking_links: one private link per upcoming appointment, sent when she
+   *  asks My Appointments for them. */
+  links?: { date: string; startTime: string; serviceName: string; staffName: string; url: string }[];
   /** Where she makes a NEW one. The waitlist messages need this rather than
    *  manageUrl: "see available times" belongs on the booking page, not on a
    *  list of appointments she has not made yet. */
@@ -563,7 +568,7 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? 'Timen din er <strong>bekreftet</strong>. Vi gleder oss til å se deg.'
         : 'Your appointment is <strong>confirmed</strong>. We are looking forward to seeing you.')
       + detailBox(ctx, lang)
-      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller endre timen' : 'View or change booking') : '')
+      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no'
         ? `Trenger du å endre eller avlyse? Bruk knappen over, eller meld fra på Instagram ${igLink()} - så tidlig du kan, så vi rekker å tilby tiden til noen andre.`
         : `Need to change or cancel? Use the button above, or message us on Instagram ${igLink()} - as much notice as you can manage, so we can offer the time to someone else.`)
@@ -587,8 +592,8 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? `Vi holder tiden for deg i <strong>to dager</strong> mens vi ser på det. Har du ikke hatt konsultasjon ennå, bruk knappen under - eller meld fra på Instagram ${igLink()}.`
         : `We are holding the time for you for <strong>two days</strong> while we look at it. If you have not had your consultation yet, use the button below - or message us on Instagram ${igLink()}.`)
       + smallPrint(lang === 'no'
-        ? 'Du får en e-post og en SMS så snart vi har bekreftet.'
-        : 'You will get an email and a text as soon as we confirm.'),
+        ? 'Du får en e-post så snart vi har bekreftet.'
+        : 'You will get an email as soon as we confirm.'),
       lang,
     ),
   }),
@@ -603,7 +608,7 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? 'Timen din er <strong>bekreftet</strong>. Vi har konsultasjonen og depositumet på plass, og extensions er bestilt.'
         : 'Your appointment is <strong>confirmed</strong>. We have your consultation and deposit, and your extensions are on order.')
       + detailBox(ctx, lang)
-      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se timen' : 'View booking') : '')
+      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no'
         ? 'Dette er en lang time, så gi oss beskjed så tidlig som mulig hvis noe endrer seg.'
         : 'This is a long appointment, so please tell us as early as you can if anything changes.'),
@@ -624,7 +629,7 @@ const EMAILS: Record<MessageKey, Builder> = {
       + (ctx.reason ? p(esc(ctx.reason)) : '')
       + p(lang === 'no'
         ? `Extensions krever konsultasjon og depositum før vi kan sette av tiden. Har du ikke hatt konsultasjon ennå, book en under - eller meld fra på Instagram ${igLink()}, vi vil veldig gjerne få deg inn.`
-        : `Extensions need a consultation and a deposit before we can book the fitting. If you have not had yours yet, book one below - or message us on Instagram ${igLink()}. We would love to get you in.`)
+        : `Extensions need a consultation and a deposit before we can book your appointment. If you have not had yours yet, book one below - or message us on Instagram ${igLink()}. We would love to get you in.`)
       + smallPrint(lang === 'no'
         ? `Du kan også ringe oss på ${SALON.phone}.`
         : `You can also call us on ${SALON.phone}.`),
@@ -646,7 +651,7 @@ const EMAILS: Record<MessageKey, Builder> = {
       + p(lang === 'no'
         ? `Passer ikke den nye tiden? Bruk knappen over, eller meld fra på Instagram ${igLink()}, så finner vi noe annet.`
         : `If the new time does not suit you, use the button above, or message us on Instagram ${igLink()} and we will find another.`)
-      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se timen' : 'View booking') : '')
+      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no' ? 'Beklager bryet.' : 'Sorry for the inconvenience.'),
       lang,
     ),
@@ -723,8 +728,8 @@ const EMAILS: Record<MessageKey, Builder> = {
     html: shell(
       greeting(ctx.customerName, lang)
       + p(lang === 'no'
-        ? `Vi har notert at du ønsker <strong>${esc(ctx.serviceName)}</strong>${ctx.waitlistWindow ? ` ${esc(ctx.waitlistWindow)}` : ''}. Blir en tid ledig, sier vi fra med en gang - på e-post og SMS.`
-        : `We have noted that you would like <strong>${esc(ctx.serviceName)}</strong>${ctx.waitlistWindow ? ` ${esc(ctx.waitlistWindow)}` : ''}. If a time opens up we will tell you straight away, by email and text.`)
+        ? `Vi har notert at du ønsker <strong>${esc(ctx.serviceName)}</strong>${ctx.waitlistWindow ? ` ${esc(ctx.waitlistWindow)}` : ''}. Blir en tid ledig, sender vi deg en e-post med en gang.`
+        : `We have noted that you would like <strong>${esc(ctx.serviceName)}</strong>${ctx.waitlistWindow ? ` ${esc(ctx.waitlistWindow)}` : ''}. If a time opens up we will email you straight away.`)
       + `<div style="background:${C.sheet};border:1px solid ${C.rule};padding:18px 20px;text-align:left;margin:4px 0 4px;">
           <div style="font-size:14px;font-weight:bold;margin-bottom:6px;">${lang === 'no' ? 'Men vent med å regne med det' : 'One thing worth knowing'}</div>
           <div style="font-size:14px;line-height:1.6;color:${C.soft};">${lang === 'no'
@@ -864,6 +869,39 @@ const EMAILS: Record<MessageKey, Builder> = {
     ),
   }),
 
+  // She asked My Appointments for her links (0069): one private link for each
+  // upcoming appointment, sent only to the address on the booking. Whoever
+  // typed the address never sees anything on the page itself.
+  booking_links: (ctx, lang) => {
+    const links = ctx.links || [];
+    const one = links.length === 1;
+    return {
+      subject: lang === 'no'
+        ? (one ? 'Lenken til timen din' : 'Lenkene til timene dine')
+        : (one ? 'Your appointment link' : 'Your appointment links'),
+      html: shell(
+        greeting(ctx.customerName, lang)
+        + p(lang === 'no'
+          ? (one
+            ? 'Her er timen din. Trykk på knappen for å se den eller avbestille.'
+            : 'Her er timene dine. Trykk på knappen under en time for å se den eller avbestille.')
+          : (one
+            ? 'Here is your appointment. Press the button to view or cancel it.'
+            : 'Here are your appointments. Press the button under one to view or cancel it.'))
+        + links.map((l) =>
+          detailBox({
+            ...ctx, date: l.date, startTime: l.startTime,
+            serviceName: l.serviceName, staffName: l.staffName, bookingRef: undefined,
+          }, lang)
+          + button(l.url, lang === 'no' ? 'Se eller avbestill' : 'View or cancel')).join('')
+        + smallPrint(lang === 'no'
+          ? `Lenken er bare for deg, så ikke del den med andre. Ba du ikke om denne e-posten, kan du se bort fra den. Spørsmål? Send oss en melding på Instagram ${igLink()}.`
+          : `The link is just for you, so please do not share it. If you did not ask for this email, you can ignore it. Questions? Message us on Instagram ${igLink()}.`),
+        lang,
+      ),
+    };
+  },
+
 };
 
 // ── SMS ──
@@ -929,6 +967,9 @@ const SMS: Record<MessageKey, (ctx: MessageContext, lang: Lang) => string | null
 
   // A thank-you is not urgent, and an SMS for it is money spent on nothing.
   visit_thank_you: () => null,
+
+  // Email only: the link must reach the inbox on the booking, nowhere else.
+  booking_links: () => null,
 
 };
 
@@ -1008,9 +1049,9 @@ export function renderExtensionsArrivedEmail(
         : 'Good news - <strong>your extensions have arrived</strong>.')
       + detail
       + p(lang === 'no'
-        ? 'Nå er det bare å finne en tid som passer deg for selve påsettingen.'
-        : 'All that is left is to find a time that suits you for the fitting.')
-      + (ctx.bookUrl ? button(ctx.bookUrl, lang === 'no' ? 'Book påsetting' : 'Book your fitting') : '')
+        ? 'Nå er det bare å finne en tid som passer deg.'
+        : 'All that is left is to find a time that suits you.')
+      + (ctx.bookUrl ? button(ctx.bookUrl, lang === 'no' ? 'Book timen' : 'Book your appointment') : '')
       + smallPrint(lang === 'no'
         ? `Spørsmål? Meld fra på Instagram ${igLink()} eller ring ${SALON.phone}.`
         : `Any questions? Message us on Instagram ${igLink()} or call ${SALON.phone}.`),
@@ -1023,8 +1064,8 @@ export function renderExtensionsArrivedSms(
   ctx: ExtensionsArrivedContext, lang: Lang,
 ): string {
   return lang === 'no'
-    ? `Studio Serena: extensions dine har kommet! Book pasetting her: ${ctx.bookUrl || SALON.site}`
-    : `Studio Serena: your extensions have arrived! Book your fitting here: ${ctx.bookUrl || SALON.site}`;
+    ? `Studio Serena: extensions dine har kommet! Book timen her: ${ctx.bookUrl || SALON.site}`
+    : `Studio Serena: your extensions have arrived! Book your appointment here: ${ctx.bookUrl || SALON.site}`;
 }
 
 export const MESSAGE_KEYS = Object.keys(EMAILS) as MessageKey[];

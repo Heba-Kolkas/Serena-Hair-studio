@@ -49,6 +49,9 @@ const EMAIL_REPLY_TO = Deno.env.get('BOOKING_REPLY_TO') ?? SALON.email;
 const SVEVE_USER = Deno.env.get('SVEVE_USER');
 const SVEVE_PASSWORD = Deno.env.get('SVEVE_PASSWORD');
 const SVEVE_SENDER = (Deno.env.get('SVEVE_SENDER') ?? 'SALONSERENA').slice(0, 11);
+// The salon sends emails and nothing else (3 December 2026). Texts stay off
+// even if Sveve details are ever saved; the SMS code is kept, switched off.
+const SMS_ENABLED = false;
 
 // Lets the scheduled drain identify itself without a staff PIN.
 const OUTBOX_SECRET = Deno.env.get('OUTBOX_SECRET');
@@ -303,7 +306,7 @@ async function drainOutbox(): Promise<Record<string, unknown>> {
       // Quiet hours move the row rather than dropping it. Nobody is texted at
       // 03:00; the message is still owed and goes out after 08:00. Email is
       // silent, so it is not held back - only the text is.
-      const smsWouldSend = !!row.phone && row.sms_consent !== false;
+      const smsWouldSend = SMS_ENABLED && !!row.phone && row.sms_consent !== false;
       if (smsWouldSend && !row.email && isQuietHour()) {
         await rpcAdmin('defer_message', { p_id: id, p_until: nextMorningOslo() });
         deferred++;
@@ -336,7 +339,7 @@ async function drainOutbox(): Promise<Record<string, unknown>> {
       // A text only goes to someone who asked for one, and only where the
       // template has something worth 30 øre to say. Six of the thirteen
       // deliberately return null - a receipt by text helps nobody.
-      if (smsText && row.phone && row.sms_consent !== false) {
+      if (SMS_ENABLED && smsText && row.phone && row.sms_consent !== false) {
         if (isQuietHour()) {
           results.sms = { ok: false, reason: 'held until morning', held: true };
         } else {
@@ -482,7 +485,7 @@ serve(async (req) => {
 
   // ── SMS ──
   // Three things have to be true, and each is a separate reason to hold back.
-  if (smsText && phone) {
+  if (SMS_ENABLED && smsText && phone) {
     if (smsConsent === false) {
       results.sms = { ok: false, reason: 'No SMS consent on file', held: true };
     } else if (isQuietHour()) {

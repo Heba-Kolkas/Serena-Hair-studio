@@ -1,4 +1,4 @@
-// pricelist.html?sign=1 - the copy that hangs in the salon.
+// /pricelist/sign - the copy that hangs in the salon.
 //
 // The bookkeeping rules want the salon's price list dated and signed, and the
 // old ones kept with the books. This is the same page the clients see, so the
@@ -6,7 +6,10 @@
 // "valid from" date and a signature line, and leaves out the site's links.
 // Opened from the owner panel (Export > Price list to sign).
 (() => {
-  if (new URLSearchParams(location.search).get('sign') !== '1') return;
+  // /pricelist/sign (vercel.json shows the price list there); the older
+  // /pricelist?sign=1 still works.
+  const signPath = /^\/pricelist\/sign\/?$/.test(location.pathname);
+  if (!signPath && new URLSearchParams(location.search).get('sign') !== '1') return;
 
   const robots = document.createElement('meta');
   robots.name = 'robots';

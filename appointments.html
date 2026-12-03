@@ -3,11 +3,15 @@
 
 <head>
     <meta charset="UTF-8" />
+    <!-- A private link is /appointments/<code>, one folder deeper. -->
+    <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>My Appointments | Studio Serena</title>
-    <meta name="description" content="Look up, view, or cancel your Studio Serena appointment." />
+    <meta name="description" content="View or cancel your Studio Serena appointment from the link in your email." />
     <meta name="robots" content="noindex, follow" />
-    <link rel="canonical" href="https://studioserena.no/appointments.html" />
+    <!-- The private code in the address is never passed on to another site. -->
+    <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="https://studioserena.no/appointments" />
 
     <link rel="preload" href="/css/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/css/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -22,53 +26,62 @@
     <!-- The nav, footer and cookie banner are shared snippets that js/include.js
          fetches into the page. Preloading starts those requests while the head is
          still being read, instead of after every stylesheet has arrived. -->
-    <link rel="preload" href="/partials/cookie-banner.html" as="fetch" crossorigin />
-    <link rel="preload" href="/partials/nav.html" as="fetch" crossorigin />
-    <link rel="preload" href="/partials/footer.html" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/cookie-banner" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/nav" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/footer" as="fetch" crossorigin />
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/booking.css?v=11">
-    <link rel="stylesheet" href="/css/appointments.css?v=3">
+    <link rel="stylesheet" href="/css/booking.css?v=18">
+    <link rel="stylesheet" href="/css/appointments.css?v=4">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 </head>
 
 <body>
-    <div data-include="/partials/cookie-banner.html"></div>
-    <div data-include="/partials/nav.html"></div>
+    <div data-include="/partials/cookie-banner"></div>
+    <div data-include="/partials/nav"></div>
 
     <main>
         <div class="page-header">
             <p class="section-eyebrow" data-en="Manage Your Visit" data-no="Administrer Din Time">Manage Your Visit</p>
-            <h1 class="section-title">My <em>Appointments</em></h1>
+            <h1 class="section-title" data-en="My <em>Appointments</em>" data-no="Mine <em>Timer</em>">My <em>Appointments</em></h1>
         </div>
 
-        <div class="appt-lookup">
-            <p data-en="Enter the email or phone number you used when booking to view or cancel your appointments." data-no="Skriv inn e-posten eller telefonnummeret du brukte ved bestilling for å se eller avbestille dine timer.">
-                Enter the email or phone number you used when booking to view or cancel your appointments.
+        <!-- One appointment, opened from the private link in her email. Filled
+             in by js/appointments.js. -->
+        <section class="appt-view" id="apptView" aria-live="polite" hidden></section>
+
+        <!-- No link, or a link that no longer works: send the links again, to
+             the address on the booking only. -->
+        <section class="appt-lookup" id="apptLookup" hidden>
+            <h2 class="appt-lookup-title" id="lookupTitle" data-en="Get the link to your appointment" data-no="Få lenken til timen din">Get the link to your appointment</h2>
+            <p class="appt-lookup-lead" data-en="Each appointment opens from the link in the email we sent when you booked. Lost the email? Enter the address you booked with and we will send you a new link." data-no="Hver time åpnes fra lenken i e-posten vi sendte da du bestilte. Finner du ikke e-posten? Skriv inn adressen du bestilte med, så sender vi deg en ny lenke.">
+                Each appointment opens from the link in the email we sent when you booked. Lost the email? Enter the address you booked with and we will send you a new link.
             </p>
-            <div class="wizard-error" id="lookupError"></div>
-            <div class="form-row"><label for="lookupEmail">Email</label><input type="email" id="lookupEmail" autocomplete="email"></div>
-            <div class="form-row"><label for="lookupPhone">Phone</label><input type="tel" id="lookupPhone" autocomplete="tel"></div>
-            <button class="wizard-btn wizard-btn-next" id="lookupBtn" style="margin:0.5rem auto 0;">Find My Appointments</button>
-        </div>
-
-        <div class="appt-results" id="apptResults" style="display:none;">
-            <div class="appt-section-title" data-en="Upcoming" data-no="Kommende">Upcoming</div>
-            <div id="upcomingList"></div>
-            <div class="appt-section-title" data-en="Past" data-no="Tidligere">Past</div>
-            <div id="pastList"></div>
-        </div>
+            <div class="wizard-error" id="lookupError" role="alert"></div>
+            <div class="appt-sent" id="lookupSent" role="status" hidden></div>
+            <form class="appt-lookup-form" id="lookupForm" novalidate>
+                <div class="form-row">
+                    <label for="lookupEmail" data-en="Email" data-no="E-post">Email</label>
+                    <input type="email" id="lookupEmail" autocomplete="email" inputmode="email" required />
+                </div>
+                <button type="submit" class="wizard-btn wizard-btn-next appt-lookup-btn" id="lookupBtn" data-en="Email me my link" data-no="Send meg lenken">Email me my link</button>
+            </form>
+            <p class="appt-help">
+                <span data-en="No access to that email? Message us on Instagram and we will help:" data-no="Har du ikke tilgang til e-posten? Send oss en melding på Instagram, så hjelper vi deg:">No access to that email? Message us on Instagram and we will help:</span>
+                <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram"></i> @studioserena.hair</a>
+            </p>
+        </section>
     </main>
 
-    <div data-include="/partials/footer.html"></div>
+    <div data-include="/partials/footer"></div>
 
     <script src="/js/include.js" async></script>
-    <script src="/js/nav.js?v=5" defer></script>
+    <script src="/js/nav.js?v=6" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
-    <script type="module" src="/js/appointments.js"></script>
+    <script type="module" src="/js/appointments.js?v=2"></script>
 </body>
 
 </html>

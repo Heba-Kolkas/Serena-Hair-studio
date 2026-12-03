@@ -5,11 +5,9 @@ const client = import('/js/supabase-client.js');
 // Static fallback mirrors the real pricing on /pricelist.html so the homepage
 // still looks complete (and accurate) while the database is paused/unreachable,
 // or before it's been seeded.
-// The ids matter as much as the names: the card links to
-// /book.html?service=<id>, and the wizard opens on that service instead of
-// the full list. Without an id the link was "?service=" and every card landed
-// the client back on the catalogue to find what they had just clicked.
-// These must match the ids in js/booking.js's own fallback catalogue.
+// The names matter: the card links to /book/<name as a slug>, for example
+// /book/haircut-wash-blowdry, and the wizard opens on that service instead of
+// the full list. js/booking.js makes the same slug from the same name.
 const FALLBACK_SERVICES = [
   { id: 'svc-balayage', name: 'Balayage / Highlights', price_from: 3750, price_is_from: true, image_url: '/html/Pics/Covers/balayage-and-highlights.jpeg' },
   { id: 'svc-cut-blowdry', name: 'Haircut + Blowdry', price_from: 950, image_url: '/html/Pics/Covers/haircuts-and-styling.jpeg' },
@@ -52,6 +50,15 @@ function writeCache(list) {
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(list)); } catch (e) { /* private mode: just no copy */ }
 }
 
+// "Haircut + Wash + Blowdry" -> "haircut-wash-blowdry". The same function is
+// in js/booking.js, which opens the service the slug names.
+function serviceSlug(name) {
+  return String(name || '').toLowerCase()
+    .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 function renderServices(row, services) {
   // The same list again (the database agreeing with last visit's copy) is
   // left as it is, so the photos do not flash.
@@ -60,7 +67,7 @@ function renderServices(row, services) {
   row.dataset.shown = key;
   row.removeAttribute('aria-busy');
   row.innerHTML = services.map((s) => `
-    <a class="service-thumb" href="/book.html?service=${encodeURIComponent(s.id || '')}">
+    <a class="service-thumb" href="/book/${serviceSlug(s.name)}">
       <span class="service-thumb-img"><img src="${esc(thumbOf(s.image_url))}" data-full="${esc(s.image_url)}" alt="${esc(s.name)}" width="96" height="96" decoding="async"></span>
       <span class="service-thumb-label">${esc(s.name)}</span>
       <span class="service-thumb-price">${esc(priceLabel(s))}</span>

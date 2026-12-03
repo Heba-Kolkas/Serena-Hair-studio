@@ -6,15 +6,14 @@ import {
   fetchAllStaffAdmin, upsertStaffAdmin,
   fetchBookingsAdmin, updateBookingStatusAdmin, rescheduleBookingAdmin,
   upsertBusinessHoursAdmin, addBlockedSlotAdmin, removeBlockedSlotAdmin,
-  fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, fetchPendingBookingsAdmin, decideBookingAdmin, sendMessage, fetchSmsBalance, fetchPendingCount, fetchRequestHistoryAdmin,
+  fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, sendMessage,
   waiveCancellationFee, unwaiveCancellationFee, setCancellationFee,
   staffCancellationQuote, staffCancelBooking,
   fetchFeeDecisions, fetchFeeDecisionsCount,
   staffUpdateBooking, fetchClientNote, setClientNote,
   exportAccounting, exportClients, fetchDailyTotals,
   addExtensionOrder, fetchExtensionOrders, markExtensionsArrived,
-  markExtensionsNotified, fetchExtensionHistory, markDepositPaid,
-  fetchExtensionOrdersAtRisk, sendExtensionsArrived,
+  markDepositPaid, finishExtensionOrder, linkExtensionBooking,
   fetchBusinessHours, fetchStaffHoursOverrides, uploadOwnerImage,
   fetchStaffServicesAdmin, setStaffServicesAdmin,
   fetchStaffHoursOverridesAdmin, upsertStaffHoursOverrideAdmin, deleteStaffHoursOverrideAdmin,
@@ -161,7 +160,7 @@ const FALLBACK_SERVICES_ADMIN = [
 const FALLBACK_STAFF_ADMIN = [
   { id: 'staff-hassan', name: 'Hassan K.', role: 'Founder & Master Stylist', role_no: 'Grunnlegger & Mesterstylisten', bio: '25+ years of luxury experience across Oslo and Lebanon. A master of balayage and extensions, with an expert touch across every discipline.', bio_no: '25+ års luksuserfaring fra Oslo og Libanon. En mester innen balayage og extensions, med et ekspertblikk på alle faglige disipliner.', photo_url: './html/Pics/Team/Hassan.jpeg', instagram: 'https://www.instagram.com/studioserena.hair', bookable: true, external_booking_url: null, allow_overlap_booking: true, allow_manual_overlap: true, sort_order: 1, active: true },
   { id: 'staff-kani', name: 'Kani M.', role: 'Senior Stylist & Makeup Artist', role_no: 'Senior Stylisten & Makeup Artist', bio: '8+ years of experience. Specialist in balayage, bridal artistry, makeup, and styling for all-including hijabis.', bio_no: '8+ års erfaring. Spesialist på balayage brudestyling, makeup, og styling for alle – inkludert hijabis.', photo_url: './html/Pics/Team/Kani.jpeg', instagram: 'https://www.instagram.com/hairgasmofficial', bookable: true, external_booking_url: null, allow_overlap_booking: false, allow_manual_overlap: true, sort_order: 2, active: true },
-  { id: 'staff-taniya', name: 'Taniya S.', role: 'Keratin & Hair Treatment Specialist', role_no: 'Keratin & Hårbehandlingsspesialist', bio: 'Extensive luxury experience. A highly talented specialist in Keratin and restorative hair treatments for all clients-including hijabis.', bio_no: 'Omfattende luksuserfaring. En svært talentfull spesialist på Keratin og gjenoppbyggende hårbehandlinger for alle – inkludert hijabis.', photo_url: './html/Pics/Team/Taniya.jpeg', instagram: 'https://www.instagram.com/lavellaprofessional', bookable: false, external_booking_url: 'https://www.instagram.com/lavellaprofessional?igsh=Y2MxZTh6eGZvNTFu', external_booking_label: 'Book on Instagram', allow_overlap_booking: false, sort_order: 3, active: true },
+  { id: 'staff-taniya', name: 'Taniya S.', role: 'Keratin & Hair Treatment Specialist', role_no: 'Keratin & Hårbehandlingsspesialist', bio: 'Extensive luxury experience. A highly talented specialist in Keratin and restorative hair treatments for all clients-including hijabis.', bio_no: 'Omfattende luksuserfaring. En svært talentfull spesialist på Keratin og gjenoppbyggende hårbehandlinger for alle – inkludert hijabis.', photo_url: './html/Pics/Team/Taniya.jpeg', instagram: 'https://www.instagram.com/lavellaprofessional', bookable: false, external_booking_url: 'https://www.instagram.com/lavellaprofessional', external_booking_label: 'Book on Instagram', allow_overlap_booking: false, sort_order: 3, active: true },
   { id: 'staff-heba', name: 'Heba K.', role: 'Creative Lead & Communications', role_no: 'Creative Lead & Kommunikasjon', bio: 'Specializing in digital artistry and high-end client relations. The architect of our online world and the voice behind every appointment.', bio_no: 'Spesialist innen digital kreativitet og førsteklasses kunderelasjoner. Arkitekten bak vår digitale verden og stemmen bak hver timebestilling.', photo_url: './html/Pics/Team/Heba.jpeg', instagram: 'https://www.instagram.com/studioserena.hair', bookable: false, external_booking_url: null, allow_overlap_booking: false, sort_order: 4, active: true },
   { id: 'staff-pati', name: 'Pati', role: 'Nail Artist', role_no: 'Neglekunstner', bio: 'Our talented nail artist, specializing in gel, nail extensions, and creative nail art. Book your appointment directly through Timma.', bio_no: 'Vår talentfulle neglekunstner, spesialist på gele, neglforlengelse og kreativ neglekunst. Bestill time direkte via Timma.', photo_url: null, instagram: 'https://www.instagram.com/studio.serena.nailsbypati', bookable: false, external_booking_url: 'https://timma.no/salong/patrycja-neglebar', external_booking_label: 'Book on Timma', allow_overlap_booking: false, sort_order: 5, active: true },
 ];
@@ -2479,11 +2478,19 @@ function checkAddBookingConflict() {
 // Owner Panel's full fallback set so the conflict check always has a real
 // duration to work with, online or off.
 let addBkServicesSource = FALLBACK_SERVICES_ADMIN;
+// The extensions order this booking is the appointment for, when it was opened
+// from one: the booking is tied to that order once it is saved.
+let addBkOrderId = null;
+const addBookingTitle = document.getElementById('addBookingTitle');
 // prefill lets clicking an empty grid slot open this pre-populated with that
-// slot's stylist/date/time, instead of always starting blank.
+// slot's stylist/date/time, instead of always starting blank. An extensions
+// order fills in the client, the service and a note as well.
 function openAddBookingModal(prefill) {
   prefill = prefill || {};
-  addBkName.value = ''; addBkPhone.value = ''; addBkEmail.value = ''; addBkNotes.value = '';
+  addBkOrderId = prefill.orderId || null;
+  if (addBookingTitle) addBookingTitle.textContent = addBkOrderId ? 'Book the appointment' : 'New booking';
+  addBkName.value = prefill.name || ''; addBkPhone.value = prefill.phone || '';
+  addBkEmail.value = prefill.email || ''; addBkNotes.value = prefill.notes || '';
   addBkNotify.checked = true;
   addBkTime.value = prefill.time || '';
   if (prefill.date) addBkDatePicker.setValue(prefill.date); else addBkDatePicker.clear();
@@ -2491,6 +2498,7 @@ function openAddBookingModal(prefill) {
   addBkStatus.textContent = '';
   addBkServicesSource = currentServices[0]?.duration_minutes != null ? currentServices : FALLBACK_SERVICES_ADMIN;
   addBkService.innerHTML = addBkServicesSource.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+  if (prefill.serviceId && addBkServicesSource.some((s) => s.id === prefill.serviceId)) addBkService.value = prefill.serviceId;
   addBkStaff.innerHTML = currentStaff.map((s) => `<option value="${s.id}"${s.id === prefill.staffId ? ' selected' : ''}>${s.name}</option>`).join('');
   addBookingModal.style.display = 'flex';
   if (prefill.date) loadAddBookingAvailability();
@@ -2542,8 +2550,18 @@ btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
 
   addBkStatus.textContent = '✓ Booked.'; addBkStatus.style.color = '#059669';
+  // An appointment booked from an order is tied to it, so the order list shows it
+  // beside her name. If this fails the list still finds it by her phone
+  // number and the extensions service.
+  const forOrder = addBkOrderId;
+  const bookingId = Array.isArray(data) ? data[0]?.id : data?.id;
+  if (forOrder && bookingId) await linkExtensionBooking({ pin: currentPin, orderId: forOrder, bookingId });
   setTimeout(() => {
     closeAddBookingModal();
+    if (forOrder) {
+      if (extModal.style.display !== 'none') refreshExtensions(extQuery());
+      refreshExtBadge();
+    }
     if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
     // Onto the schedule now. It used to wait for the next half-minute poll, so
     // a booking made by tapping the grid seemed not to have been saved.
@@ -2609,28 +2627,6 @@ const OWNER_TAB_RENDERERS = {
 };
 let ownerActiveTab = 'services';
 
-// The Requests tab is markup that schedule.html doesn't carry yet, so its
-// button is inserted here — guarded so it appears exactly once.
-// Two tabs that schedule.html does not carry markup for yet. Guarded so they
-// appear exactly once, however often the panel is opened.
-
-// ── REQUESTS WAITING ──
-// An extensions booking arrives as a request: it holds its slot for two days,
-// but it is not on the grid, because a stylist must not arrange her day around
-// a client nobody has accepted yet. That makes it invisible unless something
-// says so - hence the banner, above the day, where she is already looking.
-async function refreshRequestBanner() {
-  const bar = document.getElementById('requestBanner');
-  if (!bar || !currentPin) return;
-  const { data, error } = await fetchPendingCount(currentPin);
-  const n = (!error && Number(data)) || 0;
-  bar.hidden = n === 0;
-  if (n === 0) return;
-  document.getElementById('requestBannerText').textContent =
-    n === 1 ? '1 extensions request is waiting to be accepted or turned down.'
-            : `${n} extensions requests are waiting to be accepted or turned down.`;
-}
-
 /** What to call this booking's state. A rejected request is stored as
  *  cancelled - forty availability queries depend on that - but calling it
  *  "cancelled" tells the salon the client pulled out, when in fact they
@@ -2640,11 +2636,9 @@ function statusLabel(b) {
   return STATUS_LABELS[b.status] || b.status;
 }
 
-// Requests moved out of here into the Extensions panel - it is about one
-// specific appointment she tried to book, not about running the salon, and
-// living two menus away from the hair order it depends on (paid deposit,
-// arrived or not) was exactly what made the two hard to tell apart.
-function ensureRequestsTabButton() {
+// The Export tab has no markup in schedule.html, so its button is added
+// here, once.
+function ensureExportTabButton() {
   if (!ownerTabs) return;
   const add = (tab, label, atStart) => {
     if (ownerTabs.querySelector(`[data-tab="${tab}"]`)) return;
@@ -2660,7 +2654,7 @@ function ensureRequestsTabButton() {
 }
 
 function openOwnerPanel() {
-  ensureRequestsTabButton();
+  ensureExportTabButton();
   ownerPanelModal.style.display = 'flex';
   // The section renders either way - a wide screen shows it beside the menu.
   // showOwnerMenu comes AFTER, because switchOwnerTab marks the panel as
@@ -3024,274 +3018,6 @@ const FALLBACK_SERVICE_ADDONS_ADMIN = [
 // enforces, rather than leaving a tickbox that would be rejected on save.
 const ADDON_EXCLUDED_CATEGORIES = ['Bridal', 'Special Occasions'];
 
-// ── OWNER TAB: REQUESTS ──
-// Extensions bookings arrive as requests rather than bookings, because the
-// salon has to check the client came in for a consultation and paid a deposit
-// first. Each holds its slot for two days; after that the time goes back on
-// sale, though the request stays here so it can still be answered.
-//
-// New / History, the same toggle the schedule itself already uses for
-// Upcoming / History - confirming or rejecting a request used to make it
-// disappear outright, with no way back to see what had been decided or what
-// a rejection had said. New shows what still needs an answer; History keeps
-// every answered one, most recent first.
-let requestsView = 'new';
-
-// Shared by both the New and History cards - what "mark it paid" and "let
-// her book anyway" mean is one fact about the order, not two different
-// features depending on which list happens to be showing it. A phone with
-// no matching order says so plainly rather than showing nothing, since "no
-// order on file" is itself worth the owner noticing on a request that
-// somehow exists without one.
-function depositInfoHtml(r) {
-  if (!r.order_id) {
-    return '<div class="owner-booking-meta" style="margin-top:0.35rem;"><em>No extensions order on file for this phone number.</em></div>';
-  }
-  const badges = [];
-  if (r.deposit_paid) badges.push('<span class="ext-deposit paid">Deposit paid</span>');
-  else if (r.booking_allowed_before_deposit) badges.push('<span class="ext-before-deposit-badge"><i class="fa-solid fa-check"></i> Can book before deposit</span>');
-  else badges.push('<span class="ext-deposit unpaid">Deposit UNPAID</span>');
-  if (r.order_arrived_at) badges.push('<span class="ext-deposit paid"><i class="fa-solid fa-box-open"></i> Hair arrived</span>');
-
-  let buttons = '';
-  if (!r.deposit_paid) {
-    buttons = `<div class="owner-booking-actions" style="margin-top:0.4rem;">
-      <button type="button" class="owner-action-btn" data-req-mark-paid="${r.order_id}"><i class="fa-solid fa-sack-dollar"></i> Mark deposit paid</button>
-      ${r.booking_allowed_before_deposit
-        ? `<button type="button" class="owner-action-btn" data-req-before-deposit="${r.order_id}" data-allowed="false">Require deposit first</button>`
-        : `<button type="button" class="owner-action-btn" data-req-before-deposit="${r.order_id}" data-allowed="true"><i class="fa-solid fa-unlock"></i> Allow booking before the deposit</button>`}
-    </div>`;
-  }
-  return `<div class="owner-booking-meta" style="margin-top:0.35rem;">${badges.join(' ')}</div>${buttons}`;
-}
-
-// Same two RPCs the Orders tab's own buttons call - one source of truth for
-// what these actions do, just reachable from the Requests tab as well.
-// Re-renders the Requests tab afterward, not Orders, since that is the list
-// whichever card was clicked actually lives in.
-function wireDepositButtons(root) {
-  root.querySelectorAll('[data-req-mark-paid]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      const { error } = await markDepositPaid({ pin: currentPin, id: btn.dataset.reqMarkPaid });
-      if (error) { btn.disabled = false; alert('Could not mark the deposit paid: ' + error.message); return; }
-      renderOwnerRequestsTab();
-    });
-  });
-  root.querySelectorAll('[data-req-before-deposit]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      const allowed = btn.dataset.allowed !== 'false';
-      const { error } = await setBookingBeforeDeposit({ pin: currentPin, id: btn.dataset.reqBeforeDeposit, allowed });
-      if (error) { btn.disabled = false; alert('Could not update: ' + error.message); return; }
-      renderOwnerRequestsTab();
-    });
-  });
-}
-
-async function renderOwnerRequestsTab() {
-  const ownerTabContent = document.getElementById('extRequestsSection');
-  ownerTabContent.innerHTML = `
-    <div class="view-toggle" id="reqViewToggle" style="margin-bottom:1rem;">
-      <button type="button" class="view-toggle-btn${requestsView === 'new' ? ' active' : ''}" data-req-view="new">New</button>
-      <button type="button" class="view-toggle-btn${requestsView === 'history' ? ' active' : ''}" data-req-view="history">History</button>
-    </div>
-    <div id="reqTabBody"></div>
-  `;
-  document.getElementById('reqViewToggle').querySelectorAll('[data-req-view]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (requestsView === btn.dataset.reqView) return;
-      requestsView = btn.dataset.reqView;
-      renderOwnerRequestsTab();
-    });
-  });
-
-  if (requestsView === 'history') { await renderRequestsHistory(); return; }
-
-  const { data, error } = await fetchPendingBookingsAdmin(currentPin);
-  const rows = (!error && data) ? data : [];
-
-  const body = document.getElementById('reqTabBody');
-  body.innerHTML = `
-    <h4 class="owner-section-title">Booking requests</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:1rem;">
-      Extensions bookings wait here until you confirm them. Each one holds its time for two days -
-      after that the slot is released, but the request stays so you can still answer it.
-      Confirming or rejecting emails the client automatically.
-    </p>
-    <div class="owner-list" id="reqList"></div>
-  `;
-
-  const list = document.getElementById('reqList');
-  if (!rows.length) {
-    list.innerHTML = '<p class="owner-empty">No requests waiting.</p>';
-    return;
-  }
-
-  const holdLabel = (r) => {
-    if (r.hold_expires_at == null) return '';
-    const h = Number(r.hold_hours_left);
-    if (!Number.isFinite(h)) return '';
-    if (h <= 0) return '<span class="req-hold lapsed">Hold lapsed - slot released</span>';
-    if (h < 12) return `<span class="req-hold urgent">${Math.round(h)}h left on hold</span>`;
-    return `<span class="req-hold">${Math.round(h / 24 * 10) / 10} days left on hold</span>`;
-  };
-
-  list.innerHTML = rows.map((r) => `
-    <div class="owner-booking-card pending" data-id="${r.id}">
-      <div class="owner-booking-top">
-        <span class="owner-booking-time">${fmtTime(r.start_time)}</span>
-        <div class="owner-booking-main">
-          <div class="owner-booking-name">${escHtml(r.customer_name)} - ${escHtml(r.service_name)}</div>
-          <div class="owner-booking-meta">
-            ${new Date(r.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'long' })}
-            · ${escHtml(r.staff_name)} · ${r.customer_phone || 'No phone'}${r.customer_email ? ' · ' + r.customer_email : ''}
-          </div>
-          ${holdLabel(r)}
-          ${depositInfoHtml(r)}
-        </div>
-      </div>
-      <div class="owner-booking-actions">
-        <button type="button" class="owner-action-btn confirm" data-decide="confirmed" data-id="${r.id}"><i class="fa-solid fa-check"></i> Confirm &amp; email</button>
-        <button type="button" class="owner-action-btn reject" data-decide="rejected" data-id="${r.id}"><i class="fa-solid fa-xmark"></i> Reject &amp; email</button>
-      </div>
-      <div class="owner-status-msg" id="reqMsg-${r.id}"></div>
-    </div>
-  `).join('');
-
-  wireDepositButtons(list);
-
-  list.querySelectorAll('[data-decide]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const decision = btn.dataset.decide;
-      const row = rows.find((r) => r.id === btn.dataset.id);
-      const msg = document.getElementById(`reqMsg-${btn.dataset.id}`);
-      let reason = null;
-      if (decision === 'rejected') {
-        reason = prompt('Anything to tell them? (optional - it goes in the email)') || null;
-      }
-      btn.closest('.owner-booking-card').querySelectorAll('button').forEach((x) => (x.disabled = true));
-      msg.textContent = 'Saving…';
-      msg.style.color = 'var(--sched-text-muted)';
-
-      const { data, error } = await decideBookingAdmin({
-        pin: currentPin, bookingId: btn.dataset.id, decision, reason,
-      });
-      if (error) {
-        msg.textContent = 'Error: ' + error.message;
-        msg.style.color = '#dc2626';
-        btn.closest('.owner-booking-card').querySelectorAll('button').forEach((x) => (x.disabled = false));
-        return;
-      }
-
-      // The decision is saved at this point. Mail is best-effort on top of it,
-      // so a mail failure reports itself without undoing anything.
-      const d = (Array.isArray(data) ? data[0] : data) || {};
-      msg.textContent = decision === 'confirmed' ? '✓ Confirmed. Emailing…' : 'Rejected. Emailing…';
-      msg.style.color = '#059669';
-
-      // Routed through send-message rather than send-booking-email so a
-      // rejection can reach her by text as well. She is being turned down for
-      // a fitting she wanted, and the useful part of that message is the way
-      // back in - a consultation - which is worth more than an apology she
-      // may not open.
-      const mail = await sendMessage({
-        pin: currentPin,
-        bookingId: btn.dataset.id,
-        key: decision === 'confirmed' ? 'request_approved' : 'request_rejected',
-        lang: 'no',
-        email: d.customer_email || (row && row.customer_email) || '',
-        phone: d.customer_phone || (row && row.customer_phone) || '',
-        context: {
-          customerName: d.customer_name || (row && row.customer_name) || '',
-          serviceName: d.service_name || (row && row.service_name) || '',
-          staffName: d.staff_name || (row && row.staff_name) || '',
-          date: d.date || (row && row.date) || '',
-          startTime: d.start_time || (row && row.start_time) || '',
-          reason: reason || '',
-        },
-      });
-
-      if (mail && mail.sent) {
-        msg.textContent = decision === 'confirmed'
-          ? '✓ Confirmed - email sent.'
-          : '✓ Rejected - email sent.';
-        msg.style.color = '#059669';
-      } else {
-        msg.innerHTML = `✓ ${decision === 'confirmed' ? 'Confirmed' : 'Rejected'}, but the email didn't send`
-          + `<div class="req-mail-warn">${(mail && mail.reason) || 'Mail service unavailable'}</div>`
-          + `<div class="req-mail-warn">Let them know yourself: `
-          + `<a href="tel:${(row && row.customer_phone) || ''}">call</a>`
-          + `${row && row.customer_email ? ` or <a href="mailto:${escHtml(row.customer_email)}">email</a>` : ''}.</div>`;
-        msg.style.color = '#b45309';
-      }
-      setTimeout(() => renderOwnerRequestsTab(), 2200);
-    });
-  });
-}
-
-// Answered requests, most recent first. The booking decision itself is
-// read-only - it is already made and emailed, and this is a record of it,
-// not a second chance to change it. The deposit is a different story: it
-// belongs to the order, not the decision, so it can still be marked paid or
-// have the before-deposit override flipped from here too. A rejection shows
-// the reason it was given, if one was.
-async function renderRequestsHistory() {
-  const body = document.getElementById('reqTabBody');
-  const { data, error } = await fetchRequestHistoryAdmin(currentPin);
-  if (error) {
-    body.innerHTML = `<p class="owner-empty">Could not load history: ${escHtml(error.message)}</p>`;
-    return;
-  }
-  const rows = data || [];
-  body.innerHTML = `
-    <h4 class="owner-section-title">Request History</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:1rem;">
-      Every extensions request that has been answered, confirmed or rejected - most recent first.
-    </p>
-    <div class="owner-list" id="reqHistList"></div>
-  `;
-  const list = document.getElementById('reqHistList');
-  if (!rows.length) {
-    list.innerHTML = '<p class="owner-empty">Nothing answered yet.</p>';
-    return;
-  }
-
-  // A rejection stores its reason folded into notes ("Rejected: ...", set by
-  // admin_decide_booking) rather than its own column - pulled back out here
-  // so History shows the reason on its own line instead of raw notes text.
-  const rejectionReason = (r) => {
-    if (!r.rejected_at || !r.notes) return null;
-    const m = /Rejected:\s*(.+)$/s.exec(r.notes);
-    return m ? m[1].trim() : null;
-  };
-
-  list.innerHTML = rows.map((r) => {
-    const decided = r.rejected_at ? 'rejected' : 'confirmed';
-    const reason = rejectionReason(r);
-    return `
-    <div class="owner-booking-card ${decided}" data-id="${r.id}">
-      <div class="owner-booking-top">
-        <span class="owner-booking-time">${fmtTime(r.start_time)}</span>
-        <div class="owner-booking-main">
-          <div class="owner-booking-name">${escHtml(r.customer_name)} - ${escHtml(r.service_name)}
-            <span class="req-hist-badge ${decided}">${decided === 'rejected' ? 'Rejected' : 'Confirmed'}</span>
-          </div>
-          <div class="owner-booking-meta">
-            ${new Date(r.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'long' })}
-            · ${escHtml(r.staff_name)} · ${r.customer_phone || 'No phone'}${r.customer_email ? ' · ' + r.customer_email : ''}
-          </div>
-          ${reason ? `<div class="owner-booking-meta" style="margin-top:0.3rem;"><em>${escHtml(reason)}</em></div>` : ''}
-          ${depositInfoHtml(r)}
-        </div>
-      </div>
-    </div>
-  `;
-  }).join('');
-
-  wireDepositButtons(list);
-}
-
 // ── OWNER TAB: EXPORT ──
 // Two exports and a reconciliation total. See migration 0006 for why the
 // accounting file deliberately carries no names.
@@ -3401,7 +3127,7 @@ async function renderOwnerExportTab() {
         with today's date and a signature line, ready to print. Print a new one whenever the prices change,
         and keep the old ones with the books.
       </p>
-      <a class="owner-action-btn" href="/pricelist.html?sign=1" target="_blank" rel="noopener">
+      <a class="owner-action-btn" href="/pricelist/sign" target="_blank" rel="noopener">
         <i class="fa-solid fa-print"></i> Open the price list to print
       </a>
     </div>
@@ -3424,7 +3150,12 @@ async function renderOwnerExportTab() {
     const { data, error } = await fetcher({ pin: currentPin, from: from(), to: to() });
     if (error) { msgEl.textContent = 'Error: ' + error.message; msgEl.style.color = '#dc2626'; return; }
     if (!data || !data.length) { msgEl.textContent = 'Nothing in that range.'; return; }
-    const rows = data.map((r) => ({ ...r, status: STATUS_NO[r.status] || r.status }));
+    const rows = data.map((r) => ({
+      ...r,
+      status: STATUS_NO[r.status] || r.status,
+      // Said yes to offers and events by email when booking (0071).
+      email_offers: r.email_offers === true ? 'Ja' : r.email_offers === false ? 'Nei' : '',
+    }));
     downloadCsv(`studio-serena-${prefix}-${from()}-${to()}.csv`, toCsv(headers, rows, keys));
     msgEl.textContent = `${data.length} bookings exported.`;
     msgEl.style.color = '#059669';
@@ -3443,9 +3174,10 @@ async function renderOwnerExportTab() {
   document.getElementById('expClients').addEventListener('click', () => run(
     exportClients,
     ['Referanse', 'Dato', 'Tid', 'Stylist', 'Tjeneste', 'Navn', 'Telefon', 'E-post',
-      'Notater', 'Status', 'Belastet', 'Booket'],
+      'Notater', 'Status', 'Belastet', 'Booket', 'Tilbud på e-post'],
     ['booking_ref', 'date', 'start_time', 'staff_name', 'service_name', 'customer_name',
-      'customer_phone', 'customer_email', 'notes', 'status', 'amount_charged', 'booked_at'],
+      'customer_phone', 'customer_email', 'notes', 'status', 'amount_charged', 'booked_at',
+      'email_offers'],
     'kundeliste', document.getElementById('expClientsMsg'),
     'This file contains client names, phone numbers and emails.\n\nOnly download it if you need it, and delete it when you are done. The download is recorded in the activity log.\n\nContinue?',
   ));
@@ -4177,63 +3909,6 @@ async function renderOwnerActivityTab() {
   load();
 }
 
-/** How many prepaid texts are left, said plainly.
- *
- *  Credits are bought up front, so they run out - and when they do nothing
- *  breaks loudly. Bookings still work, emails still arrive, and only the SMS
- *  stops. Without this the first anyone hears of it is a client who never got
- *  her reminder, which is the most expensive way to find out.
- *
- *  Thresholds are in days rather than a bare count, because 200 left means
- *  nothing on its own: at roughly two texts a booking it is how long they
- *  last that decides whether to act today.
- */
-async function renderSmsBalance() {
-  const box = document.getElementById('smsBalanceBox');
-  if (!box) return;
-  const r = await fetchSmsBalance(currentPin);
-
-  if (!r.configured) {
-    box.className = 'sms-balance unset';
-    box.innerHTML = '<i class="fa-solid fa-circle-info"></i> <span>Text messages are not set up yet. '
-      + 'Once the Sveve details are saved, the balance shows here.</span>';
-    return;
-  }
-  if (!r.ok || r.balance == null) {
-    // Never a confident zero. A number nobody can read is a reason to look,
-    // and saying so is more useful than guessing.
-    box.className = 'sms-balance error';
-    box.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> <span><strong>Could not check the balance.</strong> '
-      + escHtml(r.reason || 'No reason given') + '</span>';
-    return;
-  }
-
-  const n = r.balance;
-  // Two per booking - a confirmation and a reminder - against a rough dozen
-  // bookings a day.
-  const perDay = 24;
-  const days = Math.floor(n / perDay);
-  const left = n.toLocaleString('nb-NO') + (n === 1 ? ' text' : ' texts');
-  const lasts = days >= 1 ? ` &middot; about ${days} ${days === 1 ? 'day' : 'days'} at your usual rate` : '';
-
-  if (n <= 0) {
-    box.className = 'sms-balance out';
-    box.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i> <span><strong>No texts left.</strong> '
-      + 'Reminders and confirmations are not being sent. Emails still are. Top up in Sveve.</span>';
-  } else if (n < 100) {
-    box.className = 'sms-balance low';
-    box.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span><strong>${left} left</strong>${lasts}. `
-      + 'Top up in Sveve before they run out - reminders stop silently when they do.</span>';
-  } else if (n < 400) {
-    box.className = 'sms-balance warn';
-    box.innerHTML = `<i class="fa-solid fa-circle-info"></i> <span><strong>${left} left</strong>${lasts}. `
-      + 'Worth topping up soon.</span>';
-  } else {
-    box.className = 'sms-balance ok';
-    box.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span><strong>${left} left</strong>${lasts}.</span>`;
-  }
-}
-
 async function renderOwnerSettingsTab() {
   // Read the live value first so the field shows what's actually in force,
   // not a placeholder the owner might save back unchanged.
@@ -4244,11 +3919,6 @@ async function renderOwnerSettingsTab() {
   } catch (e) { /* keep the default */ }
 
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title">Text messages</h4>
-    <div id="smsBalanceBox" class="sms-balance checking">
-      <i class="fa-solid fa-circle-notch fa-spin"></i> Checking how many texts are left&hellip;
-    </div>
-
     <h4 class="owner-section-title">Booking window</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">
       How far ahead clients can book. It rolls forward on its own every day, so there's nothing to renew.
@@ -4271,9 +3941,6 @@ async function renderOwnerSettingsTab() {
     <button type="button" id="btnSaveOwnerPinNew" class="block-save-btn" style="width:auto;">Save</button>
     <div id="setOwnerPinStatus" class="owner-status-msg"></div>
   `;
-  // Fired without awaiting: the balance is a network call to Sveve and the
-  // rest of the panel must not sit blank behind it.
-  renderSmsBalance();
 
   document.getElementById('btnSaveHorizon').addEventListener('click', async () => {
     const statusEl = document.getElementById('setHorizonStatus');
@@ -4452,12 +4119,12 @@ function enterApp(pin, pendingWindow) {
     renderDayStrip();
     updateDayLabel();
     renderGrid();
-    refreshRequestBanner();
     // The menu is closed by default, so a fee waiting for a decision would
     // otherwise be invisible until someone happened to open it. The badge is
     // the only thing that says it is there.
     refreshFeesBadge();
     refreshHanoBadge();
+    refreshExtBadge();
     syncWorkDaysButton();
     startAutoRefresh();
   });
@@ -4484,7 +4151,6 @@ async function refreshNow() {
   try {
     await loadWindow(currentPin, windowFrom, windowTo);
     renderGrid();
-    await refreshRequestBanner();
     refreshHanoBadge();
   } catch (e) { /* a failed poll is not worth interrupting anyone over */ }
 }
@@ -4582,35 +4248,34 @@ setInterval(() => { if (currentPin && viewMode === 'upcoming') renderGrid(); }, 
 // holding from before this fix, so re-opening the tool doesn't skip it.
 localStorage.removeItem(PIN_KEY);
 
-// ── EXTENSIONS ORDER BOOK ──
-// Staff PIN, not owner: whoever takes the consultation writes the order, while
-// the details are still in front of them. See migration 0007.
+// ── EXTENSIONS ORDER LIST ──
+// Extensions are arranged with the client over Instagram (migration 0067):
+// the consultation and the deposit (paid in Hano) are agreed there. Then the
+// hair is ordered and her appointment goes in the diary. This list is the
+// salon's note of each client's hair - on order, here, done or cancelled - so
+// whoever is in can see whose it is, whether the deposit is paid and when her
+// appointment is (0068). Saving an order goes straight on to booking the
+// appointment; once that appointment is over, the order moves to Finished by
+// itself.
 
 const extModal = document.getElementById('extModal');
 const extClose = document.getElementById('extClose');
 const extForm = document.getElementById('extForm');
 const extList = document.getElementById('extList');
-const extRisk = document.getElementById('extRisk');
 const extSearch = document.getElementById('extSearch');
 const extBadge = document.getElementById('extBadge');
 
-// The four states a stylist actually acts on, in the order they need acting on.
-// "Arrived with her already booked" is deliberately its own group: the hair is
-// here and she is coming, so there is nothing to do and it should not sit among
-// the jobs that do need doing.
+// In the order they need acting on.
 const EXT_GROUPS = [
-  { key: 'tell', title: 'Tell the client', hint: 'Hair is here, no appointment booked' },
+  { key: 'arrived', title: 'Hair is here', hint: 'Moves to Finished by itself after the appointment' },
   { key: 'ordered', title: 'On order', hint: 'Waiting on the supplier' },
-  { key: 'ready', title: 'Ready', hint: 'Hair is here and the client is already booked' },
-  { key: 'notified', title: 'Told the client', hint: 'Waiting for the client to come in' },
-  { key: 'done', title: 'Finished', hint: '' },
+  { key: 'finished', title: 'Finished', hint: 'Last 30 days' },
 ];
 
 function extGroupOf(o) {
-  if (o.status === 'arrived') return o.needs_telling ? 'tell' : 'ready';
+  if (o.status === 'arrived') return 'arrived';
   if (o.status === 'ordered') return 'ordered';
-  if (o.status === 'notified') return 'notified';
-  return 'done';
+  return 'finished';
 }
 
 const extEsc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
@@ -4619,9 +4284,71 @@ const extEsc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
 
 const extNok = (n) => (n == null ? '' : Number(n).toLocaleString('nb-NO') + ' NOK');
 
-/** "6/613 ombre · 50 cm · 100 g" from whatever was filled in. */
+// The rows on screen, so a button on a card can reach its whole order.
+const extRows = new Map();
+
+/** A bare number typed as the length is centimetres. */
+const extLength = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? `${String(v).trim()} cm` : v);
+
+/** "6/613 ombre · 50 cm · 100 g" from whatever was filled in, unescaped. */
+function extDetailText(o) {
+  return [o.colour, extLength(o.length_cm), o.quantity].filter(Boolean).join(' · ');
+}
 function extDetailLine(o) {
-  return [o.colour, o.length_cm, o.quantity].filter(Boolean).map(extEsc).join(' · ');
+  return [o.colour, extLength(o.length_cm), o.quantity].filter(Boolean).map(extEsc).join(' · ');
+}
+
+/** "today, 14:00", "tomorrow, 14:00" or "Fri 12 Dec, 14:00". */
+function extApptWhen(date, time) {
+  const today = todayStr();
+  const day = date === today ? 'today'
+    : date === addDays(today, 1) ? 'tomorrow'
+    : new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return time ? `${day}, ${String(time).slice(0, 5)}` : day;
+}
+
+/** Beside her name: when her appointment is, or that it still needs booking.
+ *  A booked one opens that day in the diary. Hair still on order three days
+ *  or less before the appointment is marked, so it gets chased in time. */
+function extApptChip(o) {
+  if (o.status !== 'ordered' && o.status !== 'arrived') return '';
+  if (!o.appt_id) {
+    return '<span class="ext-appt ext-appt-none"><i class="fa-regular fa-calendar"></i> Appointment not booked</span>';
+  }
+  const tight = o.status === 'ordered' && o.appt_date <= addDays(todayStr(), 3);
+  return `<button type="button" class="ext-appt ext-appt-booked${tight ? ' ext-appt-warn' : ''}" data-ext-goto="${extEsc(o.appt_date)}" title="Show this day in the diary">`
+    + `<i class="fa-regular fa-calendar-check"></i> Appointment ${extApptWhen(o.appt_date, o.appt_time)}`
+    + `${o.appt_staff ? ' · ' + extEsc(o.appt_staff) : ''}${tight ? ' · hair not here yet' : ''}</button>`;
+}
+
+/** The extensions service for this much hair: the bigger one from 100 g up. */
+function extApptServiceId(o) {
+  const ext = (currentServices || []).filter((s) => s.category === 'Hair Extensions');
+  if (!ext.length) return undefined;
+  const grams = parseInt((String(o.quantity || '').match(/\d+/) || [])[0], 10);
+  const big = ext.find((s) => /100/.test(s.name));
+  const small = ext.find((s) => s !== big);
+  return ((grams >= 100 ? big : small) || ext[0]).id;
+}
+
+// New booking, filled in from the order: only the day and time are left.
+function openApptBooking(o) {
+  const detail = extDetailText(o);
+  openAddBookingModal({
+    orderId: o.id,
+    name: o.customer_name, phone: o.customer_phone, email: o.customer_email || '',
+    staffId: currentStaff.some((s) => s.id === o.staff_id) ? o.staff_id : undefined,
+    serviceId: extApptServiceId(o),
+    notes: 'Extensions' + (detail ? ': ' + detail : ''),
+  });
+}
+
+// The appointment's day in the diary, with this screen out of the way.
+function showDiaryDay(date) {
+  if (!date) return;
+  closeExtModal();
+  if (viewMode !== 'upcoming') viewToggle.querySelector('[data-view="upcoming"]')?.click();
+  selectDate(date);
 }
 
 function extDayLabel(n) {
@@ -4632,46 +4359,18 @@ function extDayLabel(n) {
   return `${d} days`;
 }
 
-// Orders: the physical hair, ordered through to fitted, independent of any
-// one appointment. Requests: one specific date and time she tried to book,
-// waiting on a yes or no, independent of whether the hair has even arrived.
-// Both live in this one panel now rather than two menus apart.
-let extActiveTab = 'orders';
+const extDate = (ts) => (ts
+  ? new Date(ts).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  : '');
 
-function switchExtTab(tab) {
-  extActiveTab = tab;
-  document.getElementById('extTopToggle').querySelectorAll('[data-ext-tab]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.extTab === tab);
-  });
-  document.getElementById('extOrdersSection').hidden = tab !== 'orders';
-  document.getElementById('extRequestsSection').hidden = tab !== 'requests';
-  if (tab === 'requests') renderOwnerRequestsTab();
-}
-document.getElementById('extTopToggle').querySelectorAll('[data-ext-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => switchExtTab(btn.dataset.extTab));
-});
-
-function openExtModal(tab) {
+function openExtModal() {
   extModal.style.display = 'flex';
   extForm.hidden = true;
   extSearch.value = '';
   loadExtensionStaffOptions();
   refreshExtensions();
-  switchExtTab(tab || 'orders');
-  refreshExtRequestBadge();
 }
 function closeExtModal() { extModal.style.display = 'none'; }
-
-// The badge on the Requests tab itself, so a glance at the panel - not just
-// the banner over the schedule - says whether anything needs answering.
-async function refreshExtRequestBadge() {
-  const badge = document.getElementById('extReqBadge');
-  if (!badge || !currentPin) return;
-  const { data, error } = await fetchPendingCount(currentPin);
-  const n = (!error && Number(data)) || 0;
-  badge.hidden = n === 0;
-  if (n > 0) badge.textContent = n;
-}
 
 async function loadExtensionStaffOptions() {
   const sel = document.getElementById('extStaff');
@@ -4682,304 +4381,148 @@ async function loadExtensionStaffOptions() {
   if (currentActorStaffId) sel.value = currentActorStaffId;
 }
 
-async function refreshExtensions(query) {
-  const [ordersRes, riskRes] = await Promise.all([
-    query
-      ? fetchExtensionHistory({ pin: currentPin, query })
-      : fetchExtensionOrders({ pin: currentPin }),
-    fetchExtensionOrdersAtRisk({ pin: currentPin, withinDays: 7 }),
-  ]);
-
-  renderExtRisk(query ? [] : ((!riskRes.error && riskRes.data) || []));
-  renderExtList((!ordersRes.error && ordersRes.data) || [], !!query, ordersRes.error);
+function extQuery() {
+  const q = extSearch.value.trim();
+  return q.length >= 2 ? q : undefined;
 }
 
-// ── FITTINGS WITH NO HAIR ──
-// Nothing here contacts the client. It is a warning for the salon so the
-// supplier can be chased while there is still time — see the note in 0007.
-function renderExtRisk(rows) {
-  if (extBadge) {
-    extBadge.hidden = rows.length === 0;
-    extBadge.textContent = rows.length || '';
-  }
-  if (!rows.length) { extRisk.innerHTML = ''; return; }
+async function refreshExtensions(query) {
+  const { data, error } = await fetchExtensionOrders({ pin: currentPin, query });
+  const rows = (!error && data) || [];
+  if (!query && !error) setExtBadge(rows);
+  renderExtList(rows, !!query, error);
+}
 
-  extRisk.innerHTML = `
-    <div class="ext-risk-head">
-      <i class="fa-solid fa-triangle-exclamation"></i>
-      ${rows.length} fitting${rows.length === 1 ? '' : 's'} coming up, hair not arrived
-    </div>
-    ${rows.map((r) => `
-      <div class="ext-risk-row">
-        <div class="ext-risk-main">
-          <strong>${extEsc(r.customer_name)}</strong>
-          <span class="ext-risk-when">in ${extDayLabel(r.days_until_fitting)}</span>
-          <div class="ext-risk-meta">
-            ${new Date(r.booking_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
-            ${fmtTime(r.booking_time)}${r.booking_staff ? ' · ' + extEsc(r.booking_staff) : ''}
-          </div>
-          <div class="ext-risk-meta">
-            ${extDetailLine(r)}${r.supplier ? ' · ' + extEsc(r.supplier) : ''}
-            · ordered ${extDayLabel(r.days_since_ordered)} ago
-          </div>
-        </div>
-        <div class="ext-risk-actions">
-          <a class="owner-action-btn" href="tel:${extEsc(r.customer_phone)}"><i class="fa-solid fa-phone"></i> Call</a>
-          <button type="button" class="owner-action-btn confirm" data-ext-arrived="${extEsc(r.id)}"><i class="fa-solid fa-box-open"></i> It arrived</button>
-        </div>
-      </div>`).join('')}
-  `;
-  wireExtActions(extRisk);
+// The count on the menu: clients whose appointment is not booked yet.
+function setExtBadge(rows) {
+  if (!extBadge) return;
+  const n = rows.filter((o) => (o.status === 'ordered' || o.status === 'arrived') && !o.appt_id).length;
+  extBadge.hidden = n === 0;
+  extBadge.textContent = n || '';
+}
+async function refreshExtBadge() {
+  if (!extBadge || !currentPin) return;
+  const { data, error } = await fetchExtensionOrders({ pin: currentPin });
+  if (!error && data) setExtBadge(data);
 }
 
 function renderExtList(rows, isSearch, error) {
+  extRows.clear();
+  rows.forEach((o) => extRows.set(String(o.id), o));
   if (error) { extList.innerHTML = '<p class="owner-empty">Could not load orders.</p>'; return; }
   if (!rows.length) {
-    extList.innerHTML = `<p class="owner-empty">${isSearch ? 'Nothing found.' : 'No orders yet.'}</p>`;
+    extList.innerHTML = `<p class="owner-empty">${isSearch ? 'Nothing found.' : 'No orders yet. Add one after the consultation.'}</p>`;
     return;
   }
-
-  // A search is a lookup by name or phone, not necessarily a look at the
-  // past - "Heba" might turn up an order that is still waiting on hair, with
-  // a deposit not yet marked paid and no fitting booked. Grouping it by what
-  // needs doing would only get in the way for one client's few orders, so it
-  // stays a flat newest-first list - but only orders that are genuinely done
-  // (fitted, or cancelled) are read-only. Anything still open gets the exact
-  // buttons it would have in the grouped view, because it needs them just as
-  // much there. Every action found here was rendering with none at all,
-  // which is why a live order search showed no way to mark it arrived.
   if (isSearch) {
-    extList.innerHTML = `<div class="ext-group-title">Previous orders</div>`
-      + rows.map((o) => extCard(o, extGroupOf(o) === 'done')).join('');
-    wireExtActions(extList);
-    return;
+    extList.innerHTML = rows.map((o) => extCard(o)).join('');
+  } else {
+    const grouped = {};
+    rows.forEach((o) => {
+      const g = extGroupOf(o);
+      (grouped[g] = grouped[g] || []).push(o);
+    });
+    extList.innerHTML = EXT_GROUPS.filter((g) => grouped[g.key]).map((g) => `
+      <div class="ext-group-title ext-group-${g.key}">
+        ${g.title} <span>${grouped[g.key].length}</span>
+        ${g.hint ? `<em>${g.hint}</em>` : ''}
+      </div>
+      ${grouped[g.key].map((o) => extCard(o)).join('')}
+    `).join('');
   }
-
-  const grouped = {};
-  rows.forEach((o) => {
-    const g = extGroupOf(o);
-    (grouped[g] = grouped[g] || []).push(o);
-  });
-
-  extList.innerHTML = EXT_GROUPS.filter((g) => grouped[g.key]).map((g) => `
-    <div class="ext-group-title ext-group-${g.key}">
-      ${g.title} <span>${grouped[g.key].length}</span>
-      ${g.hint ? `<em>${g.hint}</em>` : ''}
-    </div>
-    ${grouped[g.key].map((o) => extCard(o)).join('')}
-  `).join('');
   wireExtActions(extList);
 }
 
-function extCard(o, historyView) {
+function extCard(o) {
   const group = extGroupOf(o);
-  const balance = o.balance_due != null && Number(o.balance_due) > 0
-    ? `<span class="ext-balance">${extNok(o.balance_due)} to pay</span>` : '';
-  const deposit = o.deposit_amount != null
-    ? `<span class="ext-deposit ${o.deposit_paid ? 'paid' : 'unpaid'}">Deposit ${extNok(o.deposit_amount)}${o.deposit_paid ? ' paid' : ' UNPAID'}</span>`
-    : '';
-  // Client-side, her booking page will not unlock without deposit_paid = true
-  // on this row - whatever the amount says or doesn't say. Shown whenever
-  // that is still false, not only when there is a deposit_amount to display
-  // beside it, because an order agreed for cash with no figure logged needs
-  // this exactly as much as one with a number on file.
-  const markPaidBtn = !o.deposit_paid
-    ? `<button type="button" class="owner-action-btn" data-ext-mark-paid="${extEsc(o.id)}"><i class="fa-solid fa-sack-dollar"></i> Mark deposit paid</button>`
-    : '';
-  // Owner-only, matching the cancellation-fee-waiver permission level - a
-  // financial-risk call about one client, not routine bookkeeping. Only
-  // shown while the deposit is unpaid; once paid the question no longer
-  // applies. isOwnerMode gates the button; the RPC refuses a non-owner PIN
-  // regardless, so this is a convenience, not the actual security boundary.
-  const beforeDepositToggle = (!o.deposit_paid && isOwnerMode)
-    ? (o.booking_allowed_before_deposit
-        ? `<span class="ext-before-deposit-badge"><i class="fa-solid fa-check"></i> Can book before deposit</span>
-           <button type="button" class="owner-action-btn" data-ext-before-deposit="${extEsc(o.id)}" data-allowed="false">Require deposit first</button>`
-        : `<button type="button" class="owner-action-btn" data-ext-before-deposit="${extEsc(o.id)}" data-allowed="true"><i class="fa-solid fa-unlock"></i> Allow booking before the deposit</button>`)
-    : '';
+  const open = group !== 'finished';
+  const id = extEsc(o.id);
+  const name = extEsc(o.customer_name);
 
+  let when;
+  if (o.status === 'ordered') when = Number(o.days_waiting) === 0 ? 'ordered today' : `ordered ${extDayLabel(o.days_waiting)} ago`;
+  else if (o.status === 'arrived') when = `arrived ${extDate(o.arrived_at)}`;
+  else if (o.status === 'fitted') when = `done ${extDate(o.finished_at)}`;
+  else when = `cancelled ${extDate(o.finished_at)}`;
+
+  const deposit = `<span class="ext-deposit ${o.deposit_paid ? 'paid' : 'unpaid'}">Deposit${o.deposit_amount != null ? ' ' + extNok(o.deposit_amount) : ''} ${o.deposit_paid ? 'paid' : 'not paid'}</span>`;
+  const balance = open && o.balance_due != null && Number(o.balance_due) > 0
+    ? `<span class="ext-balance">${extNok(o.balance_due)} left to pay</span>` : '';
+
+  const contact = [
+    o.customer_phone ? `<a href="tel:${extEsc(o.customer_phone)}"><i class="fa-solid fa-phone"></i> ${extEsc(o.customer_phone)}</a>` : '',
+    o.customer_instagram ? `<a href="https://www.instagram.com/${encodeURIComponent(o.customer_instagram)}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram"></i> @${extEsc(o.customer_instagram)}</a>` : '',
+    o.staff_name ? `consultation: ${extEsc(o.staff_name)}` : '',
+  ].filter(Boolean).join(' · ');
+
+  // With an appointment in the diary there is no Done: the order finishes by
+  // itself once that appointment is over. Done stays for hair put in without
+  // one, so such an order can still leave the list.
   let actions = '';
-  if (!historyView) {
-    if (group === 'ordered') {
-      actions = `<button type="button" class="owner-action-btn confirm" data-ext-arrived="${extEsc(o.id)}"><i class="fa-solid fa-box-open"></i> It arrived</button>`;
-    } else if (group === 'tell') {
-      actions = `
-        <button type="button" class="owner-action-btn confirm" data-ext-tell="${extEsc(o.id)}"><i class="fa-solid fa-paper-plane"></i> Tell the client</button>
-        <a class="owner-action-btn" href="tel:${extEsc(o.customer_phone)}"><i class="fa-solid fa-phone"></i> Call</a>`;
-    } else if (group === 'ready') {
-      // "Ready" means the hair is here and she is already booked. This used
-      // to get no button at all, on the reasoning that the news changes
-      // nothing she has to do. The owner overruled that, rightly: she has
-      // paid a deposit on hair she has never seen and is waiting on it, and
-      // "it is here, see you Thursday" is reassurance rather than admin.
-      //
-      // A different message from the one above - it names her existing
-      // appointment and carries no booking button, because telling somebody
-      // who is already booked to go and book would read as a mistake.
-      actions = `
-        <button type="button" class="owner-action-btn" data-ext-tell="${extEsc(o.id)}"><i class="fa-solid fa-paper-plane"></i> Tell the client it is here</button>
-        <a class="owner-action-btn" href="tel:${extEsc(o.customer_phone)}"><i class="fa-solid fa-phone"></i> Call</a>`;
-    }
-    // 'ready' and 'notified' get no button of their own - the owner said
-    // this manual "Fitted" step isn't needed. Both groups already carry
-    // everything worth seeing (whether she's booked, the deposit state
-    // below); there is simply nothing left to click here.
-    // Independent of the group above: paying the deposit and the hair
-    // turning up are two different facts, either can lag the other, and a
-    // client cannot book until BOTH are true. Placed first so it is never
-    // the thing the eye skips past to reach "It arrived".
-    actions = markPaidBtn + beforeDepositToggle + actions;
+  if (open) {
+    if (!o.appt_id) actions += `<button type="button" class="owner-action-btn move" data-ext-book="${id}"><i class="fa-regular fa-calendar-plus"></i> Book appointment</button>`;
+    if (!o.deposit_paid) actions += `<button type="button" class="owner-action-btn" data-ext-mark-paid="${id}"><i class="fa-solid fa-sack-dollar"></i> Deposit paid</button>`;
+    if (o.status === 'ordered') actions += `<button type="button" class="owner-action-btn confirm" data-ext-arrived="${id}"><i class="fa-solid fa-box-open"></i> It arrived</button>`;
+    if (o.status === 'arrived' && !o.appt_id) actions += `<button type="button" class="owner-action-btn confirm" data-ext-finish="fitted" data-id="${id}" data-name="${name}"><i class="fa-solid fa-check"></i> Done</button>`;
+    actions += `<button type="button" class="owner-action-btn" data-ext-finish="cancelled" data-id="${id}" data-name="${name}">Cancel order</button>`;
   }
 
-  const booked = o.booking_date
-    ? `<span class="ext-booked"><i class="fa-regular fa-calendar-check"></i> ${new Date(o.booking_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${fmtTime(o.booking_time)}${o.booking_staff ? ' · ' + extEsc(o.booking_staff) : ''}</span>`
-    : '';
-
   return `
-    <div class="ext-card ext-card-${group}" data-id="${extEsc(o.id)}">
+    <div class="ext-card ext-card-${group}${o.status === 'cancelled' ? ' ext-card-cancelled' : ''}" data-id="${id}">
       <div class="ext-card-main">
-        <div class="ext-card-name">
-          ${extEsc(o.customer_name)}
-          ${group === 'ordered' ? `<span class="ext-waiting">waiting ${extDayLabel(o.days_waiting)}</span>` : ''}
-        </div>
+        <div class="ext-card-name"><span class="ext-card-client">${name}</span>${extApptChip(o)}<span class="ext-waiting">${when}</span></div>
         <div class="ext-card-detail">${extDetailLine(o) || '<em>no details recorded</em>'}${o.supplier ? ' · ' + extEsc(o.supplier) : ''}</div>
-        <div class="ext-card-meta">
-          ${extEsc(o.customer_phone)}${o.staff_name ? ' · consultation by ' + extEsc(o.staff_name) : ''}
-          ${booked}
-        </div>
+        ${contact ? `<div class="ext-card-meta">${contact}</div>` : ''}
         <div class="ext-card-money">${deposit} ${balance}</div>
         ${o.notes ? `<div class="ext-card-notes"><i class="fa-solid fa-note-sticky"></i> ${extEsc(o.notes)}</div>` : ''}
       </div>
-      <div class="ext-card-actions">${actions}</div>
-      <div class="ext-card-status" id="extMsg-${extEsc(o.id)}"></div>
+      ${actions ? `<div class="ext-card-actions">${actions}</div>` : ''}
+      <div class="ext-card-status" id="extMsg-${id}"></div>
     </div>`;
 }
 
 function wireExtActions(root) {
+  root.querySelectorAll('[data-ext-book]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const o = extRows.get(btn.dataset.extBook);
+      if (o) openApptBooking(o);
+    });
+  });
+  root.querySelectorAll('[data-ext-goto]').forEach((btn) => {
+    btn.addEventListener('click', () => showDiaryDay(btn.dataset.extGoto));
+  });
   root.querySelectorAll('[data-ext-mark-paid]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       const { error } = await markDepositPaid({ pin: currentPin, id: btn.dataset.extMarkPaid });
       if (error) { btn.disabled = false; alert('Could not mark the deposit paid: ' + error.message); return; }
-      refreshExtensions();
-    });
-  });
-  root.querySelectorAll('[data-ext-before-deposit]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      const allowed = btn.dataset.allowed !== 'false';
-      const { error } = await setBookingBeforeDeposit({ pin: currentPin, id: btn.dataset.extBeforeDeposit, allowed });
-      if (error) { btn.disabled = false; alert('Could not update: ' + error.message); return; }
-      refreshExtensions();
+      refreshExtensions(extQuery());
     });
   });
   root.querySelectorAll('[data-ext-arrived]').forEach((btn) => {
-    btn.addEventListener('click', () => markArrived(btn.dataset.extArrived, btn));
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const { error } = await markExtensionsArrived({ pin: currentPin, id: btn.dataset.extArrived });
+      if (error) { btn.disabled = false; alert('Could not mark it arrived: ' + error.message); return; }
+      await refreshExtensions(extQuery());
+      if (!extQuery()) refreshExtBadge();
+    });
   });
-  root.querySelectorAll('[data-ext-tell]').forEach((btn) => {
-    btn.addEventListener('click', () => tellHer(btn.dataset.extTell, btn));
+  root.querySelectorAll('[data-ext-finish]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const outcome = btn.dataset.extFinish;
+      const who = btn.dataset.name;
+      const ok = confirm(outcome === 'fitted'
+        ? `Mark ${who}'s extensions as done?`
+        : `Cancel ${who}'s order? It moves to Finished and cannot be reopened.`);
+      if (!ok) return;
+      btn.disabled = true;
+      const { error } = await finishExtensionOrder({ pin: currentPin, id: btn.dataset.id, outcome });
+      if (error) { btn.disabled = false; alert('Could not save: ' + error.message); return; }
+      await refreshExtensions(extQuery());
+      refreshExtBadge();
+    });
   });
-}
-
-// Logging a delivery and telling the client are separate on purpose: a box with
-// four clients' hair in it can be ticked off in seconds, and the messages sent
-// afterwards. Until they are, the order keeps asking to be dealt with.
-async function markArrived(id, btn) {
-  btn.disabled = true;
-  const { data, error } = await markExtensionsArrived({ pin: currentPin, id });
-  if (error) { btn.disabled = false; alert('Could not mark it arrived: ' + error.message); return; }
-  const row = Array.isArray(data) ? data[0] : data;
-  await refreshExtensions();
-  // If she has no fitting booked, she is now sitting in "Tell her" — say so,
-  // rather than leaving the stylist to notice.
-  if (row && !row.booking_date) {
-    const msg = document.getElementById(`extMsg-${id}`);
-    if (msg) {
-      msg.textContent = 'Marked arrived - the client still needs telling.';
-      msg.style.color = '#b45309';
-    }
-  }
-}
-
-async function tellHer(id, btn) {
-  const card = btn.closest('.ext-card');
-  const msg = document.getElementById(`extMsg-${id}`);
-  card.querySelectorAll('button').forEach((b) => (b.disabled = true));
-  msg.textContent = 'Sending…';
-  msg.style.color = 'var(--sched-text-muted)';
-
-  // markExtensionsArrived is what returns the details the message is built
-  // from, and it has already run — so re-read the order from the list instead
-  // of asking the database again.
-  const { data, error } = await fetchExtensionOrders({ pin: currentPin, status: 'arrived' });
-  const order = (!error && data) ? data.find((o) => o.id === id) : null;
-  if (!order) {
-    msg.textContent = 'Could not find that order. Try reopening this screen.';
-    msg.style.color = '#dc2626';
-    card.querySelectorAll('button').forEach((b) => (b.disabled = false));
-    return;
-  }
-
-  const sent = await sendExtensionsArrived({
-    pin: currentPin,
-    order_id: id,
-    customer_name: order.customer_name,
-    customer_email: order.customer_email || '',
-    customer_phone: order.customer_phone,
-    order_detail: [order.colour, order.length_cm, order.quantity].filter(Boolean).join(', '),
-    balance_due: order.balance_due,
-    // When she already has a fitting booked, the message becomes "your hair
-    // is here, see you Thursday" with no button rather than "go and book" -
-    // which would be nonsense sent to somebody who already has. The list
-    // carries her booking on the row, so this costs no extra lookup.
-    booking_date: order.booking_date || null,
-    booking_time: order.booking_time || null,
-    booking_staff: order.booking_staff || null,
-  });
-
-  // The message is best-effort; being told is what matters. Record it either
-  // way, but say plainly when nothing went out so someone picks up the phone.
-  //
-  // data is now whether the order actually moved to 'notified'. It comes back
-  // false when the order was no longer waiting to be told - most often a
-  // second click a moment after the first, sometimes someone else in the
-  // panel at the same time. Until 0048 this said "✓ Told her" regardless,
-  // because the function returned void and there was nothing to check.
-  const { data: marked, error: markErr } = await markExtensionsNotified({ pin: currentPin, id });
-  if (markErr) {
-    msg.textContent = 'Error: ' + markErr.message;
-    msg.style.color = '#dc2626';
-    card.querySelectorAll('button').forEach((b) => (b.disabled = false));
-    return;
-  }
-
-  // Reaching here with marked === false means the order was still 'arrived'
-  // when this click began - the fetch above would have bailed otherwise - and
-  // stopped being 'arrived' before the mark landed. So somebody else marked
-  // it told in between, and the message this click sent is a second one she
-  // has already had. Worth saying, because two identical "your hair is here"
-  // messages look like a mistake from her side and someone may need to
-  // explain it. Not an error, though, and not dressed as one: the hair is
-  // here, she has been told, and there is nothing to redo.
-  if (marked === false) {
-    msg.textContent = (sent && sent.sent)
-      ? 'Someone marked this as told first — the client may have had two messages.'
-      : 'Someone marked this as told first — nothing more to do.';
-    msg.style.color = '#b45309';
-    setTimeout(() => refreshExtensions(), 1800);
-    return;
-  }
-
-  if (sent && sent.sent) {
-    msg.textContent = '✓ Told the client.';
-    msg.style.color = '#059669';
-  } else {
-    msg.innerHTML = `Marked as told, but nothing was sent`
-      + `<div class="req-mail-warn">${extEsc((sent && sent.reason) || 'Messaging is not set up yet')}</div>`
-      + `<div class="req-mail-warn">Call the client: <a href="tel:${extEsc(order.customer_phone)}">${extEsc(order.customer_phone)}</a></div>`;
-    msg.style.color = '#b45309';
-  }
-  setTimeout(() => refreshExtensions(), 1800);
 }
 
 // ── NEW ORDER ──
@@ -4995,14 +4538,11 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
     const v = document.getElementById(id).value;
     return v === '' ? null : Number(v);
   };
-  // Every field is required except Supplier and Notes - the stylist filling
-  // this in has just finished the consultation and has all of it in front of
-  // her; a gap here is a client the salon cannot confirm anything about
-  // later; missing colour or length, or nobody down as having consulted her.
+  // Email, Instagram, Supplier and Notes are optional; the rest is what the
+  // salon needs to recognise the order later.
   const REQUIRED_FIELDS = [
     ['extName', 'a client name'],
     ['extPhone', 'a phone number'],
-    ['extEmail', 'an email address'],
     ['extStaff', 'who did the consultation'],
     ['extColour', 'the colour'],
     ['extLength', 'the length'],
@@ -5022,6 +4562,7 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
   const contact = await checkContactFields({
     phoneInput: document.getElementById('extPhone'),
     emailInput: document.getElementById('extEmail'),
+    emailRequired: false,
     lang: 'en', confirmed: keptContactEmails,
   });
   if (!contact) {
@@ -5032,9 +4573,10 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
   status.textContent = 'Saving…';
   status.style.color = 'var(--sched-text-muted)';
 
-  const { error } = await addExtensionOrder({
+  const { data: newOrderId, error } = await addExtensionOrder({
     pin: currentPin,
     customerName: val('extName'), customerPhone: contact.phone, customerEmail: contact.email,
+    customerInstagram: val('extInstagram'),
     staffId: document.getElementById('extStaff').value || null,
     colour: val('extColour'), lengthCm: val('extLength'),
     quantity: val('extQty'), supplier: val('extSupplier'),
@@ -5044,26 +4586,26 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
   });
   if (error) { status.textContent = 'Error: ' + error.message; status.style.color = '#dc2626'; return; }
 
-  status.textContent = '✓ Order added.';
-  status.style.color = '#059669';
-  ['extName', 'extPhone', 'extEmail', 'extColour', 'extLength', 'extQty', 'extTotal', 'extDeposit', 'extNotes']
+  // Straight on to her appointment, filled in from what was just typed.
+  const order = {
+    id: newOrderId, customer_name: val('extName'), customer_phone: contact.phone,
+    customer_email: contact.email, staff_id: document.getElementById('extStaff').value || null,
+    colour: val('extColour'), length_cm: val('extLength'), quantity: val('extQty'),
+  };
+  ['extName', 'extPhone', 'extEmail', 'extInstagram', 'extColour', 'extLength', 'extQty', 'extSupplier', 'extTotal', 'extDeposit', 'extNotes']
     .forEach((id) => { document.getElementById(id).value = ''; });
-  setTimeout(() => { extForm.hidden = true; status.textContent = ''; refreshExtensions(); }, 700);
+  extForm.hidden = true;
+  status.textContent = '';
+  refreshExtensions();
+  refreshExtBadge();
+  if (newOrderId) openApptBooking(order);
 });
 
 // ── SEARCH ──
 let extSearchTimer = null;
 extSearch.addEventListener('input', () => {
   clearTimeout(extSearchTimer);
-  extSearchTimer = setTimeout(() => {
-    const q = extSearch.value.trim();
-    refreshExtensions(q.length >= 2 ? q : undefined);
-  }, 250);
-});
-
-document.getElementById('requestBannerOpen').addEventListener('click', () => {
-  closeMoreMenu();
-  openExtModal('requests');
+  extSearchTimer = setTimeout(() => refreshExtensions(extQuery()), 250);
 });
 
 document.getElementById('btnExtensions').addEventListener('click', () => {

@@ -133,12 +133,34 @@ export async function fetchBookingTerms() {
   return supabase.rpc('get_current_booking_terms');
 }
 
-// What cancelling would cost, asked before she confirms — so a fee is never
-// a surprise.
-export async function fetchCancellationQuote({ bookingId, email, phone }) {
-  return supabase.rpc('cancellation_quote', {
-    p_booking_id: bookingId, p_email: email, p_phone: phone,
-  });
+// ── MY APPOINTMENTS: PRIVATE LINKS (0069) ──
+// A client's appointment opens only from the private link in her email, never
+// from an email address and phone number typed into a page.
+
+// The appointment behind a link, with what cancelling now would cost.
+export async function getBookingByLink(token) {
+  return supabase.rpc('get_booking_by_link', { p_token: token });
+}
+
+export async function cancelBookingByLink(token) {
+  return supabase.rpc('cancel_booking_by_link', { p_token: token });
+}
+
+// "Email me my link": links go to the address on the booking, if there is one.
+export async function requestBookingLinks(email, lang) {
+  return supabase.rpc('request_booking_links', { p_email: email, p_lang: lang === 'no' ? 'no' : 'en' });
+}
+
+// "Email me about offers and upcoming events", ticked on the booking form
+// (0071). Recorded with the booking just made; only its id and reference,
+// which only she has, unlock it.
+export async function recordEmailOffersConsent(bookingId, bookingRef) {
+  return supabase.rpc('record_email_offers_consent', { p_booking_id: bookingId, p_booking_ref: bookingRef });
+}
+
+// Booking another appointment: yes or no only, so the page can ask if she is sure.
+export async function hasUpcomingBooking(email, phone) {
+  return supabase.rpc('has_upcoming_booking', { p_email: email || '', p_phone: phone || '' });
 }
 
 // The schedule tool's own booking entry. Same rules as the public one apart
@@ -153,10 +175,6 @@ export async function staffBookAppointment({ pin, serviceId, staffId, date, star
   });
 }
 
-export async function getMyBookings(email, phone) {
-  return supabase.rpc('get_my_bookings', { p_email: email || '', p_phone: phone || '' });
-}
-
 export async function fetchProductImages() {
   const { data, error } = await supabase.storage.from('gallery').list('products', { limit: 50, sortBy: { column: 'name', order: 'asc' } });
   if (error || !data) return { data: [], error };
@@ -164,14 +182,6 @@ export async function fetchProductImages() {
     .filter((f) => f.name && !f.name.startsWith('.'))
     .map((f) => supabase.storage.from('gallery').getPublicUrl(`products/${f.name}`).data.publicUrl);
   return { data: urls, error: null };
-}
-
-export async function cancelMyBooking(bookingId, email, phone) {
-  return supabase.rpc('cancel_my_booking', {
-    p_booking_id: bookingId,
-    p_email: email || '',
-    p_phone: phone || '',
-  });
 }
 
 // ── STAFF SCHEDULE (schedule.html) ──
@@ -427,98 +437,47 @@ export async function joinWaitlist(w) {
   });
 }
 
-// ── EXTENSIONS ORDER BOOK ──
+// ── EXTENSIONS ORDER LIST ──
+// Extensions are arranged over Instagram (migration 0067); this is the
+// salon's own note of each client's hair: ordered, here, done or cancelled.
 // Staff PIN, not owner: whoever takes the consultation writes the order.
 export async function addExtensionOrder(o) {
   return supabase.rpc('staff_add_extension_order', {
     p_pin: o.pin,
     p_customer_name: o.customerName, p_customer_phone: o.customerPhone,
     p_customer_email: o.customerEmail || null,
+    p_customer_instagram: o.customerInstagram || null,
     p_staff_id: o.staffId || null,
     p_colour: o.colour || null, p_length_cm: o.lengthCm || null,
     p_quantity: o.quantity || null, p_supplier: o.supplier || null,
     p_total_agreed: o.totalAgreed ?? null, p_deposit_amount: o.depositAmount ?? null,
     p_deposit_paid: !!o.depositPaid,
-    p_notes: o.notes || null, p_booking_id: o.bookingId || null,
+    p_notes: o.notes || null,
   });
 }
 
-export async function fetchExtensionOrders({ pin, status }) {
-  return supabase.rpc('staff_list_extension_orders', { p_pin: pin, p_status: status || null });
+// Open orders and those finished in the last 30 days; with a query, every
+// order whose name, phone or Instagram matches.
+export async function fetchExtensionOrders({ pin, query }) {
+  return supabase.rpc('staff_list_extension_orders', { p_pin: pin, p_query: query || null });
 }
 
-// Returns what the arrival message needs, including whether she is already
-// booked in — that decides which of the two messages goes out.
+// Ties the appointment booked from an order to that order (0068).
+export async function linkExtensionBooking({ pin, orderId, bookingId }) {
+  return supabase.rpc('staff_link_extension_booking', { p_pin: pin, p_order_id: orderId, p_booking_id: bookingId });
+}
+
 export async function markExtensionsArrived({ pin, id }) {
   return supabase.rpc('staff_mark_extensions_arrived', { p_pin: pin, p_order_id: id });
-}
-
-export async function markExtensionsNotified({ pin, id }) {
-  return supabase.rpc('staff_mark_extensions_notified', { p_pin: pin, p_order_id: id });
 }
 
 export async function markDepositPaid({ pin, id }) {
   return supabase.rpc('staff_mark_deposit_paid', { p_pin: pin, p_order_id: id, p_paid: true });
 }
 
-export async function setBookingBeforeDeposit({ pin, id, allowed }) {
-  return supabase.rpc('staff_set_booking_before_deposit', { p_pin: pin, p_order_id: id, p_allowed: allowed !== false });
-}
-
-// One search box: a name, a phone number, or part of either.
-export async function fetchExtensionHistory({ pin, query }) {
-  return supabase.rpc('staff_extension_history', { p_pin: pin, p_query: query });
-}
-
-// Fittings coming up with the hair still not here. The warning that replaces
-// the arrival message we decided not to send.
-export async function fetchExtensionOrdersAtRisk({ pin, withinDays }) {
-  return supabase.rpc('staff_extension_orders_at_risk', {
-    p_pin: pin, p_within_days: withinDays ?? 7,
-  });
-}
-
-// Tells a client her extensions have arrived. Only ever called for a client
-// with no fitting booked — one who is already coming in is told nothing,
-// because the news changes nothing she does.
-// Routed through send-message, not 'send-extensions-arrived'. That second
-// function does not exist and never has - send-message is the only one
-// deployed - so every "your hair has arrived" ended in a 404 that the panel
-// reported as "could not send". send-message has handled key
-// 'extensions_arrived' all along; it was simply never asked.
-export async function sendExtensionsArrived(payload) {
-  try {
-    const { data, error } = await supabase.functions.invoke('send-message', {
-      body: {
-        pin: payload.pin,
-        key: 'extensions_arrived',
-        lang: 'no',
-        email: payload.customer_email || '',
-        phone: payload.customer_phone,
-        smsConsent: payload.sms_consent !== false,
-        extensionOrderId: payload.order_id,
-        context: {
-          customerName: payload.customer_name,
-          orderDetail: payload.order_detail || '',
-          balanceDue: payload.balance_due,
-          // Without this the mail has no button at all, which rather defeats
-          // a message whose whole purpose is to get her to book the fitting.
-          // Deliberately omitted when she is already booked - see below.
-          bookUrl: payload.booking_date ? undefined : `${location.origin}/book.html`,
-          // Set only when a fitting already exists. The template switches to
-          // "your hair is here, see you then" and drops the button entirely,
-          // because there is nothing for her to press.
-          bookingDate: payload.booking_date || undefined,
-          bookingTime: payload.booking_time ? String(payload.booking_time).slice(0, 5) : undefined,
-          bookingStaff: payload.booking_staff || undefined,
-        },
-      },
-    });
-    if (error) return { sent: false, reason: error.message || 'Edge function error' };
-    return data || { sent: false, reason: 'No response' };
-  } catch (e) {
-    return { sent: false, reason: (e && e.message) || 'Could not reach the messaging service' };
-  }
+// outcome: 'fitted' (Done) or 'cancelled'.
+export async function finishExtensionOrder({ pin, id, outcome }) {
+  return supabase.rpc('staff_finish_extension_order', { p_pin: pin, p_order_id: id, p_outcome: outcome });
 }
 
 // ── EXPORTS ──
@@ -536,52 +495,13 @@ export async function fetchDailyTotals({ pin, from, to }) {
   return supabase.rpc('admin_daily_totals', { p_pin: pin, p_from: from, p_to: to });
 }
 
-// Requests still waiting on the salon, with how long is left on each hold.
-export async function fetchPendingBookingsAdmin(pin) {
-  return supabase.rpc('admin_get_pending_bookings', { p_pin: pin });
-}
-
-export async function fetchRequestHistoryAdmin(pin) {
-  return supabase.rpc('admin_get_request_history', { p_pin: pin, p_limit: 100 });
-}
-
-// Confirm or reject, and get back what the email needs in the same round trip.
-export async function decideBookingAdmin({ pin, bookingId, decision, reason }) {
-  return supabase.rpc('admin_decide_booking', {
-    p_pin: pin, p_booking_id: bookingId, p_decision: decision, p_reason: reason || null,
-  });
-}
-
-// Emails the client. Lives in an Edge Function because the Resend key must
-// never reach the browser — see supabase/functions/send-booking-email.
-// Resolves { sent, reason } and never throws: a decision must not be lost
-// because mail is down.
-// Has this client already been in, ordered her hair and paid the deposit?
-// Asked before the calendar so she is never offered a date her hair cannot
-// make. Both phone AND email are required by the function itself - with the
-// phone alone this would answer "does this number have extensions on order"
-// for any number anyone typed.
-export async function fetchExtensionsStatus(phone, email) {
-  return supabase.rpc('extensions_status_for', { p_phone: phone, p_email: email });
-}
-
-export async function sendBookingEmail(payload) {
-  try {
-    const { data, error } = await supabase.functions.invoke('send-booking-email', { body: payload });
-    if (error) return { sent: false, reason: error.message || 'Edge function error' };
-    return data || { sent: false, reason: 'No response' };
-  } catch (e) {
-    return { sent: false, reason: (e && e.message) || 'Could not reach the mail service' };
-  }
-}
-
 // The single send path for every message the salon sends - confirmations,
-// reminders, no-show notices, invoices, extensions arrivals, waitlist offers.
-// See supabase/functions/send-message: it holds the Resend and Sveve keys,
-// refuses to send the same message twice, will not text anyone at 03:00 or
-// anyone who did not agree to texts, and records every attempt either way.
+// reminders, no-show notices, invoices, waitlist offers.
+// See supabase/functions/send-message: it holds the Resend key, sends emails
+// only (no texts, since 3 December 2026), refuses to send the same message
+// twice, and records every attempt either way.
 //
-// Like sendBookingEmail it resolves rather than throws: a decision the owner
+// It resolves rather than throws: a decision the owner
 // has already made must not be lost because a provider is down.
 export async function sendMessage({ pin, key, lang, email, phone, context, bookingId, extensionOrderId, smsConsent }) {
   try {
@@ -592,21 +512,6 @@ export async function sendMessage({ pin, key, lang, email, phone, context, booki
     return data || { sent: false, reason: 'No response' };
   } catch (e) {
     return { sent: false, reason: (e && e.message) || 'Could not reach the message service' };
-  }
-}
-
-// How many prepaid SMS remain. Resolves rather than throws, and never invents
-// a number: a balance that could not be read comes back with ok:false and the
-// reason, so the panel can say "could not check" instead of a confident zero.
-export async function fetchSmsBalance(pin) {
-  try {
-    const { data, error } = await supabase.functions.invoke('send-message', {
-      body: { pin, action: 'balance' },
-    });
-    if (error) return { ok: false, balance: null, reason: error.message || 'Edge function error', configured: false };
-    return data || { ok: false, balance: null, reason: 'No response', configured: false };
-  } catch (e) {
-    return { ok: false, balance: null, reason: (e && e.message) || 'Could not reach the message service', configured: false };
   }
 }
 
@@ -621,12 +526,6 @@ export async function unwaiveCancellationFee({ pin, bookingId }) {
 }
 export async function setCancellationFee({ pin, bookingId, amount }) {
   return supabase.rpc('admin_set_cancellation_fee', { p_pin: pin, p_booking_id: bookingId, p_amount: amount });
-}
-
-// How many extensions requests are waiting. Staff PIN: every stylist needs
-// to know one is sitting there, even though only the owner decides it.
-export async function fetchPendingCount(pin) {
-  return supabase.rpc('staff_pending_count', { p_pin: pin });
 }
 
 export async function fetchBookingsInRangeAdmin({ pin, dateFrom, dateTo, staffId }) {

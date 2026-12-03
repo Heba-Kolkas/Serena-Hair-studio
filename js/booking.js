@@ -10,11 +10,13 @@ import {
   joinWaitlist,
   fetchBookingTerms,
   checkClientMustCall,
-  fetchExtensionsStatus,
   fetchWorkingDays,
   bookAppointmentTest,
   verifyTestPass,
   clearTestBookings,
+  hasUpcomingBooking,
+  requestBookingLinks,
+  recordEmailOffersConsent,
 } from '/js/supabase-client.js';
 import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js';
 // The first data and the pause switch: started from book.html before this
@@ -48,8 +50,8 @@ function workingDayFor(staff, iso) {
 // js/team.js's bookable staff. Steps 1-4 work identically to how they'll
 // look once the database is live; the final Confirm step will still fail
 // (there's nowhere to actually save a booking yet), by design.
-// Every bookable service is Hassan+Kani. Keratin/Hair Botox are still on the
-// list but no longer book here at all — they route to Taniya's Instagram
+// Every bookable service is Hassan+Kani. Keratin/Hair Botox are on the list
+// (again, since 0070) but never book here — they route to Taniya's Instagram
 // (see EXTERNAL_TANIYA below). A few service types only run at two fixed
 // times a day rather than the normal 15-min grid.
 const STAFF_GENERAL = ['staff-1', 'staff-2'];
@@ -59,8 +61,11 @@ const STAFF_HASSAN = ['staff-1']; // extensions are his alone
 // wizard shows them, then hands off. Mirrors services.external_booking_url /
 // external_booking_label (migration 0005); the same idea already sends nail
 // clients to Pati's Timma page from the team card.
+// Extensions are arranged with the salon over Instagram (migration 0067).
+const SALON_INSTAGRAM_URL = 'https://www.instagram.com/studioserena.hair';
+
 const EXTERNAL_TANIYA = {
-  external_booking_url: 'https://www.instagram.com/lavellaprofessional?igsh=Y2MxZTh6eGZvNTFu',
+  external_booking_url: 'https://www.instagram.com/lavellaprofessional',
   external_booking_label: 'Book on Instagram',
 };
 
@@ -289,26 +294,15 @@ const BRIDAL_CATEGORIES = ['Bridal', 'Special Occasions'];
 const ADDON_HAIRCUT = { id: 'addon-haircut', name: 'Haircut', name_no: 'Klipp', price: 500, kind: 'addon' };
 const ADDON_GREY = { id: 'addon-grey', name: 'Grey Coverage', name_no: 'Grådekking', price: 1000, kind: 'addon' };
 const ADDON_TONER = { id: 'addon-toner', name: 'Toner', name_no: 'Toner', price: 1250, price_is_from: true, kind: 'combo' };
-// Extensions fitted during the same visit. The colour's length doesn't
-// change — the fitting happens while it processes and after the rinse — and
-// there's no figure to show, because the price was agreed at the consultation
-// where the client chose colour and length. requiresStaff mirrors
-// addons.requires_service_id: only a stylist who fits extensions may take it.
-const ADDON_EXT_50 = { id: 'addon-ext-50', name: 'Extensions (50g)', name_no: 'Extensions (50g)', price: 0, price_on_consultation: true, kind: 'combo', exclusive_group: 'extensions', requires_confirmation: true, requiresStaff: STAFF_HASSAN };
-const ADDON_EXT_100 = { id: 'addon-ext-100', name: 'Extensions (100-150g)', name_no: 'Extensions (100-150g)', price: 0, price_on_consultation: true, kind: 'combo', exclusive_group: 'extensions', requires_confirmation: true, requiresStaff: STAFF_HASSAN };
 
 // Every balayage service - the three lightening ones and reverse balayage.
 // No toner: toning is part of how the work is finished rather than something
 // bolted on, so offering it as a paid extra invited a client to buy a step
 // that was happening anyway.
-const LIGHTENING_ADDONS = [ADDON_HAIRCUT, ADDON_GREY, ADDON_EXT_50, ADDON_EXT_100];
+const LIGHTENING_ADDONS = [ADDON_HAIRCUT, ADDON_GREY];
 // Reverse balayage takes the same list. Toner is off every balayage service.
 const REVERSE_ADDONS = LIGHTENING_ADDONS;
-// Extensions can be fitted over a root touch-up or an all-over colour just as
-// they can over a balayage. Adding them turns the visit into a four-hour
-// appointment - see isFourHourBooking - so it is scheduled and capped exactly
-// like a colour, rather than as the ninety-minute job the service row says.
-const COLOR_ADDONS = [ADDON_HAIRCUT, ADDON_TONER, ADDON_EXT_50, ADDON_EXT_100];
+const COLOR_ADDONS = [ADDON_HAIRCUT, ADDON_TONER];
 
 // One formatter for every price. toLocaleString builds a new one on each
 // call, and with forty-odd service cards and their add-ons that came to a
@@ -330,23 +324,10 @@ function addonPriceLabel(a) {
 // and/or a toner. Services that leave duration_with_addons_minutes unset
 // never stretch, which is how balayage stays 4 hours whatever goes with it.
 // Mirrors the same rule in book_appointment, which is the one that counts.
-// Extensions turn whatever they are added to into a four-hour appointment.
-// Fitting them takes the afternoon whether the colour underneath was a
-// balayage or a root touch-up, so the visit is priced and scheduled as one.
-function hasExtensionsAddon() {
-  return (state.addons || []).some((a) => a.exclusive_group === 'extensions');
-}
 
 function effectiveDuration() {
   const svc = state.service;
   if (!svc) return 0;
-  // How long extensions take depends on what they go over. Fitted during a
-  // colour they use the whole afternoon; fitted over a toner the toner is
-  // nearly done by the time the fitting starts, so the visit is two hours.
-  // Each service says its own figure rather than one rule guessing.
-  if (hasExtensionsAddon() && svc.duration_with_extensions_minutes) {
-    return svc.duration_with_extensions_minutes;
-  }
   if (state.addons.length && svc.duration_with_addons_minutes) return svc.duration_with_addons_minutes;
   return svc.duration_minutes;
 }
@@ -417,10 +398,10 @@ const FALLBACK_SERVICES = [
   { id: 'svc-half-foil', name: 'Half Head Foil', name_no: 'Halv Folie', category: 'Balayage & Highlights', price_from: 3000, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
   { id: 'svc-full-foil', name: 'Full Head Foil', name_no: 'Hel Folie', category: 'Balayage & Highlights', price_from: 3750, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
   // Colour — root touch-up and all-over stretch to 120 min with any add-on.
-  { id: 'svc-root', name: 'Root Touch-Up', name_no: 'Ansatsfarge', category: 'Color', price_from: 1600, price_is_from: true, duration_with_extensions_minutes: 240, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
-  { id: 'svc-allover', name: 'All-Over Color', name_no: 'Helfarge', category: 'Color', price_from: 2100, price_is_from: true, duration_with_extensions_minutes: 240, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
+  { id: 'svc-root', name: 'Root Touch-Up', name_no: 'Ansatsfarge', category: 'Color', price_from: 1600, price_is_from: true, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
+  { id: 'svc-allover', name: 'All-Over Color', name_no: 'Helfarge', category: 'Color', price_from: 2100, price_is_from: true, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
   { id: 'svc-reverse', name: 'Reverse Balayage', name_no: 'Omvendt Balayage', category: 'Color', price_from: 3000, duration_minutes: 240, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: REVERSE_ADDONS },
-  { id: 'svc-toner', name: 'Toner', name_no: 'Toner', category: 'Color', price_from: 1250, price_is_from: true, duration_with_extensions_minutes: 120, duration_with_addons_minutes: 90, duration_minutes: 60, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT, ADDON_EXT_50, ADDON_EXT_100] },
+  { id: 'svc-toner', name: 'Toner', name_no: 'Toner', category: 'Color', price_from: 1250, price_is_from: true, duration_with_addons_minutes: 90, duration_minutes: 60, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT] },
   // Haircuts — every combination is its own priced line, so nothing bolts on.
   { id: 'svc-cut-blowdry', name: 'Haircut + Blowdry (without wash)', name_no: 'Klipp + Føn (uten vask)', category: 'Haircuts & Styling', price_from: 950, duration_minutes: 60, image_url: './html/Pics/Covers/haircuts-and-styling.jpeg', staff: STAFF_GENERAL },
   { id: 'svc-cut-wash-blowdry', name: 'Haircut + Wash + Blowdry', name_no: 'Klipp + Vask + Føn', category: 'Haircuts & Styling', price_from: 1150, duration_minutes: 60, image_url: './html/Pics/Covers/haircuts-and-styling.jpeg', staff: STAFF_GENERAL },
@@ -442,8 +423,11 @@ const FALLBACK_SERVICES = [
   // twice their length, and the 240 figure additionally tripped
   // isFourHourBooking into treating a fitting as one of the day's big colour
   // jobs. Live bookings were always correct; only the offline copy was wrong.
-  { id: 'svc-ext-50', name: 'Hair Extensions (50g)', name_no: 'Extensions (50g)', category: 'Hair Extensions', price_from: 3000, duration_minutes: 90, image_url: './html/Pics/Covers/hair-extensions.jpeg', staff: STAFF_HASSAN, requiresConsultation: true, addons: [ADDON_HAIRCUT] },
-  { id: 'svc-ext-100', name: 'Hair Extensions (100-150g)', name_no: 'Extensions (100-150g)', category: 'Hair Extensions', price_on_consultation: true, duration_minutes: 120, image_url: './html/Pics/Covers/hair-extensions.jpeg', staff: STAFF_HASSAN, requiresConsultation: true, addons: [ADDON_HAIRCUT] },
+  { id: 'svc-ext-50', name: 'Hair Extensions (50g)', name_no: 'Extensions (50g)', category: 'Hair Extensions', price_from: 3000, duration_minutes: 90, image_url: './html/Pics/Covers/hair-extensions.jpeg', staff: STAFF_HASSAN, addons: [ADDON_HAIRCUT] },
+  { id: 'svc-ext-100', name: 'Hair Extensions (100-150g)', name_no: 'Extensions (100-150g)', category: 'Hair Extensions', price_on_consultation: true, duration_minutes: 120, image_url: './html/Pics/Covers/hair-extensions.jpeg', staff: STAFF_HASSAN, addons: [ADDON_HAIRCUT] },
+  // Taniya's, booked on her Instagram (0070).
+  { id: 'svc-keratin', name: 'Keratin Treatment', name_no: 'Keratinbehandling', category: 'Keratin & Hair Treatments', price_on_consultation: true, duration_minutes: 150, image_url: './html/Pics/Covers/keratin-and-treatments.jpeg', staff: [], ...EXTERNAL_TANIYA },
+  { id: 'svc-botox', name: 'Hair Botox', name_no: 'Hår Botox', category: 'Keratin & Hair Treatments', price_on_consultation: true, duration_minutes: 120, image_url: './html/Pics/Covers/keratin-and-treatments.jpeg', staff: [], ...EXTERNAL_TANIYA },
   { id: 'svc-consultation', name: 'Consultation', name_no: 'Konsultasjon', category: 'Consultation', price_from: 0, duration_minutes: 10, image_url: './html/Pics/Covers/haircuts-and-styling.jpeg', staff: STAFF_GENERAL, consultationRule: true },
 ];
 const FALLBACK_STAFF = [
@@ -498,6 +482,17 @@ function thumbOf(url) {
   return m ? `/html/Pics/${m[1]}/thumb/${m[2]}.jpg` : url;
 }
 
+/** "Hadi Z." -> "H", as on the team page. A letter only, so it is safe to put
+ *  in the page. */
+function initialsOf(name) {
+  return String(name || '').split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}]/gu, '')).filter(Boolean)
+    .slice(0, 1).map((w) => w[0].toUpperCase()).join('');
+}
+function initialsHtml(initials) {
+  return initials ? `<span class="option-card-img-initials">${initials}</span>` : IMG_FALLBACK;
+}
+
 function imgOrFallback(url) {
   if (!url) return IMG_FALLBACK;
   return `<img src="${thumbOf(url)}" data-full="${url}" alt="" loading="lazy" decoding="async">`;
@@ -518,7 +513,7 @@ document.addEventListener('error', (e) => {
     return;
   }
   const holder = img.closest('.option-card-img');
-  if (holder) holder.innerHTML = IMG_FALLBACK;
+  if (holder) holder.innerHTML = holder.dataset.initials ? initialsHtml(holder.dataset.initials) : IMG_FALLBACK;
 }, true);
 
 function lang() { return (window._getLang && window._getLang()) || 'en'; }
@@ -563,8 +558,15 @@ function showPanel(name) {
   document.querySelectorAll('.wizard-step-dot').forEach((dot) => {
     const step = parseInt(dot.dataset.step, 10);
     const current = parseInt(name, 10);
+    const done = !isNaN(current) && step < current;
     dot.classList.toggle('active', step === current);
-    dot.classList.toggle('done', !isNaN(current) && step < current);
+    dot.classList.toggle('done', done);
+    // A step already done is a way back to it, like the Back buttons; the
+    // others are not, so they are kept out of the tab order.
+    dot.tabIndex = done ? 0 : -1;
+    dot.setAttribute('aria-disabled', String(!done));
+    if (step === current) dot.setAttribute('aria-current', 'step');
+    else dot.removeAttribute('aria-current');
   });
   clearError();
   if (typeof updateStickyBar === 'function') updateStickyBar();
@@ -580,9 +582,20 @@ function showPanel(name) {
 // and step 2 asked for its stylists again.
 let catalogueStaff = null; // { rows, byService } once loaded
 
+// "Haircut + Wash + Blowdry" -> "haircut-wash-blowdry", for /book/<slug>
+// links. The same function is in js/home.js, which makes those links.
+function serviceSlug(name) {
+  return String(name || '').toLowerCase()
+    .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 async function loadServices() {
-  const params = new URLSearchParams(location.search);
-  const preselect = params.get('service');
+  // /book/<slug> opens on that service (vercel.json shows this page there).
+  // Older links carried it as ?service=<id>, and those still work.
+  const pathSlug = (location.pathname.match(/^\/book\/([a-z0-9-]+)\/?$/) || [])[1] || '';
+  const preselect = new URLSearchParams(location.search).get('service') || '';
   const [svcRes, addonRes, ssRes, schedRes, polRes, staffRes] = await requestCatalogue();
   let data;
   if (svcRes.error || !svcRes.data || !svcRes.data.length) {
@@ -651,15 +664,29 @@ async function loadServices() {
   // On a fully-booked day that leaves zero candidate slots - not "some", zero
   // - which is exactly "fully booked for consultations" with nothing else
   // wrong on the day at all. Matched by category, the same test the rest of
-  // the file already falls back to (see switchToConsultation above).
+  // the file already falls back to.
   data.forEach((svc) => {
     if (svc.category === 'Consultation') svc.consultationRule = true;
   });
+  // Extensions are arranged over Instagram (migration 0067): the cards stay,
+  // with their prices, and hand off the way Keratin does; the extensions
+  // add-on is not offered on a colour. The salon books the fitting itself
+  // from the staff panel, and the database refuses one booked online.
+  data.forEach((svc) => {
+    if (svc.category === 'Hair Extensions') {
+      svc.external_booking_url = SALON_INSTAGRAM_URL;
+      svc.instagramOnly = true;
+    }
+    if (svc.addons) svc.addons = svc.addons.filter((a) => a.exclusive_group !== 'extensions');
+  });
   state.services = data;
   renderServices();
-  if (preselect) {
-    const svc = data.find((s) => s.id === preselect);
+  if (pathSlug || preselect) {
+    const svc = data.find((s) => (pathSlug && serviceSlug(s.name) === pathSlug)
+      || (preselect && (s.id === preselect || serviceSlug(s.name) === preselect)));
     if (svc) selectService(svc);
+    // A name that is not on the list any more: the full list, at /book.
+    else if (pathSlug) history.replaceState(null, '', '/book' + location.search);
   }
 }
 
@@ -806,7 +833,6 @@ function renderServices() {
       state.addons = Array.from(
         document.querySelectorAll(`.combo-chip[data-service-id="${svc.id}"].active`)
       ).map((c) => offered.find((a) => String(a.id) === c.dataset.addonId)).filter(Boolean);
-      renderConsultationNotice(svc); // also covers the extensions order lookup
       updateNext1(svc);              // adding or removing one changes the answer
       updateStickyBar(); // duration and total both move with the add-ons
     });
@@ -884,76 +910,96 @@ function selectService(svc) {
     if (chip.dataset.serviceId !== svc.id) chip.classList.remove('active');
   });
   renderExternalNotice(svc);
-  renderConsultationNotice(svc); // also covers the extensions order lookup
   updateStickyBar();
   // An externally booked service has no stylist, date or slot to pick — the
   // only way forward is the hand-off link in its notice.
   updateNext1(svc);
 }
 
-// Keratin Treatment and Hair Botox are still services the studio offers, but
-// Taniya takes those bookings herself over Instagram rather than through
-// this system. Rather than hiding them (clients search for them, and they're
-// on the price list), the card stays and the wizard hands off here.
+// Keratin Treatment and Hair Botox are Taniya's, and she takes those bookings
+// herself on her Instagram rather than through this system (0070). The card
+// is on the list like any other, and choosing it hands off here.
 function renderExternalNotice(svc) {
   const existing = document.getElementById('externalNotice');
   if (existing) existing.remove();
   if (!svc.external_booking_url) return;
   const card = document.querySelector(`#serviceGroups .option-card-wrap[data-service-id="${svc.id}"]`);
   if (!card) return;
-  const label = svc.external_booking_label || (lang() === 'no' ? 'Bestill direkte' : 'Book directly');
+  const label = externalLabel(svc);
+  if (svc.instagramOnly) {
+    card.appendChild(extensionsInstagramNotice(svc, label));
+    return;
+  }
   const el = document.createElement('div');
   el.id = 'externalNotice';
   el.className = 'extensions-notice';
+  const who = isTaniyas(svc)
+    ? (lang() === 'no' ? 'Taniya, vår spesialist på keratin og hårbehandlinger,' : 'Taniya, our keratin and hair treatment specialist,')
+    : (lang() === 'no' ? 'spesialisten vår' : 'our specialist');
   el.innerHTML = `
     <i class="fa-brands fa-instagram"></i>
     <span>${lang() === 'no'
-      ? `${localName(svc, 'name')} bestilles direkte hos spesialisten vår på Instagram - ikke gjennom dette skjemaet.`
-      : `${localName(svc, 'name')} is booked directly with our specialist on Instagram, not through this form.`}
+      ? `${escHtml(localName(svc, 'name'))} bestilles direkte hos ${who} på Instagram - ikke gjennom dette skjemaet.`
+      : `${escHtml(localName(svc, 'name'))} is booked directly with ${who} on Instagram, not through this form.`}
       <a class="extensions-notice-link" href="${svc.external_booking_url}" target="_blank" rel="noopener noreferrer">${label} ↗</a>
     </span>
   `;
   card.appendChild(el);
 }
 
-/** Every reason step 1 might not be finished, in one place.
- *
- *  It used to be a line at the end of selectService that considered only the
- *  external-booking case, and it ran AFTER the order-lookup notice had disabled
- *  the button - so it re-enabled it a moment later and the lookup sat there with
- *  Next perfectly clickable straight past it. The add-on path had the mirror of
- *  the same fault: picking an extensions add-on and then removing it left the
- *  button stuck disabled with nothing explaining why.
- *
- *  Every path that changes the answer calls this now, so they cannot drift
- *  apart again. */
+function externalLabel(svc) {
+  if (svc.instagramOnly) return lang() === 'no' ? 'Skriv til oss på Instagram' : 'Message us on Instagram';
+  if (isTaniyas(svc)) return lang() === 'no' ? 'Bestill hos Taniya på Instagram' : 'Book with Taniya on Instagram';
+  return svc.external_booking_label || (lang() === 'no' ? 'Bestill direkte' : 'Book directly');
+}
+
+// Keratin and Hair Botox: the only services that go to Taniya's Instagram.
+function isTaniyas(svc) {
+  return /instagram\.com\/lavellaprofessional/.test(svc.external_booking_url || '');
+}
+
+// Extensions: what the hair is, how it works, and the way to start - a
+// message on Instagram, or a call.
+const EXT_IG_COPY = {
+  en: {
+    lead: '<em>Extensions are booked on Instagram.</em> They start with a consultation, where we match your colour, order your hair and take a deposit. Send us a message and we will set up your consultation and book your appointment with you.',
+    deposit: 'The deposit is non-refundable. It pays for hair ordered in your colour, which we cannot use for anyone else.',
+    call: 'Or call us on +47 45 39 76 31',
+  },
+  no: {
+    lead: '<em>Extensions bookes på Instagram.</em> Det starter med en konsultasjon, der vi matcher fargen din, bestiller håret og tar et depositum. Send oss en melding, så avtaler vi konsultasjon og time med deg.',
+    deposit: 'Depositumet refunderes ikke. Det betaler for hår bestilt i din farge, som vi ikke kan bruke til noen andre.',
+    call: 'Eller ring oss på +47 45 39 76 31',
+  },
+};
+function extensionsInstagramNotice(svc, label) {
+  const no = lang() === 'no';
+  const c = EXT_IG_COPY[no ? 'no' : 'en'];
+  const el = document.createElement('div');
+  el.id = 'externalNotice';
+  el.className = 'extensions-panel';
+  el.innerHTML = `
+    <p class="extensions-panel-quality">${EXTENSIONS_QUALITY[no ? 'no' : 'en']}</p>
+    <div class="extensions-panel-request">
+      <p class="extensions-panel-lead">${c.lead}</p>
+      <p class="extensions-panel-deposit">${c.deposit}</p>
+      <a class="wizard-btn wizard-btn-next extensions-ig-btn" href="${svc.external_booking_url}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram"></i> ${label}</a>
+      <a class="extensions-panel-link" href="tel:+4745397631">${c.call}</a>
+    </div>`;
+  return el;
+}
+
+/** Whether step 1 is finished: a service booked elsewhere (Keratin with
+ *  Taniya, extensions over Instagram) has nowhere to go from here. Every path
+ *  that changes the answer calls this, so the in-panel button and the sticky
+ *  one cannot drift apart. */
 function updateNext1(svc) {
   const btn = document.getElementById('next1');
   if (!btn || !svc) return;
-  const waitingOnExtensions = isExtensionsBooking(svc) && !state.extensionsEarliest;
-  btn.disabled = !!svc.external_booking_url || waitingOnExtensions;
+  btn.disabled = !!svc.external_booking_url;
 
-  // A disabled button says nothing on its own - native buttons do not even
-  // fire a click event while disabled, so a client who scrolled straight past
-  // the panel and tapped Next (in the panel or the sticky bar below it) gets
-  // no feedback at all, twice: once from the button doing nothing, and again
-  // because there is nothing telling her why. This is the text that answers
-  // that, and it is clickable so tapping it does what tapping Next could not.
   const hint = document.getElementById('next1Hint');
-  if (hint) {
-    if (waitingOnExtensions) {
-      hint.textContent = lang() === 'no' ? 'Finn bestillingen din over for å fortsette' : 'Find your order above to continue';
-      hint.onclick = () => {
-        const notice = document.getElementById('extensionsNotice');
-        const phone = document.getElementById('extGatePhone');
-        if (notice) notice.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (phone) setTimeout(() => phone.focus({ preventScroll: true }), 350);
-      };
-    } else {
-      hint.textContent = '';
-      hint.onclick = null;
-    }
-  }
+  if (hint) { hint.textContent = ''; hint.onclick = null; }
 
   // The sticky "Continue" at the foot of the screen makes exactly the same
   // promise as the real button, so it has to agree with it - called here
@@ -977,11 +1023,11 @@ function escHtml(v) {
 const PENDING_COPY = {
   en: {
     lead: 'This is a request, not a confirmed booking.',
-    body: "We'll message you to confirm. Your time isn't held until then.",
+    body: "We'll email you to confirm. Your time isn't held until then.",
   },
   no: {
     lead: 'Dette er en foresp\u00f8rsel, ikke en bekreftet time.',
-    body: 'Vi sender deg en melding for \u00e5 bekrefte. Tiden er ikke reservert f\u00f8r da.',
+    body: 'Vi sender deg en e-post for \u00e5 bekrefte. Tiden er ikke reservert f\u00f8r da.',
   },
 };
 function pendingCopy() { return PENDING_COPY[lang() === 'no' ? 'no' : 'en']; }
@@ -995,33 +1041,6 @@ function pendingNoticeHtml() {
   const c = pendingCopy();
   return `<i class="fa-solid fa-circle-exclamation"></i><span><strong>${c.lead}</strong> ${c.body}</span>`;
 }
-
-// ── ORDER LOOKUP, INLINE IN THE SAME NOTICE ──
-// Phone AND email, because this is a public lookup: with the number alone it
-// would tell anyone who typed one whether that person has extensions on order
-// and when the hair is due - which, tried in bulk, maps out the salon's
-// extensions clients.
-const EXT_LOOKUP_COPY = {
-  en: {
-    // States the sequence outright rather than assuming it's already known:
-    // consultation first, then the hair is ordered and a deposit taken, and
-    // only then does the calendar unlock. Said before the search box, not
-    // just on the fallback link below it, so it's the first thing read.
-    intro: 'Extensions start with a consultation, where we order your hair and take a deposit. Already done that? Enter your details below to unlock the calendar.',
-    // Said with the reason attached. "Non-refundable" on its own reads as the
-    // salon keeping money because it can; the hair is ordered in her colour
-    // and cannot be sold to anyone else, which is the whole of why.
-    deposit: 'The deposit is non-refundable. It pays for hair ordered in your colour, which we cannot use for anyone else.',
-    phone: 'Mobile number', email: 'Email', find: 'Find my order',
-    searching: 'Looking...', consult: "Haven't had your consultation yet? Book one",
-  },
-  no: {
-    intro: 'Extensions starter med en konsultasjon, der vi bestiller h\u00e5ret ditt og tar et depositum. Allerede gjort det? Skriv inn detaljene dine under for \u00e5 l\u00e5se opp kalenderen.',
-    deposit: 'Depositumet refunderes ikke. Det betaler for h\u00e5r bestilt i din farge, som vi ikke kan bruke til noen andre.',
-    phone: 'Mobilnummer', email: 'E-post', find: 'Finn bestillingen min',
-    searching: 'S\u00f8ker...', consult: 'Ikke v\u00e6rt p\u00e5 konsultasjon enn\u00e5? Bestill en',
-  },
-};
 
 // Extensions need confirming whether they're the service or an add-on on a
 // colour, so both paths ask the same question.
@@ -1039,30 +1058,6 @@ function needsConfirmation(svc) {
   // because that path is decided by the add-on instead.
   if (svc && (svc.requiresConsultation || svc.requires_confirmation)) return true;
   return (state.addons || []).some((a) => a.requires_confirmation || a.exclusive_group === 'extensions');
-}
-
-/** True when this booking is a fitting - the service itself, or an
- *  extensions add-on on a colour. Both need the hair to exist. In practice
- *  this and needsConfirmation agree on every real service row; kept as a
- *  separate question because "needs owner review" and "needs an order on
- *  file" are different facts that happen to coincide today. */
-// The one message that mentions the Instagram handle turns it into a real
-// link - the message text itself is entirely server-controlled (nothing a
-// client typed ever ends up in it), so building it as HTML is safe, but it
-// still goes through escHtml first as a matter of never trusting a string
-// blindly just because it happens to be safe today.
-const INSTAGRAM_URL = 'https://www.instagram.com/studioserena.hair?igsh=YnZhMmU2ZDRhNDI2&utm_source=qr';
-function renderLookupMessage(el, message) {
-  const escaped = escHtml(message || '');
-  el.innerHTML = escaped.replace(
-    '@studioserena.hair',
-    `<a href="${INSTAGRAM_URL}" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>`,
-  );
-}
-
-function isExtensionsBooking(svc) {
-  if (svc && svc.category === 'Hair Extensions') return true;
-  return (state.addons || []).some((a) => a.exclusive_group === 'extensions');
 }
 
 // What the hair actually is. Clients comparing prices between salons have no
@@ -1083,119 +1078,6 @@ const EXTENSIONS_QUALITY = {
     + 'ytterste lag intakt og i samme retning, så håret holder seg glatt, blankt og floke-fritt med '
     + 'riktig pleie.',
 };
-
-function switchToConsultation() {
-  const consultation = state.services.find((x) => x.consultationRule)
-    || state.services.find((x) => /consultation/i.test(x.name || ''));
-  if (!consultation) return;
-  selectService(consultation);
-  const card = document.querySelector(`#serviceGroups .option-card-wrap[data-service-id="${consultation.id}"]`);
-  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-// ── ONE PANEL FOR EVERYTHING ABOUT EXTENSIONS ──
-//
-// This used to be three separate bordered boxes: a gold quality blurb, a red
-// "this is only a request" warning, and a second gold search panel nested
-// inside a white box inside that. Three borders, three backgrounds, two
-// competing colour languages (gold for information, red for warning) stacked
-// on a phone screen before a client ever reached the calendar.
-//
-// It is one card now, in one colour family. The alarm red is gone on
-// purpose: nothing here is dangerous or destructive, it is routine - every
-// extensions booking works this way - so it reads as fine print, the way the
-// rest of this wizard handles anything worth flagging but not worth
-// frightening anyone over. A hairline rule separates "what the hair is" from
-// "what happens next" instead of a second border.
-function renderExtensionsQuality(svc, opts) {
-  const wasAlreadyShowing = !!document.getElementById('extensionsNotice');
-  const existing = document.getElementById('extensionsNotice');
-  if (existing) existing.remove();
-  if (!isExtensionsBooking(svc)) { state.extensionsEarliest = null; return; }
-  const card = document.querySelector(`#serviceGroups .option-card-wrap[data-service-id="${svc.id}"]`);
-  if (!card) return;
-
-  const needsConfirm = needsConfirmation(svc);
-  if (!needsConfirm) state.extensionsEarliest = null;
-  const p = pendingCopy();
-  const lk = EXT_LOOKUP_COPY[lang() === 'no' ? 'no' : 'en'];
-
-  const el = document.createElement('div');
-  el.id = 'extensionsNotice';
-  el.className = 'extensions-panel';
-  el.innerHTML = `
-    <p class="extensions-panel-quality">${EXTENSIONS_QUALITY[lang() === 'no' ? 'no' : 'en']}</p>
-    ${needsConfirm ? `
-    <div class="extensions-panel-request">
-      <p class="extensions-panel-lead"><em>${p.lead}</em> ${p.body}</p>
-      <div class="ext-lookup">
-        <p class="ext-lookup-intro">${lk.intro}</p>
-        <p class="ext-lookup-deposit">${lk.deposit}</p>
-        <div class="ext-lookup-fields">
-          <input type="tel" id="extGatePhone" inputmode="tel" autocomplete="tel" placeholder="${lk.phone}">
-          <input type="email" id="extGateEmail" inputmode="email" autocomplete="email" placeholder="${lk.email}">
-          <button type="button" id="extGateFind" class="wizard-btn wizard-btn-next">${lk.find}</button>
-        </div>
-        <p id="extGateResult" class="ext-lookup-result" hidden></p>
-      </div>
-      <button type="button" class="extensions-panel-link" id="switchToConsultation">${lk.consult}</button>
-    </div>` : ''}
-  `;
-  card.appendChild(el);
-  if (!wasAlreadyShowing && (opts || {}).autoScroll !== false) {
-    // A frame late so the browser has laid the new content out - scrolling to
-    // an element that was appended this tick can otherwise land short.
-    requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-  }
-  if (!needsConfirm) return;
-  document.getElementById('switchToConsultation').addEventListener('click', switchToConsultation);
-
-  const run = async () => {
-    const phone = document.getElementById('extGatePhone').value.trim();
-    const email = document.getElementById('extGateEmail').value.trim();
-    const out = document.getElementById('extGateResult');
-    const btn = document.getElementById('extGateFind');
-    out.hidden = false;
-    out.className = 'ext-lookup-result';
-    out.textContent = lk.searching;
-    btn.disabled = true;
-    try {
-      const { data, error } = await fetchExtensionsStatus(phone, email);
-      if (error) throw error;
-      const row = Array.isArray(data) ? data[0] : data;
-      renderLookupMessage(out, row ? row.message : '');
-      if (row && row.allowed) {
-        out.classList.add('ok');
-        state.phone = phone;
-        state.email = email;
-        state.extensionsEarliest = row.earliest_date || null;
-      } else {
-        out.classList.add('bad');
-        state.extensionsEarliest = null;
-      }
-    } catch (e) {
-      out.className = 'ext-lookup-result bad';
-      out.textContent = (e && e.message) || 'Could not check that just now.';
-      state.extensionsEarliest = null;
-    } finally {
-      btn.disabled = false;
-      updateNext1(svc);
-    }
-  };
-  document.getElementById('extGateFind').addEventListener('click', run);
-  el.querySelectorAll('.ext-lookup-fields input').forEach((inp) => {
-    inp.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') { ev.preventDefault(); run(); }
-    });
-  });
-}
-
-// renderConsultationNotice used to be the sole entry point; the panel above
-// now covers everything it did (quality blurb, request warning, lookup), so
-// it is kept only as the name every call site already uses.
-function renderConsultationNotice(svc) {
-  renderExtensionsQuality(svc);
-}
 
 // ── STEP 2: STAFF ──
 async function loadStaffForService() {
@@ -1243,7 +1125,7 @@ async function loadStaffForService() {
 
   grid.innerHTML += staffList.map((st) => `
     <button type="button" class="option-card" data-staff-id="${st.id}">
-      <span class="option-card-img">${imgOrFallback(st.photo_url)}</span>
+      <span class="option-card-img" data-initials="${initialsOf(st.name)}">${st.photo_url ? imgOrFallback(st.photo_url) : initialsHtml(initialsOf(st.name))}</span>
       <span class="option-card-body">
         <span class="option-card-title">${st.name}</span>
         <span class="option-card-meta"><span class="option-card-dur">${localName(st, 'role')}</span></span>
@@ -1513,11 +1395,7 @@ function renderCalendar() {
     const closed = state.staff && state.staff.works_by_date
       ? !workingDayFor(state.staff, iso)
       : (!dayHours || dayHours.closed);
-    // A fitting cannot happen before the hair is due, so those days are shut
-    // the same way a Sunday is - not marked "fully booked", because the salon
-    // is not full, it simply cannot do this service yet.
-    const beforeHair = !!state.extensionsEarliest && iso < state.extensionsEarliest;
-    const outOfRange = cellDate < today || cellDate > maxBookableDate || closed || beforeHair;
+    const outOfRange = cellDate < today || cellDate > maxBookableDate || closed;
     // Distinct from out-of-range on purpose: a closed Sunday is simply not a
     // working day, whereas a full day is one the salon works and has sold
     // out. Only the second gets the mark.
@@ -2079,10 +1957,6 @@ const WAITLIST_CONSENT = {
   no: 'Jeg vil gjerne få beskjed på e-post hvis en time blir ledig. Jeg kan melde meg av når som helst.',
   en: 'Please let me know by email if a time becomes free. I can unsubscribe at any time.',
 };
-const WAITLIST_CONSENT_SMS = {
-  no: 'Send meg gjerne SMS også - da rekker jeg å svare raskere.',
-  en: 'Text me as well, so I hear about it sooner.',
-};
 
 function renderWaitlistOffer(grid) {
   if (!state.service || !state.staff) return;
@@ -2100,8 +1974,8 @@ function renderWaitlistOffer(grid) {
     </button>
     <div class="waitlist-form" id="waitlistForm" hidden>
       <p class="waitlist-lead">${no
-        ? 'Blir en tid ledig som passer, sier vi fra med en gang.'
-        : 'If a time opens up that suits you, we will let you know straight away.'}</p>
+        ? 'Avlyser noen og det blir ledig en tid som passer, sender vi deg en e-post med en gang. Vi sender ikke SMS, så følg med i innboksen.'
+        : 'If someone cancels and a time that suits you opens up, we will email you straight away. We do not send text messages, so keep an eye on your inbox.'}</p>
 
       <div class="waitlist-nudge">
         <strong>${no ? 'Men vent med å regne med det' : 'One thing worth knowing'}</strong>
@@ -2121,10 +1995,6 @@ function renderWaitlistOffer(grid) {
       <label class="waitlist-check">
         <input type="checkbox" id="wlConsent" />
         <span>${WAITLIST_CONSENT[no ? 'no' : 'en']}</span>
-      </label>
-      <label class="waitlist-check">
-        <input type="checkbox" id="wlConsentSms" />
-        <span>${WAITLIST_CONSENT_SMS[no ? 'no' : 'en']}</span>
       </label>
 
       <button type="button" class="waitlist-submit" id="wlSubmit">${no ? 'Sett meg på ventelisten' : 'Add me to the list'}</button>
@@ -2177,7 +2047,8 @@ function renderWaitlistOffer(grid) {
       earliest: val('wlFrom') || null,
       latest: val('wlTo') || null,
       consentText: WAITLIST_CONSENT[no ? 'no' : 'en'],
-      consentSms: document.getElementById('wlConsentSms').checked,
+      // The salon sends no SMS: openings go by email only.
+      consentSms: false,
       lang: no ? 'no' : 'en',
     });
     if (error) {
@@ -2188,8 +2059,8 @@ function renderWaitlistOffer(grid) {
     document.getElementById('waitlistForm').innerHTML = `
       <p class="waitlist-done"><i class="fa-solid fa-check"></i>
         ${no
-          ? 'Du står på ventelisten. Vi sier fra så snart noe blir ledig.'
-          : 'You are on the list. We will tell you as soon as something opens up.'}</p>`;
+          ? 'Du står på ventelisten. Vi sender deg en e-post så snart noe blir ledig.'
+          : 'You are on the list. We will email you as soon as something opens up.'}</p>`;
   });
 }
 
@@ -2469,7 +2340,19 @@ async function confirmBooking() {
   }
   const btn = document.getElementById('confirmBtn');
   btn.disabled = true;
-  btn.textContent = 'Booking…';
+  btn.textContent = lang() === 'no' ? 'Bestiller…' : 'Booking…';
+
+  // She already has an appointment coming up: is she sure, and should the
+  // other one go? More than one is fine. Never blocks the booking: if the
+  // check fails, she books as normal.
+  const other = await askAboutOtherBooking();
+  if (other === 'back') {
+    btn.disabled = false;
+    btn.textContent = lang() === 'no' ? 'Bekreft bestilling' : 'Confirm Booking';
+    return;
+  }
+  state.cancelOther = other === 'replace';
+
   try {
     // Add-ons travel as ids, not as text smuggled into `notes` —
     // book_appointment re-validates each one against the service's offer
@@ -2515,6 +2398,10 @@ async function confirmBooking() {
         : 'Keep the reference below.';
     }
     wireIcsDownload(data);
+    // Her yes to offers by email, kept with the booking. A failure here must
+    // never spoil the booking she has just made, so it is not waited for.
+    if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
+    showOtherBookingNote();
     showPanel('success');
   } catch (e) {
     const msg = (e && e.message) || 'Something went wrong confirming your booking.';
@@ -2527,8 +2414,122 @@ async function confirmBooking() {
     }
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Confirm Booking';
+    btn.textContent = lang() === 'no' ? 'Bekreft bestilling' : 'Confirm Booking';
   }
+}
+
+// ── ANOTHER APPOINTMENT ALREADY BOOKED ──
+// Before booking, the page asks the database only whether this email AND
+// phone number already have an appointment coming up: yes or no, never when
+// or for what (has_upcoming_booking, 0069). If yes, she is asked whether she
+// is sure. She may keep both - more than one is fine - or have the other one
+// cancelled. Cancelling is never done from here: anyone who knows someone's
+// email and phone number could do that to them. Instead she is emailed her
+// links (request_booking_links), to the address on the booking, and cancels
+// the other one from there with one press.
+const OTHER_COPY = {
+  en: {
+    title: 'You already have an appointment with us',
+    body: 'Are you sure you want to book another one? You are welcome to have more than one. If this one replaces the other, we can help you cancel it.',
+    both: 'Yes, keep both',
+    replace: 'Book this one, cancel the other',
+    replaceHint: 'We will email you a link to cancel the other one.',
+    back: 'Go back',
+    note: '<strong>Cancelling your other appointment</strong> We have emailed you a link to each of your appointments. Open the one for your other appointment and press Cancel. No access to your email? Message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
+    noteFailed: '<strong>Cancelling your other appointment</strong> Use the link in the email you got when you booked it, or message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a> and we will cancel it for you.',
+  },
+  no: {
+    title: 'Du har allerede en time hos oss',
+    body: 'Er du sikker på at du vil bestille en til? Du kan gjerne ha mer enn én. Skal denne erstatte den andre, hjelper vi deg å avbestille den.',
+    both: 'Ja, behold begge',
+    replace: 'Bestill denne, avbestill den andre',
+    replaceHint: 'Vi sender deg en lenke på e-post for å avbestille den andre.',
+    back: 'Gå tilbake',
+    note: '<strong>Avbestille den andre timen</strong> Vi har sendt deg en lenke til hver av timene dine på e-post. Åpne lenken til den andre timen og trykk Avbestill. Har du ikke tilgang til e-posten? Send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
+    noteFailed: '<strong>Avbestille den andre timen</strong> Bruk lenken i e-posten du fikk da du bestilte den, eller send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>, så avbestiller vi for deg.',
+  },
+};
+
+/** 'none' (no other appointment, or the check did not answer), 'both',
+ *  'replace' or 'back'. */
+async function askAboutOtherBooking() {
+  let has = false;
+  try {
+    const res = await Promise.race([
+      hasUpcomingBooking(state.email, state.phone),
+      new Promise((resolve) => setTimeout(() => resolve({ data: false }), 5000)),
+    ]);
+    has = !res.error && res.data === true;
+  } catch (e) { has = false; }
+  if (!has) return 'none';
+
+  const c = OTHER_COPY[lang() === 'no' ? 'no' : 'en'];
+  const opener = document.activeElement;
+  const wrap = document.createElement('div');
+  wrap.className = 'other-booking-modal';
+  wrap.innerHTML = `
+    <div class="other-booking-box" role="dialog" aria-modal="true" aria-labelledby="otherBookingTitle" aria-describedby="otherBookingBody">
+      <span class="other-booking-icon"><i class="fa-regular fa-calendar-check"></i></span>
+      <h3 id="otherBookingTitle">${c.title}</h3>
+      <p id="otherBookingBody">${c.body}</p>
+      <div class="other-booking-actions">
+        <button type="button" class="wizard-btn wizard-btn-next" data-other="both">${c.both}</button>
+        <button type="button" class="wizard-btn wizard-btn-back" data-other="replace">${c.replace}</button>
+        <span class="other-booking-hint">${c.replaceHint}</span>
+        <button type="button" class="other-booking-back" data-other="back">${c.back}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('other-booking-open');
+  const buttons = Array.from(wrap.querySelectorAll('button'));
+  buttons[0].focus();
+
+  return new Promise((resolve) => {
+    const close = (answer) => {
+      document.removeEventListener('keydown', onKey, true);
+      wrap.remove();
+      document.body.classList.remove('other-booking-open');
+      if (opener && opener.focus) opener.focus();
+      resolve(answer);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close('back'); return; }
+      if (e.key !== 'Tab') return;
+      // Keep the keyboard inside the question until it is answered.
+      const i = buttons.indexOf(document.activeElement);
+      const next = e.shiftKey ? (i <= 0 ? buttons.length - 1 : i - 1) : (i === buttons.length - 1 ? 0 : i + 1);
+      e.preventDefault();
+      buttons[next].focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) { close('back'); return; }
+      const b = e.target.closest('[data-other]');
+      if (b) close(b.dataset.other);
+    });
+  });
+}
+
+/** After booking: if she chose to cancel the other one, send her links and
+ *  say how. */
+async function showOtherBookingNote() {
+  const old = document.getElementById('otherBookingNote');
+  if (old) old.remove();
+  if (!state.cancelOther) return;
+  state.cancelOther = false;
+  const ref = document.getElementById('successRef');
+  if (!ref) return;
+  const c = OTHER_COPY[lang() === 'no' ? 'no' : 'en'];
+  const note = document.createElement('div');
+  note.id = 'otherBookingNote';
+  note.className = 'notice-pending other-booking-note';
+  note.setAttribute('role', 'status');
+  note.innerHTML = `<p>${c.note}</p>`;
+  ref.insertAdjacentElement('afterend', note);
+  // The links email lists every appointment she has coming up, this new one
+  // included. If it cannot be sent, say what to do instead.
+  const { error } = await requestBookingLinks(state.email, lang()).catch(() => ({ error: {} }));
+  if (error) note.innerHTML = `<p>${c.noteFailed}</p>`;
 }
 
 function wireIcsDownload(booking) {
@@ -2582,30 +2583,17 @@ function updateStickyBar() {
     stickyNextBtn.hidden = true;
     stickyExternalLink.hidden = false;
     stickyExternalLink.href = svc.external_booking_url;
-    stickyExternalLink.textContent = svc.external_booking_label || (lang() === 'no' ? 'Bestill direkte' : 'Book directly');
+    stickyExternalLink.textContent = externalLabel(svc);
   } else {
-    const waitingOnExtensions = isExtensionsBooking(svc) && !state.extensionsEarliest;
-    if (waitingOnExtensions) {
-      // stickyNextBtn calling a disabled next1.click() is a silent no-op -
-      // calling .click() on a disabled button does nothing, not even firing
-      // the listener - so tapping "Continue" here looked completely normal
-      // and did nothing at all, with no greyed-out state to suggest why.
-      // Disabled in step with the real button now, and the meta line says
-      // what next1Hint says beside the button she has not scrolled to yet.
-      document.getElementById('stickyMeta').textContent = lang() === 'no'
-        ? 'Finn bestillingen din over for å fortsette'
-        : 'Find your order above to continue';
-    } else {
-      const total = expectedTotal();
-      const parts = [`${effectiveDuration()} min`, totalLabel(total)];
-      if (state.addons.length) {
-        parts.push(state.addons.length === 1
-          ? (lang() === 'no' ? '1 tillegg' : '1 add-on')
-          : `${state.addons.length} ${lang() === 'no' ? 'tillegg' : 'add-ons'}`);
-      }
-      document.getElementById('stickyMeta').textContent = parts.join(' · ');
+    const total = expectedTotal();
+    const parts = [`${effectiveDuration()} min`, totalLabel(total)];
+    if (state.addons.length) {
+      parts.push(state.addons.length === 1
+        ? (lang() === 'no' ? '1 tillegg' : '1 add-on')
+        : `${state.addons.length} ${lang() === 'no' ? 'tillegg' : 'add-ons'}`);
     }
-    stickyNextBtn.disabled = waitingOnExtensions;
+    document.getElementById('stickyMeta').textContent = parts.join(' · ');
+    stickyNextBtn.disabled = false;
     stickyNextBtn.hidden = false;
     stickyExternalLink.hidden = true;
   }
@@ -2645,24 +2633,7 @@ document.getElementById('next2').addEventListener('click', () => {
   loadCalendarAvailability({ allowAutoAdvance: true });
   if (state.date) generateSlots();
 });
-// ── THE NUMBER THAT UNLOCKED THE CALENDAR IS THE NUMBER SHE BOOKS WITH ──
-//
-// The extensions lookup in step 1 takes a phone and an email and stores them
-// on state, but step 4 asked for both again from blank fields and overwrote
-// state with whatever was typed there. Give a second number - a work mobile,
-// a partner's, or the same one typed with a different country prefix that
-// changes the last eight digits - and extensions_booking_block finds no
-// order for it and refuses the booking at the final step. That is exactly
-// the last-step refusal migration 0034 built the lookup to prevent, arrived
-// at by a different road.
-//
-// Only fills what is empty, so it is a starting point and never a correction
-// of something she has deliberately typed.
 document.getElementById('next3').addEventListener('click', () => {
-  const phone = document.getElementById('custPhone');
-  const email = document.getElementById('custEmail');
-  if (phone && !phone.value.trim() && state.phone) phone.value = state.phone;
-  if (email && !email.value.trim() && state.email) email.value = state.email;
   // The phone rules are fetched while she types her name, not when she presses Next.
   preloadPhoneCheck();
   showPanel('4');
@@ -2690,7 +2661,10 @@ document.getElementById('next4').addEventListener('click', async function onDeta
   // Optional, and stored bare: @ and a pasted profile URL are both stripped
   // server-side, so she can type it however she has it to hand.
   const instagram = (document.getElementById('custInstagram') || {}).value?.trim() || '';
-  const smsConsent = !!(document.getElementById('custSmsConsent') || {}).checked;
+  // The salon sends no texts, so nobody is asked to agree to any. Offers and
+  // events go by email, and only to someone who ticked the box for them.
+  const smsConsent = false;
+  const emailOffers = !!(document.getElementById('custEmailOffers') || {}).checked;
 
   if (!firstName || !lastName) { showError('Please give both your first and last name.'); return; }
   if (!email || !phone) { showError('Please fill in your email and phone.'); return; }
@@ -2730,6 +2704,7 @@ document.getElementById('next4').addEventListener('click', async function onDeta
   state.name = name; state.email = email; state.phone = phone; state.notes = notes;
   state.firstName = firstName; state.lastName = lastName; state.instagram = instagram;
   state.smsConsent = smsConsent;
+  state.emailOffers = emailOffers;
 
   // A gated client is told here, not at the last step. She has given her phone
   // number, which is the first moment we can know — and being turned away after
@@ -2771,6 +2746,11 @@ function showMustCallNotice() {
 document.getElementById('confirmBtn').addEventListener('click', confirmBooking);
 document.querySelectorAll('[data-back]').forEach((btn) => {
   btn.addEventListener('click', () => showPanel(btn.dataset.back));
+});
+document.querySelectorAll('.wizard-step-dot').forEach((dot) => {
+  dot.addEventListener('click', () => {
+    if (dot.classList.contains('done')) showPanel(dot.dataset.step);
+  });
 });
 
 function applyNotesPlaceholder() {

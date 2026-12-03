@@ -10,11 +10,11 @@ const FALLBACK_STAFF = [
   { name: 'Hassan K.', role: 'Founder & Master Stylist', role_no: 'Grunnlegger & Mesterstylisten',
     bio: '25+ years of luxury experience across Oslo and Lebanon. A master of balayage and extensions, with an expert touch across every discipline.',
     bio_no: '25+ års luksuserfaring fra Oslo og Libanon. En mester innen balayage og extensions.',
-    photo_url: './html/Pics/Team/Hassan.jpeg', instagram: 'https://www.instagram.com/studioserena.hair?igsh=YnZhMmU2ZDRhNDI2&utm_source=qr', bookable: true },
+    photo_url: './html/Pics/Team/Hassan.jpeg', instagram: 'https://www.instagram.com/studioserena.hair', bookable: true },
   { name: 'Kani M.', role: 'Senior Stylist & Makeup Artist', role_no: 'Senior Stylisten & Makeup Artist',
     bio: '8+ years of experience. Specialist in balayage, bridal artistry, makeup, and styling for all-including hijabis.',
     bio_no: '8+ års erfaring. Spesialist på balayage, brudestyling, makeup, og styling for alle.',
-    photo_url: './html/Pics/Team/Kani.jpeg', instagram: 'https://www.instagram.com/hairgasmofficial?igsh=b3poaWo2dTZwOXo4', bookable: true },
+    photo_url: './html/Pics/Team/Kani.jpeg', instagram: 'https://www.instagram.com/hairgasmofficial', bookable: true },
   // No photo by his own choice: the card shows his initial.
   { name: 'Hadi Z.', role: 'Senior Stylist', role_no: 'Seniorstylist',
     bio: '20 years of experience. A talented stylist in colour, haircuts, toners and blow-dries.',
@@ -23,10 +23,10 @@ const FALLBACK_STAFF = [
   { name: 'Taniya S.', role: 'Keratin & Hair Treatment Specialist', role_no: 'Keratin & Hårbehandlingsspesialist',
     bio: 'Extensive luxury experience. A highly talented specialist in Keratin and restorative hair treatments for all clients-including hijabis.',
     bio_no: 'Omfattende luksuserfaring. En svært talentfull spesialist på Keratin og gjenoppbyggende hårbehandlinger.',
-    photo_url: './html/Pics/Team/Taniya.jpeg', instagram: 'https://www.instagram.com/lavellaprofessional?igsh=Y2MxZTh6eGZvNTFu',
+    photo_url: './html/Pics/Team/Taniya.jpeg', instagram: 'https://www.instagram.com/lavellaprofessional',
     // Keratin and Hair Botox are booked with Taniya directly over Instagram,
     // not through the wizard — same hand-off Pati has for nails via Timma.
-    bookable: false, external_booking_url: 'https://www.instagram.com/lavellaprofessional?igsh=Y2MxZTh6eGZvNTFu',
+    bookable: false, external_booking_url: 'https://www.instagram.com/lavellaprofessional',
     external_booking_label: 'Book on Instagram' },
   { name: 'Pati', role: 'Nail Artist', role_no: 'Neglekunstner',
     // One paragraph, and it is the whole thing - no dialog, nothing hidden
@@ -34,7 +34,7 @@ const FALLBACK_STAFF = [
     // cut down to it.
     bio: 'With over 10 years in the nail industry, I create beautiful, precise and long-lasting nails tailored to each client. My certifications cover gel manicure, nail extensions, nail art and design, e-file technique, and hygiene and safety standards. For me it is not only about the result: it is precision, quality, and every client leaving feeling well looked after.',
     bio_no: 'Med over 10 års erfaring i neglebransjen skaper jeg vakre, presise og holdbare negler tilpasset hver kunde. Sertifiseringene mine omfatter gelemanikyr, neglforlengelse, neglekunst og design, e-fil-teknikk samt hygiene- og sikkerhetsstandarder. For meg handler det ikke bare om resultatet: det er presisjon, kvalitet, og at hver kunde går herfra godt ivaretatt.',
-    photo_url: './html/Pics/Team/Pati.jpeg', instagram: 'https://www.instagram.com/studio.serena.nailsbypati?igsh=amFoY2Y2bTAzbTZq',
+    photo_url: './html/Pics/Team/Pati.jpeg', instagram: 'https://www.instagram.com/studio.serena.nailsbypati',
     bookable: false, external_booking_url: 'https://timma.no/salong/patrycja-neglebar' },
   { name: 'Heba K.', role: 'Creative Lead & Communications', role_no: 'Creative Lead & Kommunikasjon',
     bio: 'Specializing in digital artistry and high-end client relations. The architect of our online world and the voice behind every appointment.',
@@ -64,7 +64,7 @@ function cardHtml(member) {
   } else if (member.message_url) {
     cta = `<a href="${member.message_url}" class="btn-book-now team-card-cta" target="_blank" rel="noopener noreferrer"><i class="fa-regular fa-comment-dots"></i><span>Message ${member.name.split(' ')[0]}</span></a>`;
   } else if (member.bookable) {
-    cta = `<a href="/book.html" class="btn-book-now team-card-cta"><i class="fa-regular fa-calendar-check"></i><span>Book with ${member.name.split(' ')[0]}</span></a>`;
+    cta = `<a href="/book" class="btn-book-now team-card-cta"><i class="fa-regular fa-calendar-check"></i><span>Book with ${member.name.split(' ')[0]}</span></a>`;
   }
   const initial = member.name.trim().charAt(0).toUpperCase();
   const photoInner = member.photo_url
@@ -155,7 +155,7 @@ function openBio(name) {
   if (m.instagram) html += `<a href="${m.instagram}" class="team-card-social" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram"></i></a>`;
   if (m.external_booking_url) html += `<a href="${m.external_booking_url}" class="btn-book-now" target="_blank" rel="noopener noreferrer"><i class="fa-regular fa-calendar-check"></i><span>${m.external_booking_label || 'Book on Timma'}</span></a>`;
   else if (m.message_url) html += `<a href="${m.message_url}" class="btn-book-now" target="_blank" rel="noopener noreferrer"><i class="fa-regular fa-comment-dots"></i><span>Message ${m.name.split(' ')[0]}</span></a>`;
-  else if (m.bookable) html += `<a href="/book.html" class="btn-book-now"><i class="fa-regular fa-calendar-check"></i><span>Book with ${m.name.split(' ')[0]}</span></a>`;
+  else if (m.bookable) html += `<a href="/book" class="btn-book-now"><i class="fa-regular fa-calendar-check"></i><span>Book with ${m.name.split(' ')[0]}</span></a>`;
   links.innerHTML = html;
 
   modal.hidden = false;
@@ -182,7 +182,7 @@ function featuredCardHtml(member) {
   } else if (member.message_url) {
     cta = `<a href="${member.message_url}" class="btn-book-now team-card-cta" target="_blank" rel="noopener noreferrer"><i class="fa-regular fa-comment-dots"></i><span>Message ${member.name.split(' ')[0]}</span></a>`;
   } else if (member.bookable) {
-    cta = `<a href="/book.html" class="btn-book-now team-card-cta"><i class="fa-regular fa-calendar-check"></i><span>Book with ${member.name.split(' ')[0]}</span></a>`;
+    cta = `<a href="/book" class="btn-book-now team-card-cta"><i class="fa-regular fa-calendar-check"></i><span>Book with ${member.name.split(' ')[0]}</span></a>`;
   }
   const initial = member.name.trim().charAt(0).toUpperCase();
   const photoInner = member.photo_url
@@ -239,7 +239,9 @@ async function init() {
   try {
     const { data, error } = await fetchBookableStaff();
     if (error || !data || !data.length) throw error || new Error('no staff yet');
-    render(data);
+    // Instagram links without the share-sheet tracking tags (?igsh=...).
+    const clean = (u) => (String(u || '').startsWith('https://www.instagram.com/') ? String(u).split('?')[0] : u);
+    render(data.map((m) => ({ ...m, instagram: clean(m.instagram), external_booking_url: clean(m.external_booking_url) })));
   } catch (e) {
     render(FALLBACK_STAFF);
   }

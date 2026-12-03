@@ -53,8 +53,8 @@
     { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday"], "opens": "11:00", "closes": "17:30" }
   ],
   "sameAs": [
-    "https://www.instagram.com/studioserena.hair?igsh=YnZhMmU2ZDRhNDI2&utm_source=qr",
-    "https://www.facebook.com/share/18R2DrppcX/?mibextid=wwXIfr",
+    "https://www.instagram.com/studioserena.hair",
+    "https://www.facebook.com/share/18R2DrppcX/",
     "https://www.tiktok.com/@studioserena.hair"
   ]
 }
@@ -73,9 +73,9 @@
     <!-- The nav, footer and cookie banner are shared snippets that js/include.js
          fetches into the page. Preloading starts those requests while the head is
          still being read, instead of after every stylesheet has arrived. -->
-    <link rel="preload" href="/partials/cookie-banner.html" as="fetch" crossorigin />
-    <link rel="preload" href="/partials/nav.html" as="fetch" crossorigin />
-    <link rel="preload" href="/partials/footer.html" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/cookie-banner" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/nav" as="fetch" crossorigin />
+    <link rel="preload" href="/partials/footer" as="fetch" crossorigin />
     <!-- Loaded as a plain stylesheet. The preload-and-swap trick relied on an
          inline onload handler, which a strict CSP refuses to run - the icons
          would simply never appear. -->
@@ -98,8 +98,8 @@
 </head>
 
 <body>
-    <div data-include="/partials/cookie-banner.html"></div>
-    <div data-include="/partials/nav.html"></div>
+    <div data-include="/partials/cookie-banner"></div>
+    <div data-include="/partials/nav"></div>
 
     <main>
         <section class="hero-section">
@@ -108,7 +108,7 @@
                     <p class="hero-card-eyebrow" data-en="Welcome to" data-no="Velkommen til">Welcome to</p>
                     <h1 class="hero-card-title">Studio<br>Serena</h1>
                     <p class="hero-card-sub" data-en="Let's book your next beauty experience." data-no="La oss bestille din neste skjønnhetsopplevelse.">Let's book your next beauty experience.</p>
-                    <a href="/book.html" class="btn-book-now hero-card-cta">
+                    <a href="/book" class="btn-book-now hero-card-cta">
                         <i class="fa-regular fa-calendar-check"></i>
                         <span data-en="Book Appointment" data-no="Bestill Time">Book Appointment</span>
                     </a>
@@ -121,7 +121,7 @@
 
         <section class="quick-tiles-section">
             <div class="quick-tiles">
-                <a href="/book.html" class="quick-tile">
+                <a href="/book" class="quick-tile">
                     <span class="quick-tile-icon"><i class="fa-regular fa-calendar-check"></i></span>
                     <span class="quick-tile-body">
                         <span class="quick-tile-label" data-en="Book Appointment" data-no="Bestill Time">Book Appointment</span>
@@ -129,7 +129,7 @@
                     </span>
                     <i class="fa-solid fa-chevron-right quick-tile-arrow"></i>
                 </a>
-                <a href="/appointments.html" class="quick-tile">
+                <a href="/appointments" class="quick-tile">
                     <span class="quick-tile-icon"><i class="fa-regular fa-user"></i></span>
                     <span class="quick-tile-body">
                         <span class="quick-tile-label" data-en="My Appointments" data-no="Mine Timer">My Appointments</span>
@@ -137,7 +137,7 @@
                     </span>
                     <i class="fa-solid fa-chevron-right quick-tile-arrow"></i>
                 </a>
-                <a href="#team" class="quick-tile">
+                <a href="/team" class="quick-tile">
                     <span class="quick-tile-icon"><i class="fa-solid fa-people-group"></i></span>
                     <span class="quick-tile-body">
                         <span class="quick-tile-label" data-en="Our Team" data-no="Vårt Team">Our Team</span>
@@ -145,7 +145,7 @@
                     </span>
                     <i class="fa-solid fa-chevron-right quick-tile-arrow"></i>
                 </a>
-                <a href="#gallery" class="quick-tile">
+                <a href="/gallery" class="quick-tile">
                     <span class="quick-tile-icon"><i class="fa-solid fa-images"></i></span>
                     <span class="quick-tile-body">
                         <span class="quick-tile-label" data-en="Gallery" data-no="Galleri">Gallery</span>
@@ -168,11 +168,11 @@
                 <span class="service-thumb service-thumb-skeleton" aria-hidden="true"><span class="service-thumb-img"></span><span class="sk-line"></span><span class="sk-line sk-mid"></span><span class="sk-line sk-short"></span></span>
             </div>
             <div class="services-cta-row">
-                <a href="/book.html" class="view-all-link">
+                <a href="/book" class="view-all-link">
                     <span data-en="View all services" data-no="Se alle tjenester">View all services</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </a>
-                <a href="/pricelist.html" class="btn-outline-taupe">
+                <a href="/pricelist" class="btn-outline-taupe">
                     <i class="fa-solid fa-tag"></i>
                     <span data-en="View price list" data-no="Se prisliste">View price list</span>
                 </a>
@@ -278,7 +278,7 @@
                     <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/keratin-and-treatments.jpg" alt="Keratin Treatment" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Keratin Treatment" data-no="Keratinbehandling">
                         Keratin Treatment
-                        <a href="https://www.instagram.com/lavellaprofessional?igsh=ZngyNHZkamFwa3J4" target="_blank" rel="noopener noreferrer" class="team-social-link gallery-ig-link"><i class="fa-brands fa-instagram"></i></a>
+                        <a href="https://www.instagram.com/lavellaprofessional" target="_blank" rel="noopener noreferrer" class="team-social-link gallery-ig-link"><i class="fa-brands fa-instagram"></i></a>
                     </div>
                 </div>
                 <div class="gallery-cat-card" data-cat="Extensions">
@@ -301,7 +301,7 @@
                     <div class="gallery-cat-img-wrap"><img src="/html/Pics/Covers/tile/nails.jpg" alt="Nails" loading="lazy" decoding="async"></div>
                     <div class="gallery-cat-label" data-en="Nails" data-no="Negler">
                         Nails
-                        <a href="https://www.instagram.com/studio.serena.nailsbypati?igsh=amFoY2Y2bTAzbTZq" target="_blank" rel="noopener noreferrer" class="team-social-link gallery-ig-link"><i class="fa-brands fa-instagram"></i></a>
+                        <a href="https://www.instagram.com/studio.serena.nailsbypati" target="_blank" rel="noopener noreferrer" class="team-social-link gallery-ig-link"><i class="fa-brands fa-instagram"></i></a>
                     </div>
                 </div>
             </div>
@@ -372,7 +372,7 @@
                 </div>
                 <div class="faq-item">
                     <button class="faq-q"><span class="faq-text" data-en="Can I cancel or change my online booking?" data-no="Kan jeg avbestille eller endre min bestilling?">Can I cancel or change my online booking?</span><span class="faq-icon">+</span></button>
-                    <div class="faq-a"><p data-en="Yes - visit My Appointments and look up your booking with the email or phone number you used when booking." data-no="Ja - gå til Mine Timer og finn din bestilling med e-posten eller telefonnummeret du brukte ved bestilling.">Yes - visit My Appointments and look up your booking with the email or phone number you used when booking.</p></div>
+                    <div class="faq-a"><p data-en="Yes - open the link in the confirmation email we sent you, where you can see your appointment or cancel it. To change the time, cancel it and book a new one. Lost the email? Go to My Appointments and we will send you a new link. No access to your email? Message us on Instagram @studioserena.hair." data-no="Ja - åpne lenken i bekreftelsen vi sendte deg på e-post, der du kan se timen eller avbestille den. Vil du ha en annen tid, avbestill og bestill en ny. Finner du ikke e-posten? Gå til Mine Timer, så sender vi deg en ny lenke. Har du ikke tilgang til e-posten? Send oss en melding på Instagram @studioserena.hair.">Yes - open the link in the confirmation email we sent you, where you can see your appointment or cancel it. To change the time, cancel it and book a new one. Lost the email? Go to My Appointments and we will send you a new link. No access to your email? Message us on Instagram @studioserena.hair.</p></div>
                 </div>
             </div>
         </section>
@@ -390,7 +390,7 @@
                     <i class="fa-solid fa-location-dot info-strip-icon"></i>
                     <div>
                         <div class="info-strip-label" data-en="Visit Us" data-no="Besøk Oss">Visit Us</div>
-                        <div class="info-strip-value"><a href="#location">Torshovgata 5H, 0476 Oslo</a></div>
+                        <div class="info-strip-value"><a href="/location">Torshovgata 5H, 0476 Oslo</a></div>
                     </div>
                 </div>
                 <div class="info-strip-item">
@@ -404,21 +404,21 @@
                     <i class="fa-brands fa-instagram info-strip-icon"></i>
                     <div>
                         <div class="info-strip-label" data-en="Follow Us" data-no="Følg Oss">Follow Us</div>
-                        <div class="info-strip-value"><a href="https://www.instagram.com/studioserena.hair?igsh=YnZhMmU2ZDRhNDI2&utm_source=qr" target="_blank" rel="noopener noreferrer">@studioserena.hair</a></div>
+                        <div class="info-strip-value"><a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a></div>
                     </div>
                 </div>
             </div>
         </section>
     </main>
 
-    <div data-include="/partials/footer.html"></div>
+    <div data-include="/partials/footer"></div>
 
     <script src="/js/include.js" async></script>
-    <script src="/js/nav.js?v=5" defer></script>
+    <script src="/js/nav.js?v=6" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
     <script src="/js/location-page.js" defer></script>
-    <script type="module" src="/js/home.js"></script>
-    <script type="module" src="/js/team.js?v=3"></script>
+    <script type="module" src="/js/home.js?v=2"></script>
+    <script type="module" src="/js/team.js?v=4"></script>
     <script type="module" src="/js/gallery-page.js?v=2"></script>
     <script src="/js/reviews-widget.js" defer></script>
 </body>

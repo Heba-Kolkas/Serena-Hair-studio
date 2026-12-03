@@ -68,6 +68,19 @@
   color: var(--taupe);
   border-color: var(--taupe);
 }
+button.wizard-step-dot {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  font-family: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  cursor: default;
+}
+button.wizard-step-dot.active { background: var(--taupe); }
+.wizard-step-dot.done { cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.wizard-step-dot.done:hover { background: rgba(181, 168, 154, 0.16); color: var(--espresso); }
+.wizard-step-dot.done:focus-visible { outline: 2px solid var(--taupe); outline-offset: 2px; }
 
 /* .wizard-panel is a <section>, which picks up the generic mobile
    "clear the fixed nav" section padding-top (5.5rem) meant for standalone
@@ -147,6 +160,16 @@
   background: linear-gradient(140deg, var(--linen), var(--warmgrey));
   color: var(--greige);
   font-size: 0.85rem;
+}
+.option-card-img-initials {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  /* The same disc the team page gives him. */
+  background: linear-gradient(135deg, var(--taupe), var(--espresso));
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 400;
 }
 .option-card-body { flex: 1; min-width: 0; }
 .option-card-title {
@@ -1193,6 +1216,84 @@ body.has-sticky-bar #back-top.visible {
   text-align: left;
 }
 .notice-pending[hidden] { display: none; }
+
+/* ── ANOTHER APPOINTMENT ALREADY BOOKED ── (js/booking.js askAboutOtherBooking) */
+body.other-booking-open { overflow: hidden; }
+.other-booking-modal {
+  position: fixed;
+  inset: 0;
+  /* Above the top bar (9500), like the gallery lightbox: the whole page dims. */
+  z-index: 9600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(40, 32, 28, 0.45);
+  animation: other-booking-in 0.18s ease-out;
+}
+@keyframes other-booking-in { from { opacity: 0; } to { opacity: 1; } }
+.other-booking-box {
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+  padding: 1.75rem 1.5rem 1.25rem;
+  border-radius: 20px;
+  background: var(--cream, #faf6ef);
+  box-shadow: 0 18px 50px rgba(40, 32, 28, 0.25);
+  text-align: center;
+}
+.other-booking-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--warmgrey, #e9e3db);
+  color: var(--espresso, #3f3632);
+  font-size: 1.2rem;
+}
+.other-booking-box h3 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.45rem;
+  font-weight: 500;
+  color: var(--espresso, #3f3632);
+  margin: 0.75rem 0 0.5rem;
+  line-height: 1.2;
+}
+.other-booking-box p {
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: var(--greige, #9f948e);
+  margin: 0 0 1.25rem;
+}
+.other-booking-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.other-booking-actions .wizard-btn { width: 100%; margin: 0; justify-content: center; }
+.other-booking-hint {
+  font-size: 0.74rem;
+  color: var(--greige, #9f948e);
+  margin-top: -0.2rem;
+}
+.other-booking-back {
+  background: none;
+  border: 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--espresso, #3f3632);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.other-booking-note { text-align: left; margin-top: 1rem; }
+.other-booking-note p { margin: 0; font-size: 0.84rem; line-height: 1.55; }
+.other-booking-note strong { display: block; margin-bottom: 0.25rem; }
+.other-booking-note a { color: inherit; }
 .notice-pending i { color: #a64a3a; margin-top: 0.15rem; flex-shrink: 0; }
 .notice-pending strong { color: #8c3b2c; font-weight: 600; }
 .notice-pending p { margin: 0.35rem 0 0; }
@@ -1253,65 +1354,26 @@ body.has-sticky-bar #back-top.visible {
 }
 .extensions-panel-link:hover { color: var(--espresso); }
 
-/* ── THE LOOKUP, FLUSH IN THE SAME CARD ──
-   No inner box: the fields sit directly on the panel so there is one
-   background and one border for the whole thing, not a card inside a card. */
-.ext-lookup { margin-top: 0.75rem; }
-.ext-lookup-intro { margin: 0 0 0.6rem; font-size: 0.79rem; color: var(--espresso); }
 /* The deposit terms. Money she does not get back is the one line here she
    must not skim past, so it carries a rule and a heavier weight - but it
-   stays in the panel's own gold rather than becoming a red warning box.
-   Nothing is going wrong; this is simply a term of the sale, and dressing
-   it as an alarm would misrepresent it in both directions. */
-.ext-lookup-deposit {
-  margin: 0 0 0.7rem;
+   stays in the panel's own gold rather than becoming a red warning box. */
+.extensions-panel-deposit {
+  margin: 0.6rem 0 0;
   padding-left: 0.7rem;
   border-left: 2px solid rgba(201, 169, 110, 0.55);
   font-size: 0.79rem;
   font-weight: 600;
   color: var(--espresso);
 }
-.ext-lookup-fields {
+/* Extensions start on Instagram: the way forward from the card. */
+.extensions-ig-btn {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-}
-/* Frosted like every other input in this wizard (see .form-row on the
-   details step), so this reads as part of the same form rather than a
-   plain-HTML widget dropped into a styled page. */
-.ext-lookup-fields input {
-  flex: 1 1 9rem;
-  min-width: 0;
-  padding: 0.7rem 0.9rem;
-  border: 1px solid rgba(255,255,255,0.6);
-  border-radius: 12px;
-  background: rgba(255,255,255,0.45);
-  /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
-  box-shadow: 0 4px 14px rgba(44,36,32,0.04);
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  color: var(--espresso);
-}
-.ext-lookup-fields input::placeholder { color: var(--greige); }
-.ext-lookup-fields input:focus-visible { outline: none; border-color: var(--taupe); }
-/* The site's own pill button, at the size this card calls for - full width
-   below the fields on a phone, sitting beside them once there's room, rather
-   than a flat rectangle in a different shape language from every other
-   button on the page. */
-.ext-lookup-fields .wizard-btn {
-  flex: 1 1 100%;
-  margin-left: 0;
+  width: fit-content;
+  margin: 0.9rem 0 0;
   padding: 0.7rem 1.4rem;
 }
-@media (min-width: 460px) {
-  .ext-lookup-fields .wizard-btn { flex: 0 0 auto; }
-}
-.ext-lookup-fields .wizard-btn:disabled { opacity: 0.55; cursor: default; }
-.ext-lookup-result { margin: 0.6rem 0 0; font-size: 0.8rem; font-weight: 500; }
-/* Colour carries the answer, but never alone - the message says it in words
-   too, for anyone who cannot tell the two apart. */
-.ext-lookup-result.ok  { color: #3B7355; }
-.ext-lookup-result.bad { color: #A8503C; }
+.extensions-ig-btn i { font-size: 1.05em; letter-spacing: 0; }
+.extensions-ig-btn + .extensions-panel-link { display: block; margin-top: 0.6rem; }
 
 /* ── CATEGORY HEADING PHOTO ──
    Circular, beside the group heading. The same image appears smaller inside

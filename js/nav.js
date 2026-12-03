@@ -172,14 +172,11 @@ function initChrome() {
   const langBtnMob = document.getElementById('langToggleMob');
   if (langBtnMob) langBtnMob.addEventListener('click', () => { if (langBtn) langBtn.click(); });
 
-  // Highlight current page in nav
-  const here = location.pathname.replace(/\/index\.html$/, '/').replace(/\/$/, '/index.html') || '/index.html';
-  document.querySelectorAll('.nav-links a, .mobile-menu a').forEach((a) => {
-    const href = a.getAttribute('href');
-    if (href && (href === here || (here === '/index.html' && href === '/index.html'))) {
-      a.classList.add('nav-active');
-    }
-  });
+  // Highlight current page in nav. "here" is the page's own address: "/" for
+  // home, /team and the like for a home-page section, and only the first part
+  // otherwise, so /book/haircut-wash-blowdry still lights Services and a
+  // private /appointments/<code> link still counts as My Appointments.
+  markActive(currentPlace());
 
   // Bell dot: lit up if the last "My Appointments" lookup this session found
   // an upcoming booking. Set by js/appointments.js — no extra query per page.
@@ -190,9 +187,9 @@ function initChrome() {
 
   // On "My appointments" itself the bell pointed at the page already open, so
   // pressing it only reloaded it and looked like a dead button. Show it as
-  // the current page instead, and take the visitor to the lookup form.
+  // the current page instead, and take the visitor to the top of it.
   const bell = document.getElementById('navBell');
-  if (bell && here === '/appointments.html') {
+  if (bell && currentPlace() === '/appointments') {
     bell.classList.add('is-current');
     bell.setAttribute('aria-current', 'page');
     bell.addEventListener('click', (e) => {
@@ -205,6 +202,92 @@ function initChrome() {
 
   applyLang(); // re-apply now that nav/footer text nodes with data-en exist
 }
+
+// ── HOME-PAGE SECTIONS AT THEIR OWN ADDRESSES ──
+// /team, /gallery, /reviews, /location and /faq are the home page, opened at
+// that section (vercel.json shows the home page at each of them). On the home
+// page itself the links scroll there and change the address without loading
+// the page again; from any other page they are ordinary links.
+const SECTIONS = ['team', 'gallery', 'reviews', 'location', 'faq'];
+
+function sectionOf(p) {
+  const m = /^\/([a-z]+)\/?$/.exec(p || '');
+  return m && SECTIONS.includes(m[1]) ? m[1] : null;
+}
+
+function currentPlace() {
+  const p = location.pathname.replace(/\.html$/, '').replace(/\/index$/, '/');
+  if (p === '/' || p === '') return '/';
+  const sec = sectionOf(p);
+  return sec ? '/' + sec : '/' + p.split('/')[1];
+}
+
+function markActive(here) {
+  document.querySelectorAll('.nav-links a, .mobile-menu a').forEach((a) => {
+    a.classList.toggle('nav-active', a.getAttribute('href') === here);
+  });
+}
+
+function onHomePage() { return !!document.getElementById(SECTIONS[0]); }
+
+// The section starts right under the fixed nav bar. Worked out here rather
+// than left to scrollIntoView, where the page's scroll-padding and the
+// sections' scroll-margin add up to a gap of empty page above it.
+function goToSection(sec, smooth) {
+  const el = document.getElementById(sec);
+  if (!el) return;
+  const nav = document.getElementById('navbar');
+  const navH = nav ? nav.getBoundingClientRect().height : 0;
+  const y = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - navH));
+  window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'instant' });
+}
+
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a[href]');
+  if (!a || a.target === '_blank' || !onHomePage()) return;
+  const href = a.getAttribute('href');
+  const sec = sectionOf(href);
+  if (!sec && href !== '/') return;
+  e.preventDefault();
+  if (sec) goToSection(sec, true);
+  else window.scrollTo({ top: 0, behavior: 'smooth' });
+  const to = sec ? '/' + sec : '/';
+  if (location.pathname !== to) history.pushState(null, '', to);
+  markActive(to);
+});
+
+// Back and forward between sections: the browser puts the scroll back, and
+// the nav follows the address.
+window.addEventListener('popstate', () => { if (onHomePage()) markActive(currentPlace()); });
+
+// Opened at /team and the like: go to that section. Once the page has loaded
+// and again when the preloader lifts, since photos above it change where it is.
+// An old link with #team in it gets the clean address instead.
+(() => {
+  const legacy = sectionOf('/' + location.hash.replace(/^#/, ''));
+  if (legacy && (location.pathname === '/' || location.pathname === '/index.html')) {
+    history.replaceState(null, '', '/' + legacy);
+  }
+  const sec = sectionOf(location.pathname);
+  if (!sec) return;
+  // Never pull the page back once the visitor has started scrolling it.
+  let moved = false;
+  ['wheel', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, () => { moved = true; }, { once: true, passive: true }));
+  const go = () => { if (!moved && location.pathname === '/' + sec) goToSection(sec, false); };
+  document.addEventListener('partials:loaded', go);
+  window.addEventListener('load', () => {
+    go();
+    // Photos and reviews arriving above the section move it: follow it for a
+    // moment, until the visitor scrolls herself.
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => go());
+      ro.observe(document.body);
+      setTimeout(() => ro.disconnect(), 2500);
+    }
+    setTimeout(go, 700);
+  });
+})();
 
 if (document.querySelector('[data-include]')) {
   document.addEventListener('partials:loaded', initChrome);

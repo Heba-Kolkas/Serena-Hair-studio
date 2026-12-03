@@ -1,4 +1,27 @@
 {
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/:section(team|gallery|reviews|location|faq)",
+      "destination": "/"
+    },
+    {
+      "source": "/book/:service",
+      "destination": "/book"
+    },
+    {
+      "source": "/appointments/:code",
+      "destination": "/appointments"
+    },
+    {
+      "source": "/waitlist-leave/:code",
+      "destination": "/waitlist-leave"
+    },
+    {
+      "source": "/pricelist/sign",
+      "destination": "/pricelist"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -26,6 +49,23 @@
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co; frame-src https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+        }
+      ]
+    },
+    {
+      "source": "/(appointments|waitlist-leave)/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
         }
       ]
     }
