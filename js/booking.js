@@ -669,16 +669,24 @@ async function loadServices() {
     if (svc.category === 'Consultation') svc.consultationRule = true;
   });
   // Extensions are arranged over Instagram (migration 0067): the cards stay,
-  // with their prices, and hand off the way Keratin does; the extensions
-  // add-on is not offered on a colour. The salon books the fitting itself
-  // from the staff panel, and the database refuses one booked online.
+  // with their prices, and hand off the way Keratin does. The extensions
+  // add-on stays on the colours too; ticking it turns the way forward into
+  // Instagram (see hasExtensionsAddon). The salon books the appointment
+  // itself from the staff panel, and the database refuses one booked online.
   data.forEach((svc) => {
     if (svc.category === 'Hair Extensions') {
       svc.external_booking_url = SALON_INSTAGRAM_URL;
       svc.instagramOnly = true;
     }
-    if (svc.addons) svc.addons = svc.addons.filter((a) => a.exclusive_group !== 'extensions');
   });
+  // Keratin Treatment and Hair Botox are Taniya's, booked on her Instagram
+  // (0070 puts them in the database). Until they are there, the page adds
+  // the two cards itself, so they are on the list either way.
+  if (data !== FALLBACK_SERVICES && !data.some(isTaniyas)) {
+    const taniya = FALLBACK_SERVICES.filter(isTaniyas).map((svc) => ({ ...svc, addons: [] }));
+    const at = data.findIndex((svc) => svc.category === 'Consultation');
+    data = at < 0 ? data.concat(taniya) : [...data.slice(0, at), ...taniya, ...data.slice(at)];
+  }
   state.services = data;
   renderServices();
   if (pathSlug || preselect) {
@@ -833,6 +841,7 @@ function renderServices() {
       state.addons = Array.from(
         document.querySelectorAll(`.combo-chip[data-service-id="${svc.id}"].active`)
       ).map((c) => offered.find((a) => String(a.id) === c.dataset.addonId)).filter(Boolean);
+      renderExternalNotice(svc);     // extensions on a colour: continue on Instagram
       updateNext1(svc);              // adding or removing one changes the answer
       updateStickyBar(); // duration and total both move with the add-ons
     });
@@ -922,9 +931,14 @@ function selectService(svc) {
 function renderExternalNotice(svc) {
   const existing = document.getElementById('externalNotice');
   if (existing) existing.remove();
-  if (!svc.external_booking_url) return;
   const card = document.querySelector(`#serviceGroups .option-card-wrap[data-service-id="${svc.id}"]`);
   if (!card) return;
+  if (!svc.external_booking_url) {
+    // A colour with extensions added: the extensions part starts on
+    // Instagram, so the whole booking continues there.
+    if (hasExtensionsAddon()) card.appendChild(extensionsInstagramNotice(EXT_ADDON_HANDOFF, externalLabel(EXT_ADDON_HANDOFF)));
+    return;
+  }
   const label = externalLabel(svc);
   if (svc.instagramOnly) {
     card.appendChild(extensionsInstagramNotice(svc, label));
@@ -953,6 +967,19 @@ function externalLabel(svc) {
   return svc.external_booking_label || (lang() === 'no' ? 'Bestill direkte' : 'Book directly');
 }
 
+// Extensions ticked as an add-on on a colour. Not booked here: like the
+// extensions cards, the client continues on the salon's Instagram.
+const EXT_ADDON_HANDOFF = { instagramOnly: true, external_booking_url: SALON_INSTAGRAM_URL };
+function hasExtensionsAddon() {
+  return (state.addons || []).some((a) => a.exclusive_group === 'extensions');
+}
+/** Where step 1 goes instead of the next step, if anywhere. */
+function handoffFor(svc) {
+  if (!svc) return null;
+  if (svc.external_booking_url) return svc;
+  return hasExtensionsAddon() ? EXT_ADDON_HANDOFF : null;
+}
+
 // Keratin and Hair Botox: the only services that go to Taniya's Instagram.
 function isTaniyas(svc) {
   return /instagram\.com\/lavellaprofessional/.test(svc.external_booking_url || '');
@@ -962,12 +989,12 @@ function isTaniyas(svc) {
 // message on Instagram, or a call.
 const EXT_IG_COPY = {
   en: {
-    lead: '<em>Extensions are booked on Instagram.</em> They start with a consultation, where we match your colour, order your hair and take a deposit. Send us a message and we will set up your consultation and book your appointment with you.',
+    lead: '<em>Extensions are arranged on Instagram.</em> Send us a message to set up your consultation, where we match your colour, order your hair and take a deposit. When your hair has arrived, send us a message on Instagram and we will book your appointment for you.',
     deposit: 'The deposit is non-refundable. It pays for hair ordered in your colour, which we cannot use for anyone else.',
     call: 'Or call us on +47 45 39 76 31',
   },
   no: {
-    lead: '<em>Extensions bookes på Instagram.</em> Det starter med en konsultasjon, der vi matcher fargen din, bestiller håret og tar et depositum. Send oss en melding, så avtaler vi konsultasjon og time med deg.',
+    lead: '<em>Extensions avtales på Instagram.</em> Send oss en melding for å avtale konsultasjon, der vi matcher fargen din, bestiller håret og tar et depositum. Når håret har kommet, sender du oss en melding på Instagram, så booker vi timen for deg.',
     deposit: 'Depositumet refunderes ikke. Det betaler for hår bestilt i din farge, som vi ikke kan bruke til noen andre.',
     call: 'Eller ring oss på +47 45 39 76 31',
   },
@@ -979,7 +1006,6 @@ function extensionsInstagramNotice(svc, label) {
   el.id = 'externalNotice';
   el.className = 'extensions-panel';
   el.innerHTML = `
-    <p class="extensions-panel-quality">${EXTENSIONS_QUALITY[no ? 'no' : 'en']}</p>
     <div class="extensions-panel-request">
       <p class="extensions-panel-lead">${c.lead}</p>
       <p class="extensions-panel-deposit">${c.deposit}</p>
@@ -996,10 +1022,17 @@ function extensionsInstagramNotice(svc, label) {
 function updateNext1(svc) {
   const btn = document.getElementById('next1');
   if (!btn || !svc) return;
-  btn.disabled = !!svc.external_booking_url;
+  btn.disabled = !!handoffFor(svc);
 
   const hint = document.getElementById('next1Hint');
-  if (hint) { hint.textContent = ''; hint.onclick = null; }
+  if (hint) {
+    hint.onclick = null;
+    hint.textContent = (!svc.external_booking_url && hasExtensionsAddon())
+      ? (lang() === 'no'
+        ? 'Med extensions fortsetter du på Instagram. Fjern extensions for å bestille bare fargen her.'
+        : 'With extensions, you continue on Instagram. Untick extensions to book just the colour here.')
+      : '';
+  }
 
   // The sticky "Continue" at the foot of the screen makes exactly the same
   // promise as the real button, so it has to agree with it - called here
@@ -1059,25 +1092,6 @@ function needsConfirmation(svc) {
   if (svc && (svc.requiresConsultation || svc.requires_confirmation)) return true;
   return (state.addons || []).some((a) => a.requires_confirmation || a.exclusive_group === 'extensions');
 }
-
-// What the hair actually is. Clients comparing prices between salons have no
-// way to tell double-drawn Remy from the cheap alternative, and the difference
-// is most of why the price is what it is — so it is said plainly at the moment
-// they are looking at the price, not buried on another page.
-const EXTENSIONS_QUALITY = {
-  en: 'Our extensions are made from <strong>100% premium Remy human hair</strong>, carefully selected '
-    + 'to ensure the highest quality. Each piece is <strong>double drawn</strong>, meaning the thickness '
-    + 'is consistent from the top all the way to the ends - no thin, wispy tips. This gives you a '
-    + 'fuller, more luxurious look that blends seamlessly with your natural hair. Because it is Remy '
-    + 'hair, the cuticles remain intact and aligned, so it stays smooth, shiny and tangle-free with '
-    + 'the right care.',
-  no: 'Extensionsene våre er laget av <strong>100 % premium Remy ekte hår</strong>, nøye utvalgt for å '
-    + 'sikre høyeste kvalitet. Hver bunt er <strong>double drawn</strong>, som betyr at tykkelsen er den '
-    + 'samme fra topp til tupp - ingen tynne, spinkle ender. Det gir et fyldigere og mer luksuriøst '
-    + 'resultat som smelter sømløst sammen med ditt eget hår. Fordi det er Remy-hår ligger hårstråenes '
-    + 'ytterste lag intakt og i samme retning, så håret holder seg glatt, blankt og floke-fritt med '
-    + 'riktig pleie.',
-};
 
 // ── STEP 2: STAFF ──
 async function loadStaffForService() {
@@ -2578,12 +2592,15 @@ function updateStickyBar() {
 
   // An externally booked service can't go forward in the wizard, so the bar
   // carries the hand-off link instead of a dead Continue button.
-  if (svc.external_booking_url) {
-    document.getElementById('stickyMeta').textContent = lang() === 'no' ? 'Bestilles på Instagram' : 'Booked on Instagram';
+  const handoff = handoffFor(svc);
+  if (handoff) {
+    document.getElementById('stickyMeta').textContent = svc.external_booking_url
+      ? (lang() === 'no' ? 'Bestilles på Instagram' : 'Booked on Instagram')
+      : (lang() === 'no' ? 'Extensions bestilles på Instagram' : 'Extensions are booked on Instagram');
     stickyNextBtn.hidden = true;
     stickyExternalLink.hidden = false;
-    stickyExternalLink.href = svc.external_booking_url;
-    stickyExternalLink.textContent = externalLabel(svc);
+    stickyExternalLink.href = handoff.external_booking_url;
+    stickyExternalLink.textContent = externalLabel(handoff);
   } else {
     const total = expectedTotal();
     const parts = [`${effectiveDuration()} min`, totalLabel(total)];
@@ -2777,6 +2794,8 @@ document.addEventListener('lang:changed', () => {
         chip.classList.add('active');
         state.addons.push(a);
       });
+      renderExternalNotice(keptService);
+      updateNext1(keptService);
     }
   }
   renderCalendar();

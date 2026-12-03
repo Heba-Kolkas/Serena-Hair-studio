@@ -1320,12 +1320,7 @@ body.other-booking-open { overflow: hidden; }
   line-height: 1.6;
   color: var(--espresso, #3f3632);
 }
-.extensions-panel-quality { margin: 0; }
-.extensions-panel-request {
-  margin-top: 0.9rem;
-  padding-top: 0.9rem;
-  border-top: 1px solid rgba(201, 169, 110, 0.28);
-}
+.extensions-panel-request { margin: 0; }
 .extensions-panel-lead { margin: 0; }
 /* The one thing worth a client's attention sits in the site's own editorial
    voice - the same italic taupe the page titles already use for emphasis -
