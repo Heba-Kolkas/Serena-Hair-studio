@@ -108,7 +108,7 @@
             <div id="historyView" style="display:none;">
                 <div class="history-search-row">
                     <i class="fa-solid fa-magnifying-glass history-search-icon"></i>
-                    <input type="text" id="historySearchInput" class="history-search-input" placeholder="Search name, phone, or email…" />
+                    <input type="text" id="historySearchInput" class="history-search-input" placeholder="Search name, phone, email or reference…" />
                     <button type="button" id="historySearchClear" class="history-search-clear" style="display:none;" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="history-date-filter-row">
@@ -356,6 +356,17 @@
             <p class="block-modal-sub" id="editWho"></p>
 
             <div class="block-field">
+                <label for="editName">Client name</label>
+                <input type="text" id="editName" autocomplete="off" maxlength="100" />
+            </div>
+
+            <div class="block-field">
+                <label for="editPhone">Phone</label>
+                <input type="tel" id="editPhone" autocomplete="off" />
+                <span class="block-field-hint">Fix a misspelt name or a wrong number here. If it is already in Hano, change it there too.</span>
+            </div>
+
+            <div class="block-field">
                 <label for="editService">Service</label>
                 <select id="editService"></select>
                 <span class="block-field-hint" id="editServiceHint">Changing this updates the length and the expected price.</span>
@@ -550,13 +561,17 @@
 
                 <div id="addBkAvailability" class="reschedule-availability compact"></div>
 
-                <!-- On by default, same as every other booking path - unchecked
-                     for the case this exists for: a phone booking where the
-                     client already has the details from the conversation and a
-                     follow-up text reads as a mistake, not a courtesy. -->
+                <!-- Both on by default, same as every other booking path.
+                     Each can be unticked on its own: a client who booked in
+                     the chair already knows, but may still want the reminder
+                     (0075). -->
                 <label class="block-allday-check">
                     <input type="checkbox" id="addBkNotify" checked />
-                    Send the client a confirmation email
+                    Email a confirmation now
+                </label>
+                <label class="block-allday-check">
+                    <input type="checkbox" id="addBkRemind" checked />
+                    Email a reminder the day before
                 </label>
 
                 <button type="button" id="btnSaveAddBooking" class="block-save-btn"><i class="fa-solid fa-check"></i> Save booking</button>
@@ -565,7 +580,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=31"></script>
+    <script type="module" src="/js/schedule.js?v=34"></script>
 </body>
 
 </html>

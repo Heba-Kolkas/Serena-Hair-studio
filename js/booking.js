@@ -2309,10 +2309,10 @@ function renderSummary() {
 // unagreed: a booking with no acceptance is exactly the one that gets disputed.
 let termsVersion = null;
 const FALLBACK_TERMS = {
-  no: 'Avbestilling må skje senest 48 timer før timen. Avbestiller du senere enn dette, '
-    + 'eller ikke møter opp, faktureres halve prisen for behandlingen.',
-  en: 'Cancellations must be made at least 48 hours before your appointment. If you cancel '
-    + 'later than that, or do not turn up, half the price of the service is charged.',
+  no: 'Avbestilling må skje senest 24 timer før timen. Avbestiller du senere enn dette, '
+    + 'eller ikke møter opp, faktureres full pris for behandlingen.',
+  en: 'Cancellations must be made at least 24 hours before your appointment. If you cancel '
+    + 'later than that, or do not turn up, the full price of the service is charged.',
 };
 
 async function loadBookingTerms() {

@@ -165,14 +165,30 @@ export async function hasUpcomingBooking(email, phone) {
 
 // The schedule tool's own booking entry. Same rules as the public one apart
 // from overlaps, which a stylist entering it by hand is allowed to create.
-export async function staffBookAppointment({ pin, serviceId, staffId, date, startTime, name, email, phone, notes, addonIds, notify }) {
-  return supabase.rpc('staff_book_appointment', {
+// notify: the confirmation email. remind: the reminder the day before
+// (0075); left out, it follows notify, as it always did.
+export async function staffBookAppointment({ pin, serviceId, staffId, date, startTime, name, email, phone, notes, addonIds, notify, remind }) {
+  const confirmation = notify !== false;
+  const reminder = remind === undefined ? confirmation : remind !== false;
+  const base = {
     p_pin: pin,
     p_service_id: serviceId, p_staff_id: staffId, p_date: date, p_start_time: startTime,
     p_customer_name: name, p_customer_email: email, p_customer_phone: phone,
     p_notes: notes || null, p_addon_ids: (addonIds && addonIds.length) ? addonIds : null,
-    p_notify: notify !== false,
+  };
+  const res = await supabase.rpc('staff_book_appointment_with_emails', {
+    ...base, p_confirmation: confirmation, p_reminder: reminder,
   });
+  // Before 0075 is run there is only the old function, which sends both
+  // emails or neither. Used only when that is what was asked for, so a
+  // choice is never silently ignored.
+  const missing = res.error && (res.error.code === 'PGRST202'
+    || /staff_book_appointment_with_emails|schema cache/i.test(res.error.message || ''));
+  if (!missing) return res;
+  if (confirmation !== reminder) {
+    return { data: null, error: { message: 'Choosing the confirmation and the reminder separately needs a database update (0075) that has not been run yet. Nothing was booked - tick both or neither for now.' } };
+  }
+  return supabase.rpc('staff_book_appointment', { ...base, p_notify: confirmation });
 }
 
 export async function fetchProductImages() {
@@ -207,6 +223,14 @@ export async function staffUpdateBooking({ pin, bookingId, serviceId, notes }) {
     p_booking_id: bookingId,
     p_service_id: serviceId || null,
     p_notes: notes === undefined ? null : notes,
+  });
+}
+
+// The client's name and phone number on one appointment (0074). The
+// database checks the number and records the change in the history.
+export async function staffUpdateBookingContact({ pin, bookingId, name, phone }) {
+  return supabase.rpc('staff_update_booking_contact', {
+    p_pin: pin, p_booking_id: bookingId, p_name: name, p_phone: phone,
   });
 }
 
@@ -503,6 +527,12 @@ export async function fetchDailyTotals({ pin, from, to }) {
 //
 // It resolves rather than throws: a decision the owner
 // has already made must not be lost because a provider is down.
+// The cancellation policy: hours of notice, and the share of the price charged
+// when it is not given (0073: 24 hours, 100 percent).
+export async function fetchCancellationPolicy() {
+  return supabase.rpc('get_cancellation_policy');
+}
+
 export async function sendMessage({ pin, key, lang, email, phone, context, bookingId, extensionOrderId, smsConsent }) {
   try {
     const { data, error } = await supabase.functions.invoke('send-message', {
@@ -516,8 +546,8 @@ export async function sendMessage({ pin, key, lang, email, phone, context, booki
 }
 
 // Whether a late cancellation is actually charged, and how much. Priced
-// automatically at half the booking; these three are the owner overriding
-// that for a particular client.
+// automatically by the cancellation policy; these three are the owner
+// overriding that for a particular client.
 export async function waiveCancellationFee({ pin, bookingId }) {
   return supabase.rpc('admin_waive_cancellation_fee', { p_pin: pin, p_booking_id: bookingId });
 }

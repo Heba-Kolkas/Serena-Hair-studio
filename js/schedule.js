@@ -6,11 +6,11 @@ import {
   fetchAllStaffAdmin, upsertStaffAdmin,
   fetchBookingsAdmin, updateBookingStatusAdmin, rescheduleBookingAdmin,
   upsertBusinessHoursAdmin, addBlockedSlotAdmin, removeBlockedSlotAdmin,
-  fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, sendMessage,
+  fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, sendMessage, fetchCancellationPolicy,
   waiveCancellationFee, unwaiveCancellationFee, setCancellationFee,
   staffCancellationQuote, staffCancelBooking,
   fetchFeeDecisions, fetchFeeDecisionsCount,
-  staffUpdateBooking, fetchClientNote, setClientNote,
+  staffUpdateBooking, staffUpdateBookingContact, fetchClientNote, setClientNote,
   exportAccounting, exportClients, fetchDailyTotals,
   addExtensionOrder, fetchExtensionOrders, markExtensionsArrived,
   markDepositPaid, finishExtensionOrder, linkExtensionBooking,
@@ -253,6 +253,7 @@ const addBkTime = document.getElementById('addBkTime');
 const addBkAvailability = document.getElementById('addBkAvailability');
 const addBkNotes = document.getElementById('addBkNotes');
 const addBkNotify = document.getElementById('addBkNotify');
+const addBkRemind = document.getElementById('addBkRemind');
 const btnSaveAddBooking = document.getElementById('btnSaveAddBooking');
 const addBkStatus = document.getElementById('addBkStatus');
 const historySearchInput = document.getElementById('historySearchInput');
@@ -1400,13 +1401,16 @@ async function runSearch(query) {
   gridWrap.style.display = 'none';
   historyView.style.display = '';
   historyList.innerHTML = '<p class="history-empty">Searching…</p>';
-  const { data, error } = await searchStaffBookings({ pin: currentPin, query });
+  // The reference is printed as #F3FB0D15, so a pasted one keeps its #.
+  const term = query.replace(/^#\s*/, '');
+  const { data, error } = await searchStaffBookings({ pin: currentPin, query: term });
   if (!error && data) {
     searchResults = data;
   } else {
-    const q = query.toLowerCase();
+    const q = term.toLowerCase();
     searchResults = [...fallbackWindowBookings(todayStr()), ...fallbackHistoryBookings(todayStr())]
-      .filter((b) => b.customer_name.toLowerCase().includes(q) || (b.customer_phone || '').includes(q))
+      .filter((b) => b.customer_name.toLowerCase().includes(q) || (b.customer_phone || '').includes(q)
+        || (b.booking_ref || '').toLowerCase().includes(q))
       .sort((a, b) => (b.date + b.start_time).localeCompare(a.date + a.start_time));
   }
   renderHistory();
@@ -1422,7 +1426,7 @@ historySearchInput.addEventListener('input', () => {
   const q = historySearchInput.value.trim();
   historySearchClear.style.display = q ? '' : 'none';
   if (!q) { searchResults = null; renderHistory(); return; }
-  if (q.length < 2) return;
+  if (q.replace(/^#\s*/, '').length < 2) return;
   clearDateFilter(false); // typing a search overrides any active date filter
   searchDebounce = setTimeout(() => runSearch(q), 350);
 });
@@ -1955,6 +1959,14 @@ function escHtml(v) {
 // ── AFTER A NO-SHOW ──
 // Nothing is sent unless someone here says so.
 let noShowTarget = null;
+
+// The cancellation policy, read once from the database so the no-show fee
+// follows it (0073: the full price). Until it loads, the policy as written.
+let cancelPolicy = { notice_hours: 24, fee_percent: 100 };
+fetchCancellationPolicy().then(({ data }) => {
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row && Number(row.fee_percent) > 0) cancelPolicy = row;
+}).catch(() => {});
 function openNoShowNotice(booking) {
   noShowTarget = booking;
   const modal = document.getElementById('noShowModal');
@@ -1963,11 +1975,13 @@ function openNoShowNotice(booking) {
     `${booking.customer_name} · ${booking.service_name} · ${fmtTime(booking.start_time)}`;
   document.getElementById('noShowNote').value = '';
   document.getElementById('noShowStatus').textContent = '';
-  // Half the booking's own price, which is what the cancellation policy says.
-  // Offered as a starting figure, not imposed - it stays editable, because the
-  // owner may well decide on something else for a particular client.
+  // The share of the booking's own price the cancellation policy says (the
+  // full price since 0073). Offered as a starting figure, not imposed - it
+  // stays editable, because the owner may well decide on something else for
+  // a particular client.
+  const pct = Number(cancelPolicy.fee_percent) || 100;
   const fee = booking.expected_total != null
-    ? Math.round(Number(booking.expected_total) / 2)
+    ? Math.round(Number(booking.expected_total) * pct / 100)
     : null;
   const charge = document.getElementById('noShowCharge');
   const feeField = document.getElementById('noShowFeeField');
@@ -1979,8 +1993,8 @@ function openNoShowNotice(booking) {
   feeField.hidden = true;
   feeAmount.value = fee != null ? String(fee) : '';
   feeHint.textContent = fee != null
-    ? `Half of ${Number(booking.expected_total).toLocaleString('nb-NO')} NOK, which is what the policy says. The message tells the client the amount; you charge it in Hano.`
-    : 'This service has no fixed price, so there is no half to work from - enter the amount. You charge it in Hano.';
+    ? `${pct === 100 ? 'The full' : pct + '% of'} ${Number(booking.expected_total).toLocaleString('nb-NO')} NOK, which is what the policy says. The message tells the client the amount; you charge it in Hano.`
+    : 'This service has no fixed price, so there is nothing to work it out from - enter the amount. You charge it in Hano.';
   syncNoShowFee();
 
   const mail = document.getElementById('noShowSend');
@@ -2121,8 +2135,13 @@ async function openEditModal(booking) {
       .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} `
     + `${fmtTime(booking.start_time)}`;
   status.textContent = '';
+  // A save leaves the button off while the screen closes; a new edit starts fresh.
+  document.getElementById('editSave').disabled = false;
+  document.getElementById('editName').value = booking.customer_name || '';
+  document.getElementById('editPhone').value = booking.customer_phone || '';
   document.getElementById('editNotes').value = booking.notes || '';
   document.getElementById('editClientNote').value = '';
+  document.getElementById('editClientNote').disabled = false;
   document.getElementById('editClientNoteMeta').textContent =
     'Shown on every future booking for this client, until someone changes it.';
   modal.style.display = 'flex';
@@ -2223,7 +2242,7 @@ function feeRowHtml(r, canWaive) {
     <div class="owner-booking-meta"><strong>${notice}</strong>${money_ ? ' · ' + escHtml(money_) : ''}${
       r.fee_is_estimate && money_ ? ' <em>(from-price, so this is approximate)</em>' : ''}</div>
     ${!money_ && feesView === 'pending'
-      ? '<div class="owner-booking-meta"><em>This service has no fixed price, so there is no half to work from - name the amount.</em></div>'
+      ? '<div class="owner-booking-meta"><em>This service has no fixed price, so there is nothing to work the fee out from - name the amount.</em></div>'
       : ''}
     ${state ? `<div class="owner-booking-meta" style="margin-top:0.3rem;">${state}</div>` : ''}
     ${actions}
@@ -2336,7 +2355,7 @@ function switchFeesTab(tab) {
 // appointment sitting on the calendar holding a slot that could be sold.
 //
 // The fee is fetched and shown before the button that charges it, rather
-// than being worked out here: the 48 hours and the 50% live in app_settings
+// than being worked out here: the notice hours and the percentage live in app_settings
 // and can be changed, and a second copy of that arithmetic in the panel
 // would be the copy that goes stale. It also means the figure on screen is
 // the figure the database will write.
@@ -2406,7 +2425,7 @@ async function openCancelModal(booking) {
     const feeHint = document.getElementById('cancelWaiveHint');
     if (q.fee == null) {
       notice.innerHTML = `${escHtml(when)} The policy asks for <strong>${notMuch}</strong>, so this counts as a late cancellation.`
-        + ` This service has no fixed price, so there is no half to work from - it is recorded as late and you settle the amount with the client.`;
+        + ` This service has no fixed price, so there is nothing to work the fee out from - it is recorded as late and you settle the amount with the client.`;
       feeHint.textContent = 'Nothing is invoiced automatically either way; this only records the decision.';
     } else {
       notice.innerHTML = `${escHtml(when)} The policy asks for <strong>${notMuch}</strong>, so a late-cancellation fee of `
@@ -2492,6 +2511,7 @@ function openAddBookingModal(prefill) {
   addBkName.value = prefill.name || ''; addBkPhone.value = prefill.phone || '';
   addBkEmail.value = prefill.email || ''; addBkNotes.value = prefill.notes || '';
   addBkNotify.checked = true;
+  addBkRemind.checked = true;
   addBkTime.value = prefill.time || '';
   if (prefill.date) addBkDatePicker.setValue(prefill.date); else addBkDatePicker.clear();
   addBkAvailability.innerHTML = '';
@@ -2545,7 +2565,7 @@ btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
   const { data, error } = await staffBookAppointment({
     pin: currentPin,
     serviceId: addBkService.value, staffId: addBkStaff.value, date, startTime: time,
-    name, email, phone, notes: addBkNotes.value.trim(), notify: addBkNotify.checked,
+    name, email, phone, notes: addBkNotes.value.trim(), notify: addBkNotify.checked, remind: addBkRemind.checked,
   });
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
 
@@ -3541,7 +3561,7 @@ async function renderOwnerBookingsTab() {
     </div>
     <div class="history-search-row" style="margin-bottom:0.9rem;">
       <i class="fa-solid fa-magnifying-glass history-search-icon"></i>
-      <input type="text" id="admBkSearch" class="history-search-input" placeholder="Search name, phone, or email…" />
+      <input type="text" id="admBkSearch" class="history-search-input" placeholder="Search name, phone, email or reference…" />
       <button type="button" id="admBkSearchClear" class="history-search-clear" style="display:none;" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="owner-filter-row">
@@ -3565,7 +3585,7 @@ async function renderOwnerBookingsTab() {
   let loadedRows = [];
 
   /** The fee on a late cancellation or a no-show, and what can be done about
-   *  it. Priced automatically at half the booking, but whether to charge it -
+   *  it. Priced automatically by the cancellation policy, but whether to charge it -
    *  and how much - is a judgement about a particular client, so the waiver
    *  and a different figure are both one press away.
    *
@@ -3585,7 +3605,7 @@ async function renderOwnerBookingsTab() {
         + '</div>';
     }
     if (b.cancellation_fee == null) {
-      // No fixed price means no half to take. Saying so beats an empty space.
+      // No fixed price means nothing to work the fee out from. Saying so beats an empty space.
       return '<div class="owner-fee-box none">'
         + '<span><i class="fa-solid fa-circle-info"></i> ' + why + notice
         + ' &middot; no set price, so no fee was worked out</span>'
@@ -3608,9 +3628,10 @@ async function renderOwnerBookingsTab() {
   function renderList() {
     const list = document.getElementById('admBkList');
     const countLine = document.getElementById('admBkCount');
-    const q = searchInput.value.trim().toLowerCase();
+    const q = searchInput.value.trim().toLowerCase().replace(/^#\s*/, '');
     const filtered = !q ? loadedRows : loadedRows.filter((b) =>
-      b.customer_name.toLowerCase().includes(q) || (b.customer_phone || '').includes(q) || (b.customer_email || '').toLowerCase().includes(q));
+      b.customer_name.toLowerCase().includes(q) || (b.customer_phone || '').includes(q) || (b.customer_email || '').toLowerCase().includes(q)
+      || (b.booking_ref || '').toLowerCase().includes(q));
     if (!filtered.length) { list.innerHTML = `<p class="owner-empty">${q ? 'No matching bookings.' : 'No bookings found.'}</p>`; countLine.textContent = ''; return; }
     countLine.textContent = `${filtered.length} booking${filtered.length === 1 ? '' : 's'}`;
     let html = '';
@@ -4499,11 +4520,51 @@ function wireExtActions(root) {
       refreshExtensions(extQuery());
     });
   });
+  // The hair is here: marked, and the client is emailed. With an appointment
+  // already booked the email names it; without one it asks the client to
+  // message the salon on Instagram so the appointment can be booked by hand.
   root.querySelectorAll('[data-ext-arrived]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      const o = extRows.get(btn.dataset.extArrived) || {};
+      const name = o.customer_name || 'the client';
+      const email = String(o.customer_email || '').trim();
+      const ig = o.customer_instagram ? ` (@${o.customer_instagram})` : '';
+      const ok = confirm(email
+        ? `Mark ${name}'s hair as arrived?
+
+An email goes to ${email} saying the hair is here${o.appt_id
+          ? ', with the appointment that is booked.'
+          : ', asking them to message you on Instagram so you can book the appointment.'}`
+        : `Mark ${name}'s hair as arrived?
+
+This order has no email, so no email goes out. Message ${name} on Instagram${ig} instead.`);
+      if (!ok) return;
       btn.disabled = true;
       const { error } = await markExtensionsArrived({ pin: currentPin, id: btn.dataset.extArrived });
       if (error) { btn.disabled = false; alert('Could not mark it arrived: ' + error.message); return; }
+      if (email) {
+        const res = await sendMessage({
+          pin: currentPin,
+          key: 'extensions_arrived',
+          lang: 'no',
+          email,
+          extensionOrderId: o.id,
+          context: {
+            customerName: name,
+            orderDetail: extDetailText(o) || undefined,
+            balanceDue: Number(o.balance_due) > 0 ? Number(o.balance_due) : undefined,
+            bookingDate: o.appt_date || undefined,
+            bookingTime: o.appt_time ? fmtTime(String(o.appt_time)) : undefined,
+            bookingStaff: o.appt_staff || undefined,
+          },
+        });
+        if (!(res && res.sent)) {
+          const why = (res && (res.reason || (res.results && res.results.email && res.results.email.reason))) || 'unknown error';
+          alert(`Marked as arrived, but the email to ${email} did not go out (${why}).
+
+Message ${name} on Instagram${ig} instead.`);
+        }
+      }
       await refreshExtensions(extQuery());
       if (!extQuery()) refreshExtBadge();
     });
@@ -4648,6 +4709,32 @@ document.getElementById('editSave').addEventListener('click', async () => {
   const serviceId = document.getElementById('editService').value;
   const notes = document.getElementById('editNotes').value.trim();
   const clientNote = document.getElementById('editClientNote').value.trim();
+  const name = document.getElementById('editName').value.replace(/\s+/g, ' ').trim();
+  const phone = document.getElementById('editPhone').value.trim();
+
+  // Name and number first: if the number is refused, nothing else has been
+  // saved yet, so fixing it and pressing Save again is all it takes.
+  if (name !== (booking.customer_name || '') || phone !== (booking.customer_phone || '')) {
+    if (!name) {
+      status.textContent = "Write the client's name.";
+      status.style.color = '#dc2626';
+      btn.disabled = false;
+      return;
+    }
+    const { error: contactErr } = await staffUpdateBookingContact({
+      pin: currentPin, bookingId: booking.id, name, phone,
+    });
+    if (contactErr) {
+      status.textContent = /staff_update_booking_contact|schema cache/i.test(contactErr.message)
+        ? 'Changing the name or number needs a database update (0074) that has not been run yet. Nothing was saved.'
+        : contactErr.message;
+      status.style.color = '#dc2626';
+      btn.disabled = false;
+      return;
+    }
+    booking.customer_name = name;
+    booking.customer_phone = phone;
+  }
 
   const { error } = await staffUpdateBooking({
     pin: currentPin, bookingId: booking.id,

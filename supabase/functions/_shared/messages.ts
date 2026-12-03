@@ -539,11 +539,11 @@ const smallPrint = (text: string) =>
  *  too and the two can never contradict each other - which would be worse
  *  than saying nothing. */
 const cancellationTerms = (ctx: MessageContext, lang: Lang) => {
-  const hours = ctx.noticeHours ?? 48;
+  const hours = ctx.noticeHours ?? 24;
   return `<div style="font-family:${SANS};font-size:11.5px;font-weight:300;line-height:1.75;color:${C.greige};text-align:center;margin:18px 0 0;padding-top:16px;border-top:1px solid ${C.rule};">${
     lang === 'no'
-      ? `Avbestilling må skje senest <strong style="font-weight:500;">${hours} timer</strong> før timen. Avbestiller du senere enn det, eller ikke møter opp, faktureres <strong style="font-weight:500;">halve prisen</strong> for behandlingen.`
-      : `Cancellations must be made at least <strong style="font-weight:500;">${hours} hours</strong> before your appointment. If you cancel later than that, or do not turn up, <strong style="font-weight:500;">half the price</strong> of the service is charged.`
+      ? `Avbestilling må skje senest <strong style="font-weight:500;">${hours} timer</strong> før timen. Avbestiller du senere enn det, eller ikke møter opp, faktureres <strong style="font-weight:500;">full pris</strong> for behandlingen.`
+      : `Cancellations must be made at least <strong style="font-weight:500;">${hours} hours</strong> before your appointment. If you cancel later than that, or do not turn up, <strong style="font-weight:500;">the full price</strong> of the service is charged.`
   }</div>`;
 };
 
@@ -611,7 +611,8 @@ const EMAILS: Record<MessageKey, Builder> = {
       + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no'
         ? 'Dette er en lang time, så gi oss beskjed så tidlig som mulig hvis noe endrer seg.'
-        : 'This is a long appointment, so please tell us as early as you can if anything changes.'),
+        : 'This is a long appointment, so please tell us as early as you can if anything changes.')
+      + cancellationTerms(ctx, lang),
       lang,
     ),
   }),
@@ -652,7 +653,8 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? `Passer ikke den nye tiden? Bruk knappen over, eller meld fra på Instagram ${igLink()}, så finner vi noe annet.`
         : `If the new time does not suit you, use the button above, or message us on Instagram ${igLink()} and we will find another.`)
       + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
-      + smallPrint(lang === 'no' ? 'Beklager bryet.' : 'Sorry for the inconvenience.'),
+      + smallPrint(lang === 'no' ? 'Beklager bryet.' : 'Sorry for the inconvenience.')
+      + cancellationTerms(ctx, lang),
       lang,
     ),
   }),
@@ -675,8 +677,8 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? `<div style="background:${C.sheet};border:1px solid ${C.rule};padding:18px 20px;text-align:left;">
              <div style="font-size:14px;font-weight:bold;margin-bottom:6px;">${lang === 'no' ? 'Avbestilling på kort varsel' : 'Cancelled at short notice'}</div>
              <div style="font-size:14px;line-height:1.6;color:${C.soft};">${lang === 'no'
-               ? `Denne timen ble avbestilt mindre enn ${ctx.noticeHours ?? 48} timer før. Da gjelder halv pris etter avbestillingsreglene våre${typeof ctx.cancellationFee === 'number' ? `, som er <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>${ctx.feeIsEstimate ? ' (omtrentlig - vi bekrefter beløpet)' : ''}` : ''}. Beløpet legges til ved neste besøk.`
-               : `This appointment was cancelled less than ${ctx.noticeHours ?? 48} hours ahead, so our half-price cancellation policy applies${typeof ctx.cancellationFee === 'number' ? `, which comes to <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>${ctx.feeIsEstimate ? ' (approximate - we will confirm the amount)' : ''}` : ''}. It will be added to your next visit.`}</div>
+               ? `Denne timen ble avbestilt mindre enn ${ctx.noticeHours ?? 24} timer før. Da gjelder full pris etter avbestillingsreglene våre${typeof ctx.cancellationFee === 'number' ? `, som er <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>${ctx.feeIsEstimate ? ' (omtrentlig - vi bekrefter beløpet)' : ''}` : ''}. Beløpet legges til ved neste besøk.`
+               : `This appointment was cancelled less than ${ctx.noticeHours ?? 24} hours ahead, so under our cancellation policy the full price applies${typeof ctx.cancellationFee === 'number' ? `, which comes to <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>${ctx.feeIsEstimate ? ' (approximate - we will confirm the amount)' : ''}` : ''}. It will be added to your next visit.`}</div>
            </div>`
         : '')
       + smallPrint(lang === 'no'
@@ -714,9 +716,11 @@ const EMAILS: Record<MessageKey, Builder> = {
       greeting(ctx.customerName, lang)
       + p(lang === 'no' ? 'En liten påminnelse om timen din i morgen:' : 'A quick reminder about your appointment tomorrow:')
       + detailBox(ctx, lang)
+      + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no'
-        ? `Kan du ikke komme, ring oss på ${SALON.phone} så snart som mulig.`
-        : `If you cannot make it, please call us on ${SALON.phone} as soon as you can.`),
+        ? `Kan du ikke komme, gi oss beskjed så snart som mulig - ${ctx.manageUrl ? 'med knappen over, ' : ''}på Instagram ${igLink()} eller på ${SALON.phone}.`
+        : `If you cannot make it, please let us know as soon as you can - ${ctx.manageUrl ? 'with the button above, ' : ''}on Instagram ${igLink()} or on ${SALON.phone}.`)
+      + cancellationTerms(ctx, lang),
       lang,
     ),
   }),
@@ -789,8 +793,8 @@ const EMAILS: Record<MessageKey, Builder> = {
       + (typeof ctx.cancellationFee === 'number'
         ? `<div style="background:${C.sheet};border:1px solid ${C.rule};padding:18px 20px;text-align:left;">
              <div style="font-size:14px;line-height:1.6;color:${C.soft};">${lang === 'no'
-               ? `Etter avbestillingsreglene du godtok da du booket, faktureres halve prisen ved uteblivelse - <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>. Ta kontakt med oss hvis det var noe som kom i veien, så finner vi ut av det sammen.`
-               : `Under the cancellation policy you agreed to when booking, half the price applies when an appointment is missed - <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>. Do get in touch if something got in the way and we will sort it out together.`}</div>
+               ? `Etter avbestillingsreglene du godtok da du booket, faktureres full pris ved uteblivelse - <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>. Ta kontakt med oss hvis det var noe som kom i veien, så finner vi ut av det sammen.`
+               : `Under the cancellation policy you agreed to when booking, the full price applies when an appointment is missed - <strong>${ctx.cancellationFee.toLocaleString('nb-NO')} NOK</strong>. Do get in touch if something got in the way and we will sort it out together.`}</div>
            </div>`
         : '')
       + smallPrint(lang === 'no'
@@ -814,11 +818,11 @@ const EMAILS: Record<MessageKey, Builder> = {
       greeting(ctx.customerName, lang)
       + p(ctx.invoiceReason === 'no_show'
         ? (lang === 'no'
-          ? 'Vi hadde satt av tid til deg, men du kom dessverre ikke. Etter avbestillingsreglene du godtok da du booket, faktureres halve prisen.'
-          : 'We had time set aside for you and you were not able to come. Under the cancellation policy you agreed to when booking, half the price applies.')
+          ? 'Vi hadde satt av tid til deg, men du kom dessverre ikke. Etter avbestillingsreglene du godtok da du booket, faktureres full pris.'
+          : 'We had time set aside for you and you were not able to come. Under the cancellation policy you agreed to when booking, the full price applies.')
         : (lang === 'no'
-          ? 'Timen din ble avbestilt mindre enn 48 timer før. Etter avbestillingsreglene du godtok da du booket, faktureres halve prisen.'
-          : 'Your appointment was cancelled less than 48 hours ahead. Under the cancellation policy you agreed to when booking, half the price applies.'))
+          ? 'Timen din ble avbestilt mindre enn 24 timer før. Etter avbestillingsreglene du godtok da du booket, faktureres full pris.'
+          : 'Your appointment was cancelled less than 24 hours ahead. Under the cancellation policy you agreed to when booking, the full price applies.'))
       + `<div style="background:${C.sheet};border:1px solid ${C.rule};padding:18px 20px;text-align:left;font-size:15px;line-height:1.8;">
           <strong>${esc(ctx.serviceName)}</strong><br />
           ${esc(longDate(ctx, lang))}<br />
@@ -1048,10 +1052,12 @@ export function renderExtensionsArrivedEmail(
         ? 'Gode nyheter - <strong>extensions-bestillingen din har kommet</strong>.'
         : 'Good news - <strong>your extensions have arrived</strong>.')
       + detail
+      // Extensions are not booked online (0067): she messages the salon on
+      // Instagram and the appointment is put in the diary by hand.
       + p(lang === 'no'
-        ? 'Nå er det bare å finne en tid som passer deg.'
-        : 'All that is left is to find a time that suits you.')
-      + (ctx.bookUrl ? button(ctx.bookUrl, lang === 'no' ? 'Book timen' : 'Book your appointment') : '')
+        ? 'Send oss en melding på Instagram, så finner vi en tid som passer og booker timen for deg.'
+        : 'Send us a message on Instagram and we will find a time that suits you and book your appointment.')
+      + button(SALON.instagramUrl, lang === 'no' ? 'Send oss en melding' : 'Message us on Instagram')
       + smallPrint(lang === 'no'
         ? `Spørsmål? Meld fra på Instagram ${igLink()} eller ring ${SALON.phone}.`
         : `Any questions? Message us on Instagram ${igLink()} or call ${SALON.phone}.`),
@@ -1064,8 +1070,8 @@ export function renderExtensionsArrivedSms(
   ctx: ExtensionsArrivedContext, lang: Lang,
 ): string {
   return lang === 'no'
-    ? `Studio Serena: extensions dine har kommet! Book timen her: ${ctx.bookUrl || SALON.site}`
-    : `Studio Serena: your extensions have arrived! Book your appointment here: ${ctx.bookUrl || SALON.site}`;
+    ? `Studio Serena: extensions dine har kommet! Send oss en melding pa Instagram ${SALON.instagram}, sa booker vi timen.`
+    : `Studio Serena: your extensions have arrived! Message us on Instagram ${SALON.instagram} and we will book your appointment.`;
 }
 
 export const MESSAGE_KEYS = Object.keys(EMAILS) as MessageKey[];
