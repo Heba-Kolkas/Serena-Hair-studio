@@ -100,9 +100,11 @@ async function seal(slot, rec, prfBytes, secret) {
   save(slot, { ...rec, iv: b64(iv), ct: b64(ct), at: Date.now() });
 }
 
-// Face ID once, returning the passkey's secret bytes for this salt.
-async function askFace(rec) {
+// Face ID once, returning the passkey's secret bytes for this salt. A signal
+// lets an automatic attempt be called off when someone taps or types instead.
+async function askFace(rec, signal) {
   const cred = await navigator.credentials.get({
+    ...(signal ? { signal } : {}),
     publicKey: {
       challenge: random(32),
       allowCredentials: [{ type: 'public-key', id: unb64(rec.id) }],
@@ -183,11 +185,11 @@ export async function finishFaceUnlock(slot) {
 }
 
 // Face ID, then the PIN it was keeping. { secret } or { cancelled } or { error }.
-export async function readFaceUnlock(slot) {
+export async function readFaceUnlock(slot, { signal } = {}) {
   const rec = load(slot);
   if (!rec || !rec.ct) return { error: 'Not set up on this phone.' };
   try {
-    const bytes = await askFace(rec);
+    const bytes = await askFace(rec, signal);
     const key = await keyFrom(bytes);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, key, unb64(rec.ct));
     return { secret: new TextDecoder().decode(plain) };

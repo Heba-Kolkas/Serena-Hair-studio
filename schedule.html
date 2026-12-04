@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/schedule.css?v=47">
+    <link rel="stylesheet" href="/css/schedule.css?v=48">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -59,8 +59,6 @@
             <form class="pin-card" id="pinForm" autocomplete="off" novalidate>
                 <h1>Enter Team PIN</h1>
                 <p>Ask the salon owner if you don't have it.</p>
-                <button type="button" id="btnFaceSignIn" class="pin-face-btn" hidden><i class="fa-solid fa-fingerprint"></i> <span>Sign in with Face ID</span></button>
-                <div id="pinOr" class="pin-or" hidden>or type the PIN</div>
                 <!-- Four boxes, one per digit. The real field lies invisibly over
                      them, so a tap anywhere on the row opens the number pad and
                      pasting still works. The fourth digit signs in by itself. -->
@@ -72,6 +70,10 @@
                     <span class="pin-box" aria-hidden="true"></span>
                 </div>
                 <div id="pinError" class="pin-error" role="alert"></div>
+                <!-- On a phone with Face ID turned on, it starts by itself when
+                     the page opens; this is for when it was waved away. -->
+                <div id="pinOr" class="pin-or" hidden>or</div>
+                <button type="button" id="btnFaceSignIn" class="pin-face-btn" hidden><i class="fa-solid fa-fingerprint"></i> <span>Sign in with Face ID</span></button>
             </form>
         </div>
 
@@ -622,7 +624,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=37"></script>
+    <script type="module" src="/js/schedule.js?v=38"></script>
 </body>
 
 </html>
