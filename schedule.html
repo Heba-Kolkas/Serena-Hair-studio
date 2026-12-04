@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/schedule.css?v=45">
+    <link rel="stylesheet" href="/css/schedule.css?v=46">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -47,6 +47,7 @@
                 <button id="btnOpeningHours" class="topbar-menu-item"><i class="fa-regular fa-clock"></i> Opening hours</button>
                 <!-- Everyone sees it; only the owner PIN or password opens it. -->
                 <button id="btnOwnerPanel" class="topbar-menu-item"><i class="fa-solid fa-lock" id="ownerMenuIcon"></i> Owner</button>
+                <button id="btnFaceToggle" class="topbar-menu-item" hidden><i class="fa-solid fa-fingerprint"></i> <span id="faceToggleLabel">Use Face ID to sign in</span></button>
                 <button id="btnSwitchPin" class="topbar-menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> Switch PIN</button>
             </div>
         </div>
@@ -58,6 +59,8 @@
             <form class="pin-card" id="pinForm">
                 <h1>Enter Team PIN</h1>
                 <p>Ask the salon owner if you don't have it.</p>
+                <button type="button" id="btnFaceSignIn" class="pin-face-btn" hidden><i class="fa-solid fa-fingerprint"></i> <span>Sign in with Face ID</span></button>
+                <div id="pinOr" class="pin-or" hidden>or type the PIN</div>
                 <input type="tel" inputmode="numeric" autocomplete="off" id="pinInput" class="pin-input" placeholder="••••" maxlength="8" />
                 <button type="submit" id="btnPinSubmit"><i class="fa-solid fa-lock-open"></i> Continue</button>
                 <div id="pinError" class="pin-error"></div>
@@ -484,10 +487,21 @@
             <button type="button" class="appt-popup-close" id="ownerUnlockClose" aria-label="Close">&times;</button>
             <h3 class="block-modal-title"><i class="fa-solid fa-lock"></i> Owner</h3>
             <p class="block-modal-sub">Services and prices, staff, PINs, exports, the activity log and writing off fees. It stays open until someone taps Switch PIN.</p>
+            <button type="button" id="btnOwnerFace" class="owner-face-btn" hidden><i class="fa-solid fa-fingerprint"></i> <span>Open with Face ID</span></button>
             <div class="block-field"><label for="ownerUnlockInput">Owner PIN or password</label><input type="password" id="ownerUnlockInput" autocomplete="off" /></div>
             <button type="submit" id="btnOwnerUnlock" class="block-save-btn"><i class="fa-solid fa-lock-open"></i> Open</button>
             <div id="ownerUnlockError" class="block-status"></div>
         </form>
+    </div>
+
+    <!-- FACE ID: the offer to turn it on, and what happened (bottom of the screen) -->
+    <div id="faceBar" class="face-bar" role="status" hidden>
+        <i class="fa-solid fa-fingerprint face-bar-icon"></i>
+        <div class="face-bar-text"><strong id="faceBarTitle"></strong><span id="faceBarSub"></span></div>
+        <div class="face-bar-actions">
+            <button type="button" id="btnFaceBarNo" class="face-bar-no">Not now</button>
+            <button type="button" id="btnFaceBarYes" class="face-bar-yes"></button>
+        </div>
     </div>
 
     <!-- MOVE (RESCHEDULE) BOOKING MODAL -->
@@ -600,7 +614,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=35"></script>
+    <script type="module" src="/js/schedule.js?v=36"></script>
 </body>
 
 </html>

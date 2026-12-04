@@ -2931,3 +2931,102 @@ input.field-bad { border-color: #d92d20 !important; }
     box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.05);
   }
 }
+
+/* ══ FACE ID, 4 DECEMBER 2026 ══
+   On a phone that has it turned on, the first screen leads with the face and
+   keeps the PIN underneath. The bar at the bottom offers it once after the PIN
+   is typed, and says what happened when it is turned on or off. */
+.pin-face-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.9rem;
+  border: none;
+  border-radius: 12px;
+  background: var(--sched-text);
+  color: var(--sched-surface);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pin-face-btn i { font-size: 1.2rem; }
+.pin-face-btn:disabled { opacity: 0.6; cursor: wait; }
+.pin-or {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.4rem 0 0.4rem;
+  font-size: 0.72rem;
+  color: var(--sched-text-muted);
+}
+.pin-or::before, .pin-or::after { content: ''; flex: 1; height: 1px; background: var(--sched-border); }
+.owner-face-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sched-text);
+  border-radius: 10px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.owner-face-btn i { font-size: 1.05rem; }
+.owner-face-btn:disabled { opacity: 0.6; cursor: wait; }
+.face-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(28rem, calc(100vw - 1.5rem));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem 0.85rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 14px;
+  background: var(--sched-surface);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+.face-bar-icon { font-size: 1.5rem; color: var(--sched-text); }
+.face-bar-text { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.84rem; line-height: 1.4; color: var(--sched-text); }
+.face-bar-text span { font-size: 0.75rem; color: var(--sched-text-muted); }
+.face-bar-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 0.5rem; }
+.face-bar-yes, .face-bar-no {
+  padding: 0.55rem 1.1rem;
+  border-radius: 9px;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.face-bar-yes { border: none; background: var(--sched-text); color: var(--sched-surface); font-weight: 600; }
+.face-bar-yes:disabled { opacity: 0.6; cursor: wait; }
+.face-bar-no { border: 1px solid var(--sched-border); background: var(--sched-surface); color: var(--sched-text-muted); }
+.pin-face-btn[hidden], .pin-or[hidden], .owner-face-btn[hidden], .face-bar[hidden],
+.face-bar-yes[hidden], #btnFaceToggle[hidden], #ownerFaceSection[hidden] { display: none; }
+/* Inside the Owner lock it sits directly in the popup, so it is inset the
+   same way as the Save button there (same specificity as the padding rule). */
+.appt-popup > .owner-face-btn:not(.block-modal-title):not(.popup-name):not(.appt-popup-close) {
+  width: calc(100% - 3.5rem);
+  margin: 0.25rem 1.75rem 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+@media (max-width: 560px) {
+  .appt-popup > .owner-face-btn:not(.block-modal-title):not(.popup-name):not(.appt-popup-close) {
+    width: calc(100% - 2.2rem);
+    margin-left: 1.1rem;
+    margin-right: 1.1rem;
+  }
+}

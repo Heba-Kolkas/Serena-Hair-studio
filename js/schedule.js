@@ -23,6 +23,10 @@ import {
   fetchBookingChanges, forgetClient,
 } from '/js/supabase-client.js';
 import { checkContactFields, preloadPhoneCheck, fieldHint } from '/js/contact-check.js';
+import {
+  faceWord, faceUnlockSupported, hasFaceUnlock, faceUnlockStaffId, forgetFaceUnlock,
+  setUpFaceUnlock, finishFaceUnlock, readFaceUnlock,
+} from '/js/face-unlock.js?v=1';
 
 const PIN_KEY = 'ss_staff_pin';
 const IDENTITY_KEY = 'ss_staff_identity';
@@ -280,6 +284,10 @@ const colorsClose = document.getElementById('colorsClose');
 const colorsList = document.getElementById('colorsList');
 
 let currentPin = null;
+// The PIN this visit was signed in with (typed, or opened with Face ID) -
+// what turning Face ID on keeps for next time.
+let signInPin = null;
+let signedInByFace = false;
 let isOwnerMode = false;
 let currentActorStaffId = localStorage.getItem(IDENTITY_KEY) || null;
 let currentServices = FALLBACK_SERVICES;
@@ -2770,7 +2778,9 @@ function openOwnerUnlock(tab) {
   ownerUnlockInput.value = '';
   ownerUnlockError.textContent = '';
   ownerUnlockModal.style.display = 'flex';
-  setTimeout(() => ownerUnlockInput.focus(), 50);
+  refreshOwnerFace();
+  // With Face ID on, the keyboard would only cover the button.
+  setTimeout(() => { if (btnOwnerFace.hidden) ownerUnlockInput.focus(); }, 80);
 }
 function closeOwnerUnlock() { ownerUnlockModal.style.display = 'none'; ownerUnlockInput.value = ''; }
 document.getElementById('ownerUnlockClose').addEventListener('click', closeOwnerUnlock);
@@ -2792,12 +2802,197 @@ ownerUnlockForm.addEventListener('submit', async (e) => {
     ownerUnlockInput.select();
     return;
   }
+  unlockOwnerWith(value);
+});
+function unlockOwnerWith(value) {
   currentPin = value;
   setOwnerMode(true);
   closeOwnerUnlock();
   openOwnerPanel(ownerTabAfterUnlock);
-});
+}
 function closeOwnerPanel() { ownerPanelModal.style.display = 'none'; }
+
+// ── FACE ID ──
+// The phone keeps the PIN behind Face ID (js/face-unlock.js); nothing about
+// the PIN changes on the server. Offered once after the PIN is typed, then
+// always in the ⋮ menu; the owner turns it on for the Owner part in Settings.
+const btnFaceSignIn = document.getElementById('btnFaceSignIn');
+const pinOr = document.getElementById('pinOr');
+const btnFaceToggle = document.getElementById('btnFaceToggle');
+const faceToggleLabel = document.getElementById('faceToggleLabel');
+const faceBar = document.getElementById('faceBar');
+const faceBarTitle = document.getElementById('faceBarTitle');
+const faceBarSub = document.getElementById('faceBarSub');
+const btnFaceBarYes = document.getElementById('btnFaceBarYes');
+const btnFaceBarNo = document.getElementById('btnFaceBarNo');
+const btnOwnerFace = document.getElementById('btnOwnerFace');
+// "Not now" on the offer is an answer - it is not asked again on this phone.
+const FACE_OFFER_OFF_KEY = 'ss_face_offer_off';
+let faceBarYes = null;
+let faceBarNo = null;
+let faceBarTimer = null;
+
+function showFaceBar({ title, sub = '', yes = null, yesLabel = '', no = 'Close', onNo = null, autoHide = 0 }) {
+  clearTimeout(faceBarTimer);
+  faceBarTitle.textContent = title;
+  faceBarSub.textContent = sub;
+  faceBarSub.hidden = !sub;
+  faceBarYes = yes;
+  faceBarNo = onNo;
+  btnFaceBarYes.textContent = yesLabel;
+  btnFaceBarYes.hidden = !yes;
+  btnFaceBarYes.disabled = false;
+  btnFaceBarNo.textContent = no;
+  faceBar.hidden = false;
+  if (autoHide) faceBarTimer = setTimeout(hideFaceBar, autoHide);
+}
+function hideFaceBar() { clearTimeout(faceBarTimer); faceBar.hidden = true; faceBarYes = null; faceBarNo = null; }
+// Face ID has to start inside the tap itself, so the Yes action is called
+// straight from this handler, not after anything is awaited.
+btnFaceBarYes.addEventListener('click', () => {
+  const yes = faceBarYes;
+  if (!yes) return;
+  btnFaceBarYes.disabled = true;
+  yes();
+});
+btnFaceBarNo.addEventListener('click', () => {
+  const no = faceBarNo;
+  hideFaceBar();
+  if (no) no();
+});
+
+// Turning it on: one Face ID, and on some phones a second to finish (they
+// only hand over the key when the passkey is used, not when it is made).
+function turnOnFace(slot, secret, opts, after) {
+  setUpFaceUnlock(slot, secret, opts).then((r) => afterFaceSetup(slot, r, after));
+}
+function afterFaceSetup(slot, r, after) {
+  const word = faceWord();
+  if (r.ok) {
+    showFaceBar({
+      title: `${word} is on for this phone.`,
+      sub: slot === 'owner' ? `Open the Owner part with ${word} next time.` : `Next time, tap Sign in with ${word}. The PIN still works too.`,
+      autoHide: 7000,
+    });
+  } else if (r.needsConfirm) {
+    showFaceBar({
+      title: 'One more look to finish',
+      sub: `The first time, this phone asks for ${word} twice.`,
+      yesLabel: 'Finish',
+      yes: () => finishFaceUnlock(slot).then((r2) => afterFaceSetup(slot, r2, after)),
+      no: 'Cancel',
+      onNo: () => { if (!hasFaceUnlock(slot)) forgetFaceUnlock(slot); refreshFaceToggle(); if (after) after(); },
+    });
+  } else if (r.cancelled) {
+    // Half-made (the first look done, not the second) is not kept.
+    if (!hasFaceUnlock(slot)) forgetFaceUnlock(slot);
+    hideFaceBar();
+  } else if (r.error) {
+    showFaceBar({ title: r.error });
+  }
+  refreshFaceToggle();
+  if (after) after();
+}
+
+function faceSignInOpts() {
+  const me = currentStaff.find((s) => s.id === currentActorStaffId);
+  return { label: me ? `Studio Serena - ${me.name}` : 'Studio Serena staff', staffId: currentActorStaffId };
+}
+
+// Once, after the PIN has been typed on a phone that can do it.
+async function maybeOfferFace() {
+  if (!currentPin || !signInPin || signedInByFace) return;
+  if (hasFaceUnlock('signin') || localStorage.getItem(FACE_OFFER_OFF_KEY)) return;
+  if (!(await faceUnlockSupported())) return;
+  const word = faceWord();
+  showFaceBar({
+    title: `Sign in with ${word} next time?`,
+    sub: 'Only on this phone. The PIN still works too.',
+    yesLabel: 'Turn on',
+    yes: () => turnOnFace('signin', signInPin, faceSignInOpts()),
+    no: 'Not now',
+    onNo: () => localStorage.setItem(FACE_OFFER_OFF_KEY, '1'),
+  });
+}
+
+async function refreshFaceToggle() {
+  const ok = await faceUnlockSupported();
+  btnFaceToggle.hidden = !ok;
+  if (ok) faceToggleLabel.textContent = hasFaceUnlock('signin') ? `Turn off ${faceWord()}` : `Use ${faceWord()} to sign in`;
+}
+btnFaceToggle.addEventListener('click', () => {
+  closeMoreMenu();
+  const word = faceWord();
+  if (hasFaceUnlock('signin')) {
+    if (!confirm(`Turn off ${word} on this phone? You'll type the PIN to sign in.`)) return;
+    forgetFaceUnlock('signin');
+    refreshFaceToggle();
+    showFaceBar({ title: `${word} is off for this phone.`, autoHide: 5000 });
+    return;
+  }
+  if (!signInPin) { showFaceBar({ title: 'Tap Switch PIN, sign in with the PIN, then turn it on.' }); return; }
+  turnOnFace('signin', signInPin, faceSignInOpts());
+});
+
+// The first screen: a Face ID button above the PIN, when this phone has it.
+async function refreshFaceSignIn() {
+  const on = hasFaceUnlock('signin') && await faceUnlockSupported();
+  btnFaceSignIn.hidden = !on;
+  pinOr.hidden = !on;
+  if (on) btnFaceSignIn.querySelector('span').textContent = `Sign in with ${faceWord()}`;
+}
+function showPinError(text) { pinError.textContent = text; pinError.classList.add('visible'); }
+btnFaceSignIn.addEventListener('click', async () => {
+  pinError.classList.remove('visible');
+  btnFaceSignIn.disabled = true;
+  const r = await readFaceUnlock('signin');
+  if (r.cancelled) { btnFaceSignIn.disabled = false; return; }
+  if (r.error) { btnFaceSignIn.disabled = false; showPinError(r.error); refreshFaceSignIn(); return; }
+  const { data, error } = await verifyStaffPin(r.secret).catch((e) => ({ error: e }));
+  btnFaceSignIn.disabled = false;
+  // Preview (no database): the stand-in PINs, as on the typed path.
+  const previewOk = !!error && (r.secret === FALLBACK_PIN || r.secret === FALLBACK_OWNER_PIN);
+  if (error && !previewOk) { showPinError('Could not check the PIN - ' + (error.message || 'try again.')); return; }
+  if (!previewOk && data !== true) {
+    // The PIN was changed since: the kept one is no use any more.
+    forgetFaceUnlock('signin');
+    refreshFaceSignIn();
+    showPinError(`The PIN has changed since ${faceWord()} was turned on. Type the new one - then ${faceWord()} can be turned on again.`);
+    pinInput.focus();
+    return;
+  }
+  // The face is the person who turned it on - straight in as them.
+  const sid = faceUnlockStaffId('signin');
+  if (sid) { currentActorStaffId = sid; localStorage.setItem(IDENTITY_KEY, sid); }
+  signInPin = r.secret;
+  signedInByFace = true;
+  openSchedule(r.secret);
+});
+refreshFaceSignIn();
+
+// The Owner lock: Face ID for the Owner part, when turned on in Settings.
+async function refreshOwnerFace() {
+  const on = hasFaceUnlock('owner') && await faceUnlockSupported();
+  btnOwnerFace.hidden = !on;
+  if (on) btnOwnerFace.querySelector('span').textContent = `Open with ${faceWord()}`;
+}
+btnOwnerFace.addEventListener('click', async () => {
+  const say = (t) => { ownerUnlockError.textContent = t; ownerUnlockError.style.color = '#dc2626'; };
+  ownerUnlockError.textContent = '';
+  btnOwnerFace.disabled = true;
+  const r = await readFaceUnlock('owner');
+  if (r.cancelled) { btnOwnerFace.disabled = false; return; }
+  if (r.error) { btnOwnerFace.disabled = false; say(r.error); refreshOwnerFace(); return; }
+  const { data, error } = await isOwnerPin(r.secret).catch(() => ({ error: { message: 'network' } }));
+  btnOwnerFace.disabled = false;
+  const unreachable = error && /fetch|network/i.test(error.message || '');
+  if (unreachable ? r.secret === FALLBACK_OWNER_PIN : (!error && data === true)) { unlockOwnerWith(r.secret); return; }
+  if (error && !unreachable) { say(error.message); return; }
+  forgetFaceUnlock('owner');
+  refreshOwnerFace();
+  say(`The owner PIN or password has changed since ${faceWord()} was turned on - type the new one.`);
+  ownerUnlockInput.focus();
+});
 // On a wide screen the menu and the section sit side by side, both always
 // visible. A phone has room for one at a time, so it behaves like a menu you
 // tap into: choosing a section replaces the list and the heading becomes that
@@ -4295,7 +4490,32 @@ async function renderOwnerSettingsTab() {
       <button type="button" id="btnSaveOwnerPinNew" class="block-save-btn">Save</button>
     </div>
     <div id="setOwnerPinStatus" class="owner-status-msg"></div>
+
+    <div id="ownerFaceSection" hidden>
+      <h4 class="owner-section-title" style="margin-top:1.75rem;"><span class="face-word">Face ID</span> for the Owner part</h4>
+      <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">Open the Owner part on this phone with your face instead of typing the password. It only works on the phone you turn it on on, and changing the owner PIN or password turns it off.</p>
+      <button type="button" id="btnOwnerFaceToggle" class="block-save-btn" style="width:auto;"></button>
+    </div>
   `;
+
+  const faceSection = document.getElementById('ownerFaceSection');
+  const faceBtn = document.getElementById('btnOwnerFaceToggle');
+  const drawOwnerFace = () => {
+    const word = faceWord();
+    faceSection.querySelector('.face-word').textContent = word;
+    faceBtn.innerHTML = hasFaceUnlock('owner') ? `Turn off ${word} here` : `<i class="fa-solid fa-fingerprint"></i> Turn on ${word} here`;
+  };
+  faceUnlockSupported().then((ok) => { if (ok) { faceSection.hidden = false; drawOwnerFace(); } });
+  faceBtn.addEventListener('click', () => {
+    if (hasFaceUnlock('owner')) {
+      forgetFaceUnlock('owner');
+      drawOwnerFace();
+      showFaceBar({ title: `${faceWord()} is off for the Owner part on this phone.`, no: 'Close', autoHide: 5000 });
+      return;
+    }
+    // In the Owner part, the PIN in use is the owner's.
+    turnOnFace('owner', currentPin, { label: 'Studio Serena - Owner' }, drawOwnerFace);
+  });
 
   document.getElementById('btnSaveHorizon').addEventListener('click', async () => {
     const statusEl = document.getElementById('setHorizonStatus');
@@ -4321,7 +4541,9 @@ async function renderOwnerSettingsTab() {
     statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
     const { error } = await setPinAdmin({ pin: currentPin, key: 'staff_pin', newValue: val });
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
-    statusEl.textContent = '✓ Saved.'; statusEl.style.color = '#059669';
+    // Not left on the screen for anyone looking over a shoulder.
+    document.getElementById('setStaffPin').value = '';
+    statusEl.textContent = '✓ Saved. Everyone signs in with the new PIN from now on - phones with Face ID ask for it once.'; statusEl.style.color = '#059669';
   });
   document.getElementById('btnSaveOwnerPinNew').addEventListener('click', async () => {
     const statusEl = document.getElementById('setOwnerPinStatus');
@@ -4333,7 +4555,12 @@ async function renderOwnerSettingsTab() {
     // This session was opened with the old one; carry on with the new one.
     currentPin = val;
     document.getElementById('setOwnerPin').value = '';
-    statusEl.textContent = '✓ Saved - use it next time you open the Owner part.'; statusEl.style.color = '#059669';
+    const hadFace = hasFaceUnlock('owner');
+    forgetFaceUnlock('owner');
+    drawOwnerFace();
+    statusEl.textContent = '✓ Saved - use it next time you open the Owner part.'
+      + (hadFace ? ` ${faceWord()} for it is now off on this phone - turn it on again below.` : '');
+    statusEl.style.color = '#059669';
   });
 }
 
@@ -4465,6 +4692,8 @@ function showIdentityPicker(pendingWindow) {
 // code fetched the same window twice, once here and once on the way in.
 function enterApp(pin, pendingWindow) {
   identityScreen.style.display = 'none';
+  refreshFaceToggle();
+  setTimeout(maybeOfferFace, 1200);
   scheduleApp.style.display = '';
   topbarActions.style.display = 'flex';
   const me = currentStaff.find((st) => st.id === currentActorStaffId);
@@ -4546,7 +4775,9 @@ function showGate() {
   topbarActions.style.display = 'none';
   pinScreen.style.display = '';
   pinInput.value = '';
+  pinError.classList.remove('visible');
   pinInput.focus();
+  refreshFaceSignIn();
 }
 
 pinForm.addEventListener('submit', async (e) => {
@@ -4559,12 +4790,17 @@ pinForm.addEventListener('submit', async (e) => {
   btnPinSubmit.disabled = false;
   const ok = error ? (pin === FALLBACK_PIN || pin === FALLBACK_OWNER_PIN) : data === true;
   if (!ok) { pinError.textContent = 'Incorrect PIN. Please try again.'; pinError.classList.add('visible'); return; }
+  signInPin = pin;
+  signedInByFace = false;
   openSchedule(pin);
 });
 
 btnSwitchPin.addEventListener('click', () => {
   localStorage.removeItem(IDENTITY_KEY);
   currentPin = null;
+  signInPin = null;
+  signedInByFace = false;
+  hideFaceBar();
   currentActorStaffId = null;
   setOwnerMode(false);
   closeOwnerPanel();
