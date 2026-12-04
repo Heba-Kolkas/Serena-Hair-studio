@@ -131,41 +131,79 @@ body { background: var(--sched-bg); }
   color: var(--sched-text-muted);
   margin-bottom: 1.75rem;
 }
-.pin-input {
+/* Four boxes, one per digit (4 December 2026). The real field lies over them,
+   invisible, so a tap anywhere on the row brings up the number pad; the boxes
+   only show how many digits are in. The box waiting for the next digit is
+   outlined in gold. */
+.pin-boxes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 3.75rem));
+  justify-content: center;
+  gap: 0.7rem;
+}
+.pin-box {
+  height: 4.25rem;
+  border: 2px solid var(--sched-border);
+  border-radius: 14px;
+  background: var(--sched-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+}
+.pin-box.filled::after {
+  content: '';
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: var(--sched-text);
+}
+.pin-boxes:focus-within .pin-box.active {
+  border-color: var(--sched-accent);
+  box-shadow: 0 0 0 4px var(--sched-accent-light);
+}
+.pin-boxes .pin-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   width: 100%;
-  text-align: center;
-  letter-spacing: 0.4em;
-  font-size: 1.4rem;
-  font-family: var(--font-body);
-  color: var(--sched-text);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid var(--sched-border);
-  padding: 0.5rem 0.25rem;
+  color: transparent;
+  caret-color: transparent;
+  /* 16px or more, or iPhone zooms the page in when the field is tapped. */
+  font-size: 16px;
+  opacity: 0;
   outline: none;
-  transition: border-color 0.2s;
-}
-.pin-input:focus { border-color: var(--sched-accent); }
-.pin-card button[type="submit"] {
-  width: 100%;
-  margin-top: 1.75rem;
-  padding: 0.85rem;
-  border: none;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #ba9f93, #524339);
-  color: #fff;
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
   cursor: pointer;
-  transition: opacity 0.2s, transform 0.2s;
 }
-.pin-card button[type="submit"]:hover { opacity: 0.9; transform: translateY(-1px); }
-.pin-card button[type="submit"]:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+/* Checking: the four filled boxes glow gold until the answer comes back. */
+.pin-boxes.checking .pin-box,
+.pin-boxes.checking:focus-within .pin-box.active { border-color: var(--sched-accent); box-shadow: none; animation: pin-pulse 0.7s ease-in-out infinite alternate; }
+@keyframes pin-pulse { from { background: var(--sched-surface); } to { background: var(--sched-accent-light); } }
+/* Wrong: red, a short shake, then empty for the next try. */
+.pin-boxes.wrong { animation: pin-shake 0.4s ease-in-out; }
+.pin-boxes.wrong .pin-box,
+.pin-boxes.wrong:focus-within .pin-box.active { border-color: #dc2626; background: #fef2f2; box-shadow: none; }
+.pin-boxes.wrong .pin-box.filled::after { background: #dc2626; }
+@keyframes pin-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-10px); }
+  40% { transform: translateX(9px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-boxes.wrong, .pin-boxes.checking .pin-box { animation: none; }
+}
 .pin-error {
   margin-top: 1rem;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   color: #dc2626;
   min-height: 1.2em;
   display: none;
@@ -3030,3 +3068,28 @@ input.field-bad { border-color: #d92d20 !important; }
     margin-right: 1.1rem;
   }
 }
+
+/* ══ "✓ SAVED" TOAST, 4 DECEMBER 2026 ══
+   Dialogs close the moment a save is confirmed; this says so at the bottom of
+   the screen for a couple of seconds. Red when something did not save. */
+.sched-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 1100;
+  max-width: calc(100vw - 2rem);
+  padding: 0.7rem 1.2rem;
+  border-radius: 999px;
+  background: var(--sched-text);
+  color: var(--sched-surface);
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  animation: toast-in 0.18s ease-out;
+}
+.sched-toast.sched-toast-bad { background: #b91c1c; border-radius: 14px; }
+.sched-toast[hidden] { display: none; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }

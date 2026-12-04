@@ -115,19 +115,43 @@ export function suggestEmail(email) {
   return TLD_SLIPS[tld] ? `${local}@${domain}` : null;
 }
 
+// One lookup per domain per visit. The big providers are not asked at all -
+// gmail.com takes email - so most addresses cost no network call. Anything
+// else is looked up once, and the answer is kept; a lookup that timed out or
+// failed is not kept, so it is tried again next time.
+const domainLookups = new Map();
+function lookupDomain(email) {
+  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
+  if (KNOWN.includes(domain)) return Promise.resolve({ ok: true });
+  if (domainLookups.has(domain)) return domainLookups.get(domain);
+  const p = (async () => {
+    try {
+      const res = await Promise.race([
+        checkEmailDomain(email),
+        new Promise((r) => setTimeout(() => r({ data: { ok: true, unknown: true } }), 3000)),
+      ]);
+      const data = res && res.data;
+      if (!data || res.error) return { ok: true, unknown: true };
+      return data;
+    } catch {
+      return { ok: true, unknown: true };
+    }
+  })();
+  domainLookups.set(domain, p);
+  p.then((d) => { if (d.unknown) domainLookups.delete(domain); });
+  return p;
+}
+
 /** Asks whether the domain exists and takes email. Never rejects on a failed lookup. */
 export async function checkEmailReachable(email) {
-  try {
-    const res = await Promise.race([
-      checkEmailDomain(email),
-      new Promise((r) => setTimeout(() => r({ data: { ok: true, unknown: true } }), 5000)),
-    ]);
-    const data = res && res.data;
-    if (!data || res.error) return { ok: true, unknown: true };
-    return data;
-  } catch {
-    return { ok: true, unknown: true };
-  }
+  return lookupDomain(email);
+}
+
+/** Starts the email lookup as soon as the field is left, so by the time Save
+ *  is pressed the answer is usually already here. Safe to call with anything. */
+export function prewarmEmail(raw) {
+  const fm = checkEmailFormat(raw);
+  if (fm.ok && !suggestEmail(fm.email)) lookupDomain(fm.email);
 }
 
 export const CONTACT_TEXT = {

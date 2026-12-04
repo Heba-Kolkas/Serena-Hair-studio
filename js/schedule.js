@@ -22,7 +22,7 @@ import {
   fetchWorkingDays, setWorkingDays, clearWorkingDays,
   fetchBookingChanges, forgetClient,
 } from '/js/supabase-client.js';
-import { checkContactFields, preloadPhoneCheck, fieldHint } from '/js/contact-check.js';
+import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js';
 import {
   faceWord, faceUnlockSupported, hasFaceUnlock, faceUnlockStaffId, forgetFaceUnlock,
   setUpFaceUnlock, finishFaceUnlock, readFaceUnlock,
@@ -184,7 +184,7 @@ const pinScreen = document.getElementById('pinScreen');
 const pinForm = document.getElementById('pinForm');
 const pinInput = document.getElementById('pinInput');
 const pinError = document.getElementById('pinError');
-const btnPinSubmit = document.getElementById('btnPinSubmit');
+const pinBoxes = document.getElementById('pinBoxes');
 const identityScreen = document.getElementById('identityScreen');
 const identityList = document.getElementById('identityList');
 const scheduleApp = document.getElementById('scheduleApp');
@@ -1095,9 +1095,39 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
 }
 
 let currentGridStart = GRID_DEFAULT_START;
+// ── "✓ SAVED" WITHOUT WAITING ──
+// A dialog used to stay open half a second after saving just to show a tick,
+// and then wait again while the day was fetched before the grid changed. Now
+// it closes the moment the save is confirmed, this says so at the bottom of
+// the screen, and the grid catches up in the background.
+const toastEl = document.createElement('div');
+toastEl.className = 'sched-toast';
+toastEl.setAttribute('role', 'status');
+toastEl.hidden = true;
+document.body.appendChild(toastEl);
+let toastTimer = null;
+function toast(text, kind = 'ok') {
+  toastEl.textContent = text;
+  toastEl.classList.toggle('sched-toast-bad', kind === 'bad');
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, kind === 'bad' ? 5000 : 2200);
+}
+/** The day again from the database, then the grid - without holding anything up. */
+function refreshGridInBackground({ strip = false } = {}) {
+  if (!currentPin || !windowFrom || !windowTo) return Promise.resolve();
+  return loadWindow(currentPin, windowFrom, windowTo)
+    .then(() => { renderGrid(); if (strip) renderDayStrip(); })
+    .catch(() => {});
+}
+
+let currentGridEnd = 0;
 function renderGrid() {
   const staffList = staffFilter === 'all' ? currentStaff : currentStaff.filter((s) => s.id === staffFilter);
   if (!staffList.length) { gridWrap.innerHTML = '<p class="sched-empty-note">No stylists to show.</p>'; return; }
+  // Swiped across to the third stylist, the grid stays there when it redraws.
+  const prevCols = gridWrap.querySelector('.sched-columns');
+  const prevLeft = prevCols ? prevCols.scrollLeft : 0;
 
   const dayBookings = currentBookings.filter((b) => b.date === selectedDate);
   const dayBlocked = currentBlocked.filter((s) => s.date === selectedDate);
@@ -1107,6 +1137,7 @@ function renderGrid() {
   // is booked - so the move preview has to position itself against the range
   // actually on screen, not the default one.
   currentGridStart = start;
+  currentGridEnd = end;
   const nowDot = selectedDate === todayStr() && nowMinutes() >= start && nowMinutes() <= end
     ? `<div class="sched-now-dot" style="top:${HEADER_OFFSET_PX + (nowMinutes() - start) * PX_PER_MIN}px;"></div>`
     : '';
@@ -1127,6 +1158,7 @@ function renderGrid() {
   gridWrap.querySelectorAll('.sched-block').forEach((el) => {
     el.addEventListener('click', (e) => { e.stopPropagation(); closeMoreMenu(); openPopup(el.dataset.id); });
   });
+  if (prevLeft) { const cols = gridWrap.querySelector('.sched-columns'); if (cols) cols.scrollLeft = prevLeft; }
   syncMoreColumnsHint();
   // Click an empty part of a stylist's column to add a booking right there —
   // pre-fills that stylist, the day being viewed, and the clicked time
@@ -1330,31 +1362,31 @@ function openPopup(id) {
     btn.addEventListener('click', async () => {
       popupBody.querySelectorAll('button').forEach((x) => (x.disabled = true));
       const status = btn.dataset.action;
+      // Shown at the tap, saved behind it: the grid and the popup change at
+      // once, and only if the database says no is it put back, with the
+      // reason. Waiting for the answer first is what made these buttons feel
+      // stuck on a phone. (The demo data has no database behind it, so there
+      // the change simply stands.)
+      const before = b.status;
+      const setStatus = (v) => { b.status = v; const fb = currentBookings.find((x) => x.id === id); if (fb) fb.status = v; };
+      setStatus(status);
+      // Arrived is not the end of the visit - she still has to pay - so the
+      // popup reopens on her with the Hano box in place. Anything else closes.
+      if (status === 'arrived') { renderGrid(); openPopup(id); } else { closePopup(); renderGrid(); }
       const { error } = await updateBookingStatusStaff({ pin: currentPin, bookingId: id, status, actorStaffId: currentActorStaffId });
-      if (error && id.startsWith('demo-')) { const fb = currentBookings.find((x) => x.id === id); if (fb) fb.status = status; b.status = status; }
-      else if (!error) b.status = status;
-      // Arrived is not the end of the visit - she still has to pay. Closing
-      // here sent the stylist looking for the booking a second time in the
-      // owner panel to record the amount, and a booking nobody goes back for
-      // stays at "arrived" with no money against it. Reopening shows the
-      // amount box in place instead.
-      // Reopen only if the change actually took. Asking `!error` was wrong:
-      // the demo data applies the change through the fallback branch above
-      // *despite* an error, so the popup closed on exactly the path the
-      // stylist sees when the backend is unreachable.
-      if (status === 'arrived' && b.status === 'arrived') { renderGrid(); openPopup(id); return; }
-      closePopup();
-      renderGrid();
+      if (error && !id.startsWith('demo-')) {
+        setStatus(before);
+        renderGrid();
+        if (apptPopup.style.display !== 'none' && popupBody.querySelector(`[data-id="${id}"]`)) openPopup(id);
+        toast('Not saved: ' + error.message, 'bad');
+        return;
+      }
       // Marking the no-show and writing to the client are separate decisions.
       // A missed appointment usually has a reason behind it, and a machine
-      // emailing an invoice to someone whose morning fell apart is how a salon
-      // loses a client it could have kept. So this asks, every time, and it is
-      // easy to say no.
-      // b.status, not !error - for the same reason as the arrived branch above.
-      // The demo path applies the change through the fallback despite an
-      // error, so asking !error skipped the notice on exactly the path a
-      // stylist sees when the backend is unreachable.
-      if (status === 'no_show' && b.status === 'no_show') openNoShowNotice(b);
+      // emailing someone whose morning fell apart is how a salon loses a
+      // client it could have kept. So this asks, every time, once the no-show
+      // has actually been saved, and it is easy to say no.
+      if (status === 'no_show') openNoShowNotice(b);
     });
   });
   const paidBtn = document.getElementById('popupPaidBtn');
@@ -1374,10 +1406,9 @@ function openPopup(id) {
       b.status = 'completed';
       const fb = currentBookings.find((x) => x.id === b.id);
       if (fb) fb.status = 'completed';
-      statusEl.textContent = '✓ Done.';
-      statusEl.style.color = '#059669';
+      closePopup();
       renderGrid();
-      setTimeout(closePopup, 700);
+      toast('✓ Done');
     });
   }
   const moveBtn = document.getElementById('popupMove');
@@ -1984,25 +2015,40 @@ btnSaveReschedule.addEventListener('click', async () => {
   rescheduleStatus.textContent = 'Saving…'; rescheduleStatus.style.color = 'var(--sched-text-muted)';
   // serviceId only when it actually changed, so an unchanged move sends
   // exactly what it always sent.
+  const target = rescheduleBookingTarget;
+  const staffId = rescheduleStaffSelect.value;
   const chosenService = rescheduleService.value;
-  const serviceChanged = chosenService && String(chosenService) !== String(rescheduleBookingTarget.service_id);
+  const serviceChanged = chosenService && String(chosenService) !== String(target.service_id);
+  btnSaveReschedule.disabled = true;
   const { error } = await rescheduleBookingAdmin({
-    pin: currentPin, bookingId: rescheduleBookingTarget.id, date, startTime: time,
-    staffId: rescheduleStaffSelect.value,
+    pin: currentPin, bookingId: target.id, date, startTime: time,
+    staffId,
     serviceId: serviceChanged ? chosenService : null,
   });
+  btnSaveReschedule.disabled = false;
   if (error) { rescheduleStatus.textContent = 'Error: ' + error.message; rescheduleStatus.style.color = '#dc2626'; return; }
-  rescheduleStatus.textContent = '✓ Moved.'; rescheduleStatus.style.color = '#059669';
-  setTimeout(async () => {
-    closeRescheduleModal();
-    cancelMoveMode();
-    // The move can be started from the grid or from the owner panel, and the
-    // grid is where it has to be seen to have happened. Reload the window and
-    // redraw it; refresh the panel list only if the panel is actually open.
-    await loadWindow(currentPin, windowFrom, windowTo);
+  rescheduleStatus.textContent = '';
+  closeRescheduleModal();
+  cancelMoveMode();
+  toast('✓ Moved');
+  // Drawn in its new place at once - same length, new day, time and
+  // stylist. The reload behind it confirms it, and gives the new length
+  // when the service was changed too.
+  const local = currentBookings.find((x) => x.id === target.id);
+  if (local && !serviceChanged && local.start_time && local.end_time && /^\d{2}:\d{2}/.test(time)) {
+    const dur = timeToMinutes(local.end_time) - timeToMinutes(local.start_time);
+    const st = currentStaff.find((x) => x.id === staffId);
+    Object.assign(local, {
+      date, start_time: time + ':00', end_time: minutesToTimeStr(timeToMinutes(time) + dur) + ':00',
+      staff_id: staffId || local.staff_id, staff_name: st ? st.name : local.staff_name,
+    });
     renderGrid();
-    if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
-  }, 500);
+  }
+  // The move can be started from the grid or from the owner panel, and the
+  // grid is where it has to be seen to have happened; the panel list is
+  // refreshed only if the panel is actually open.
+  refreshGridInBackground();
+  if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
 });
 
 // Minimal escaping for anything a client typed. See the audit note about
@@ -2199,6 +2245,8 @@ async function openEditModal(booking) {
   document.getElementById('editPhone').value = booking.customer_phone || '';
   document.getElementById('editNotes').value = booking.notes || '';
   document.getElementById('editClientNote').value = '';
+  // What was there when it opened, so Save only writes the note if it changed.
+  document.getElementById('editClientNote').dataset.original = '';
   document.getElementById('editClientNote').disabled = false;
   document.getElementById('editClientNoteMeta').textContent =
     'Shown on every future booking for this client, until someone changes it.';
@@ -2223,6 +2271,7 @@ async function openEditModal(booking) {
     const row = Array.isArray(data) ? data[0] : data;
     if (!error && row && row.note && modal.style.display !== 'none') {
       document.getElementById('editClientNote').value = row.note;
+      document.getElementById('editClientNote').dataset.original = row.note;
       const when = row.updated_at
         ? new Date(row.updated_at).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
         : '';
@@ -2522,8 +2571,10 @@ btnSaveComplete.addEventListener('click', async () => {
   completeStatus.textContent = 'Saving…'; completeStatus.style.color = 'var(--sched-text-muted)';
   const { error } = await completeBookingStaff({ pin: currentPin, bookingId: completeBookingTarget.id });
   if (error) { completeStatus.textContent = 'Error: ' + error.message; completeStatus.style.color = '#dc2626'; return; }
-  completeStatus.textContent = '✓ Completed.'; completeStatus.style.color = '#059669';
-  setTimeout(() => { closeCompleteModal(); switchOwnerTab(ownerActiveTab); }, 500);
+  closeCompleteModal();
+  toast('✓ Completed');
+  switchOwnerTab(ownerActiveTab);
+  refreshGridInBackground();
 });
 
 // ── ADD BOOKING MODAL ── (manual entry — Owner Panel Bookings tab's "Add Booking")
@@ -2591,7 +2642,18 @@ addBkTime.addEventListener('input', checkAddBookingConflict);
 const keptContactEmails = new Set();
 [addBkPhone, addBkEmail].forEach((el) => el && el.addEventListener('input', () => fieldHint(el, null)));
 addBkPhone.addEventListener('focus', preloadPhoneCheck, { once: true });
-btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
+// The email is looked up when the field is left, not when Save is pressed.
+addBkEmail.addEventListener('blur', () => prewarmEmail(addBkEmail.value));
+// One save at a time: a second tap while the first is on its way would
+// otherwise book the client twice.
+let addBkSaving = false;
+btnSaveAddBooking.addEventListener('click', async () => {
+  if (addBkSaving) return;
+  addBkSaving = true;
+  btnSaveAddBooking.disabled = true;
+  try { await saveAddBooking(); } finally { addBkSaving = false; btnSaveAddBooking.disabled = false; }
+});
+async function saveAddBooking() {
   const name = addBkName.value.trim();
   let phone = addBkPhone.value.trim();
   let email = addBkEmail.value.trim();
@@ -2607,7 +2669,7 @@ btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
   addBkStatus.style.color = 'var(--sched-text-muted)';
   const contact = await checkContactFields({
     phoneInput: addBkPhone, emailInput: addBkEmail, lang: 'en',
-    confirmed: keptContactEmails, retry: () => saveAddBooking(),
+    confirmed: keptContactEmails, retry: () => btnSaveAddBooking.click(),
   });
   if (!contact) {
     addBkStatus.textContent = 'Check the phone number and email (see the note under the field).';
@@ -2627,25 +2689,27 @@ btnSaveAddBooking.addEventListener('click', async function saveAddBooking() {
   });
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
 
-  addBkStatus.textContent = '✓ Booked.'; addBkStatus.style.color = '#059669';
+  // Closed the moment the database says yes; everything after happens behind it.
+  const forOrder = addBkOrderId;
+  const bookingId = Array.isArray(data) ? data[0]?.id : data?.id;
+  addBkStatus.textContent = '';
+  closeAddBookingModal();
+  toast('✓ Booked');
   // An appointment booked from an order is tied to it, so the order list shows it
   // beside her name. If this fails the list still finds it by her phone
   // number and the extensions service.
-  const forOrder = addBkOrderId;
-  const bookingId = Array.isArray(data) ? data[0]?.id : data?.id;
-  if (forOrder && bookingId) await linkExtensionBooking({ pin: currentPin, orderId: forOrder, bookingId });
-  setTimeout(() => {
-    closeAddBookingModal();
-    if (forOrder) {
-      if (extModal.style.display !== 'none') refreshExtensions(extQuery());
-      refreshExtBadge();
-    }
-    if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
-    // Onto the schedule now. It used to wait for the next half-minute poll, so
-    // a booking made by tapping the grid seemed not to have been saved.
-    if (data && !error) loadWindow(currentPin, windowFrom, windowTo).then(() => renderGrid()).catch(() => {});
-  }, 500);
-});
+  if (forOrder) {
+    (bookingId ? linkExtensionBooking({ pin: currentPin, orderId: forOrder, bookingId }).catch(() => {}) : Promise.resolve())
+      .then(() => {
+        if (extModal.style.display !== 'none') refreshExtensions(extQuery());
+        refreshExtBadge();
+      });
+  }
+  if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
+  // Onto the schedule now. It used to wait for the next half-minute poll, so
+  // a booking made by tapping the grid seemed not to have been saved.
+  refreshGridInBackground();
+}
 
 // ── NEW BOOKING, FROM THE TOP BAR ──
 // The stylist is the column being looked at when only one is shown, otherwise
@@ -4349,8 +4413,10 @@ function periodsEditor(container, periods, label) {
 
 /** After the hours change: the day strip, the grid and the closed times on it. */
 async function refreshAfterHoursChange() {
-  await loadHours();
-  if (currentPin && windowFrom && windowTo) await loadWindow(currentPin, windowFrom, windowTo).catch(() => {});
+  await Promise.all([
+    loadHours(),
+    currentPin && windowFrom && windowTo ? loadWindow(currentPin, windowFrom, windowTo).catch(() => {}) : null,
+  ]);
   renderDayStrip();
   renderGrid();
 }
@@ -4476,15 +4542,15 @@ async function renderOwnerSettingsTab() {
     <div id="setHorizonStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
     <h4 class="owner-section-title">Team PIN</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">The everyday PIN every stylist uses to open the schedule. 4 to 8 digits - the sign-in box is a number pad.</p>
+    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">The everyday PIN every stylist uses to open the schedule. Exactly 4 digits - the first screen has four boxes and signs in as soon as the fourth is typed.</p>
     <div class="set-row">
-      <div class="block-field"><label for="setStaffPin">New team PIN</label><input type="text" id="setStaffPin" inputmode="numeric" maxlength="8" autocomplete="off" /></div>
+      <div class="block-field"><label for="setStaffPin">New team PIN</label><input type="text" id="setStaffPin" inputmode="numeric" maxlength="4" autocomplete="off" /></div>
       <button type="button" id="btnSaveStaffPinNew" class="block-save-btn">Save</button>
     </div>
     <div id="setStaffPinStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
     <h4 class="owner-section-title">Owner PIN or password</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">Opens the Owner part of the panel. Letters are fine; at least 4 characters. Keep it different from the team PIN and don't share it with the team.</p>
+    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">Opens the Owner part of the panel. Keep it different from the team PIN and don't share it with the team. As 4 digits it also works on the first screen and opens the panel with the Owner part already unlocked; a longer password works only in the Owner lock (sign in with the team PIN first).</p>
     <div class="set-row">
       <div class="block-field"><label for="setOwnerPin">New owner PIN or password</label><input type="password" id="setOwnerPin" autocomplete="new-password" /></div>
       <button type="button" id="btnSaveOwnerPinNew" class="block-save-btn">Save</button>
@@ -4538,6 +4604,7 @@ async function renderOwnerSettingsTab() {
     const statusEl = document.getElementById('setStaffPinStatus');
     const val = document.getElementById('setStaffPin').value.trim();
     if (!val) { statusEl.textContent = 'Enter a PIN first.'; statusEl.style.color = '#dc2626'; return; }
+    if (!/^[0-9]{4}$/.test(val)) { statusEl.textContent = 'The team PIN is 4 digits - one for each box on the first screen.'; statusEl.style.color = '#dc2626'; return; }
     statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
     const { error } = await setPinAdmin({ pin: currentPin, key: 'staff_pin', newValue: val });
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
@@ -4588,10 +4655,13 @@ async function loadStaff() {
   const rows = !error && data && data.length ? data.filter((s) => s.bookable !== false) : null;
   currentStaff = rows && rows.length ? rows : FALLBACK_STAFF;
   syncWorkDaysButton();
+  // true when the real list arrived (not the preview stand-in)
+  return !!(rows && rows.length);
 }
 async function loadServices() {
   const { data, error } = await fetchActiveServices();
   currentServices = !error && data && data.length ? data : FALLBACK_SERVICES;
+  return currentServices !== FALLBACK_SERVICES;
 }
 
 // Opening hours and the per-stylist closing overrides, for the day strip's
@@ -4605,6 +4675,25 @@ async function loadHours() {
   ]);
   currentBusinessHours = (!hRes.error && hRes.data && hRes.data.length) ? hRes.data : FALLBACK_BUSINESS_HOURS_SCHED;
   currentHoursOverrides = (!oRes.error && oRes.data) ? oRes.data : FALLBACK_HOURS_OVERRIDES_SCHED;
+  return currentBusinessHours !== FALLBACK_BUSINESS_HOURS_SCHED;
+}
+
+// ── FETCHED WHILE THE PIN IS TYPED ──
+// The stylists, services and opening hours are the same for everyone and need
+// no PIN, so they are asked for as soon as the page opens. By the time the
+// fourth digit is typed they are here, and signing in waits only for the PIN
+// check and the day's bookings. It also opens the connection to the database
+// early, so the PIN check itself does not pay for that.
+// Used once, and only while fresh; a copy that came back as the preview
+// stand-in (no connection when the page opened) is fetched again.
+let publicData = null;
+function preloadPublic() {
+  publicData = { at: Date.now(), staff: loadStaff(), hours: loadHours(), services: loadServices() };
+}
+function takePublic(key, load) {
+  const pre = publicData && Date.now() - publicData.at < 10 * 60 * 1000 ? publicData[key] : null;
+  if (!pre) return load();
+  return pre.then((real) => (real ? real : load())).catch(() => load());
 }
 
 async function loadWindow(pin, dateFrom, dateTo) {
@@ -4640,9 +4729,10 @@ async function openSchedule(pin) {
   pinScreen.style.display = 'none';
 
   const ownerP = isOwnerPin(pin).catch(() => ({ error: true }));
-  const staffP = loadStaff();
-  const hoursP = loadHours();
-  const servicesP = loadServices();
+  const staffP = takePublic('staff', loadStaff);
+  const hoursP = takePublic('hours', loadHours);
+  const servicesP = takePublic('services', loadServices);
+  publicData = null;
 
   // Started now rather than inside enterApp, so the day's bookings are already
   // in flight while the identity picker is being shown or skipped. By the time
@@ -4655,7 +4745,7 @@ async function openSchedule(pin) {
   ownerP.then(({ data, error }) => {
     setOwnerMode(error ? pin === FALLBACK_OWNER_PIN : data === true);
   });
-  hoursP.then(renderDayStrip);
+  hoursP.then(() => renderDayStrip());
 
   await staffP;
   if (currentActorStaffId && currentStaff.some((s) => s.id === currentActorStaffId)) {
@@ -4737,10 +4827,16 @@ async function refreshNow() {
     .some((o) => getComputedStyle(o).display !== 'none');
   if (busy || !currentPin || document.hidden) return;
   try {
+    // Redrawn only when something actually changed. Rebuilding the whole day
+    // every half minute for nothing is what made scrolling it stutter.
+    const before = windowSignature();
     await loadWindow(currentPin, windowFrom, windowTo);
-    renderGrid();
+    if (windowSignature() !== before) renderGrid();
     refreshHanoBadge();
   } catch (e) { /* a failed poll is not worth interrupting anyone over */ }
+}
+function windowSignature() {
+  return JSON.stringify([currentBookings, currentBlocked, currentWorkingDays]);
 }
 
 // The line is drawn at the minute the grid was built, so on a quiet afternoon
@@ -4774,25 +4870,89 @@ function showGate() {
   identityScreen.style.display = 'none';
   topbarActions.style.display = 'none';
   pinScreen.style.display = '';
-  pinInput.value = '';
+  resetPinBoxes();
   pinError.classList.remove('visible');
   pinInput.focus();
   refreshFaceSignIn();
+  // The stylists, services and hours are fetched again while the PIN is
+  // being typed, so signing back in waits only for the day's bookings.
+  preloadPublic();
 }
 
-pinForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const pin = pinInput.value.trim();
-  if (!pin) return;
+// ── THE FOUR BOXES ──
+// Typing the fourth digit signs in by itself: right, and the schedule opens;
+// wrong, and the boxes shake red, empty, and wait for the next try. Each try
+// is one check on the server, so the 8-tries lock there counts tries, not
+// requests.
+const PIN_LEN = 4;
+let pinBusy = false;
+let pinHeld = '';
+function drawPinBoxes() {
+  const n = pinInput.value.length;
+  pinBoxes.querySelectorAll('.pin-box').forEach((box, i) => {
+    box.classList.toggle('filled', i < n);
+    box.classList.toggle('active', i === Math.min(n, PIN_LEN - 1));
+  });
+}
+function resetPinBoxes() {
+  pinBusy = false;
+  pinHeld = '';
+  pinInput.value = '';
+  pinBoxes.classList.remove('checking', 'wrong');
+  drawPinBoxes();
+}
+pinInput.addEventListener('input', () => {
+  // Nothing new goes in while a try is being checked or shaken off.
+  if (pinBusy) { pinInput.value = pinHeld; return; }
+  const clean = pinInput.value.replace(/\D/g, '').slice(0, PIN_LEN);
+  if (clean !== pinInput.value) pinInput.value = clean;
   pinError.classList.remove('visible');
-  btnPinSubmit.disabled = true;
-  const { data, error } = await verifyStaffPin(pin);
-  btnPinSubmit.disabled = false;
-  const ok = error ? (pin === FALLBACK_PIN || pin === FALLBACK_OWNER_PIN) : data === true;
-  if (!ok) { pinError.textContent = 'Incorrect PIN. Please try again.'; pinError.classList.add('visible'); return; }
-  signInPin = pin;
-  signedInByFace = false;
-  openSchedule(pin);
+  drawPinBoxes();
+  if (clean.length === PIN_LEN) trySignIn(clean);
+});
+// Backspace on a box that is already empty does nothing, which is right; the
+// arrow keys would only move an invisible caret, so they are left alone too.
+pinBoxes.addEventListener('click', () => pinInput.focus());
+
+async function trySignIn(pin) {
+  if (pinBusy) return;
+  pinBusy = true;
+  pinHeld = pin;
+  pinBoxes.classList.add('checking');
+  const { data, error } = await verifyStaffPin(pin).catch((e) => ({ error: e }));
+  pinBoxes.classList.remove('checking');
+  const unreachable = !!error && /fetch|network|load failed/i.test(error.message || '');
+  // Preview (no database): the stand-in PINs, as before.
+  const ok = error ? (unreachable && (pin === FALLBACK_PIN || pin === FALLBACK_OWNER_PIN)) : data === true;
+  if (ok) {
+    signInPin = pin;
+    signedInByFace = false;
+    // pinBusy stays set until the gate is shown again, so a stray Enter
+    // cannot sign in twice.
+    openSchedule(pin);
+    return;
+  }
+  // The server's own words when it has something to say (the 15-minute
+  // lock after too many wrong tries); otherwise simply "wrong".
+  showPinError(error && !unreachable && error.message ? error.message
+    : unreachable ? 'No connection - check the internet and try again.'
+    : 'Wrong PIN - try again.');
+  pinBoxes.classList.add('wrong');
+  if (navigator.vibrate) navigator.vibrate(120);
+  setTimeout(() => {
+    pinBoxes.classList.remove('wrong');
+    pinBusy = false;
+    pinHeld = '';
+    pinInput.value = '';
+    drawPinBoxes();
+    pinInput.focus();
+  }, 450);
+}
+
+pinForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pin = pinInput.value.replace(/\D/g, '');
+  if (pin.length === PIN_LEN) trySignIn(pin);
 });
 
 btnSwitchPin.addEventListener('click', () => {
@@ -4832,8 +4992,12 @@ window.addEventListener('resize', () => {
   }, 200);
 });
 
-// Keeps the "now" line actually moving while the page is left open.
-setInterval(() => { if (currentPin && viewMode === 'upcoming') renderGrid(); }, 60000);
+// The "now" line moves on its own (tickNowLine). The whole day is redrawn only
+// when the time has run past the bottom of the grid - after closing, say -
+// so the line has somewhere to go.
+setInterval(() => {
+  if (currentPin && viewMode === 'upcoming' && selectedDate === todayStr() && nowMinutes() > currentGridEnd) renderGrid();
+}, 60000);
 
 // The PIN used to be cached in localStorage and reused to skip this screen
 // on every reload - meaning anyone who picked up the device after a staff
@@ -4842,6 +5006,7 @@ setInterval(() => { if (currentPin && viewMode === 'upcoming') renderGrid(); }, 
 // page loads, not just the first time. Clears any PIN a browser is still
 // holding from before this fix, so re-opening the tool doesn't skip it.
 localStorage.removeItem(PIN_KEY);
+preloadPublic();
 
 // ── EXTENSIONS ORDER LIST ──
 // Extensions are arranged with the client over Instagram (migration 0067):
@@ -4856,6 +5021,7 @@ localStorage.removeItem(PIN_KEY);
 const extModal = document.getElementById('extModal');
 const extClose = document.getElementById('extClose');
 const extForm = document.getElementById('extForm');
+document.getElementById('extEmail')?.addEventListener('blur', (e) => prewarmEmail(e.target.value));
 const extList = document.getElementById('extList');
 const extSearch = document.getElementById('extSearch');
 const extBadge = document.getElementById('extBadge');
@@ -5310,43 +5476,54 @@ document.getElementById('editSave').addEventListener('click', async () => {
     booking.customer_phone = phone;
   }
 
-  const { error } = await staffUpdateBooking({
-    pin: currentPin, bookingId: booking.id,
-    // Sent only when it actually changed, so an edit that is purely a note
-    // never recomputes the length and price for no reason.
-    serviceId: serviceId && serviceId !== booking.service_id ? serviceId : null,
-    notes,
-  });
+  // The appointment and the client note are separate records, so they are
+  // saved side by side rather than one after the other - and the note only
+  // when it was actually changed.
+  const serviceChanged = serviceId && serviceId !== booking.service_id;
+  const noteBox = document.getElementById('editClientNote');
+  const noteChanged = booking.customer_phone && !noteBox.disabled
+    && clientNote !== (noteBox.dataset.original || '').trim();
+  const [{ error }, noteRes] = await Promise.all([
+    staffUpdateBooking({
+      pin: currentPin, bookingId: booking.id,
+      // Sent only when it actually changed, so an edit that is purely a note
+      // never recomputes the length and price for no reason.
+      serviceId: serviceChanged ? serviceId : null,
+      notes,
+    }),
+    noteChanged
+      ? setClientNote({
+        pin: currentPin, phone: booking.customer_phone, note: clientNote,
+        staffId: currentActorStaffId, clientName: booking.customer_name,
+      })
+      : Promise.resolve({ error: null }),
+  ]);
   if (error) {
     status.textContent = 'Error: ' + error.message;
     status.style.color = '#dc2626';
     btn.disabled = false;
     return;
   }
-
-  // The client note is a separate record with its own lifetime, so it is
-  // saved separately - and a failure here must not make the stylist think the
-  // service change did not land, because it did.
-  if (booking.customer_phone && !document.getElementById('editClientNote').disabled) {
-    const { error: noteErr } = await setClientNote({
-      pin: currentPin, phone: booking.customer_phone, note: clientNote,
-      staffId: currentActorStaffId, clientName: booking.customer_name,
-    });
-    if (noteErr) {
-      status.textContent = 'Appointment saved, but the note for next time did not: ' + noteErr.message;
-      status.style.color = '#b45309';
-      btn.disabled = false;
-      return;
-    }
+  // A failure on the note must not make the stylist think the appointment
+  // change did not land, because it did.
+  if (noteRes && noteRes.error) {
+    status.textContent = 'Appointment saved, but the note for next time did not: ' + noteRes.error.message;
+    status.style.color = '#b45309';
+    btn.disabled = false;
+    // Not saved, so the next Save tries the note again.
+    noteBox.dataset.original = '(unsaved)';
+    return;
   }
 
-  status.textContent = '✓ Saved.';
-  status.style.color = '#059669';
-  setTimeout(async () => {
-    closeEditModal();
-    await loadWindow(currentPin, windowFrom, windowTo);
-    renderGrid();
-  }, 600);
+  status.textContent = '';
+  btn.disabled = false;
+  closeEditModal();
+  toast('✓ Saved');
+  // The new note shows on the grid at once; the reload brings the rest
+  // (a changed service changes the length and the colour).
+  const local = currentBookings.find((x) => x.id === booking.id);
+  if (local) { local.notes = notes; local.customer_name = booking.customer_name; local.customer_phone = booking.customer_phone; renderGrid(); }
+  refreshGridInBackground();
 });
 
 document.getElementById('cancelClose').addEventListener('click', closeCancelModal);
@@ -5375,17 +5552,16 @@ document.getElementById('cancelConfirm').addEventListener('click', async () => {
     return;
   }
 
-  status.textContent = '✓ Cancelled.';
-  status.style.color = '#059669';
-  setTimeout(async () => {
-    closeCancelModal();
-    // Same refresh the move flow uses: the grid is where it has to be seen to
-    // have happened, and the owner panel's lists only if it is actually open.
-    await loadWindow(currentPin, windowFrom, windowTo);
-    renderGrid();
-    renderDayStrip();
-    if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
-  }, 600);
+  status.textContent = '';
+  btn.disabled = false; keep.disabled = false;
+  closeCancelModal();
+  toast('✓ Cancelled');
+  // Off the grid at once (the schedule never shows cancelled bookings); the
+  // reload behind it confirms it. The owner panel's lists only if it is open.
+  currentBookings = currentBookings.filter((x) => x.id !== booking.id);
+  renderGrid();
+  refreshGridInBackground({ strip: true });
+  if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
 });
 document.getElementById('noShowModal').addEventListener('click', (e) => {
   if (e.target.id === 'noShowModal') closeNoShowNotice();
@@ -5733,9 +5909,8 @@ async function saveOrClearWorkDays(clear) {
     ? `✓ Removed ${dates.length} day${dates.length === 1 ? '' : 's'}.`
     : `✓ Saved ${start}–${end} for ${dates.length} day${dates.length === 1 ? '' : 's'}.`, '#059669');
   wdSelected.clear();
-  await loadWorkDays();
-  // The grid's hatching follows straight away.
-  await loadWindow(currentPin, windowFrom, windowTo);
+  // The list and the grid's hatching follow straight away, fetched together.
+  await Promise.all([loadWorkDays(), loadWindow(currentPin, windowFrom, windowTo)]);
   renderGrid();
 }
 

@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/schedule.css?v=46">
+    <link rel="stylesheet" href="/css/schedule.css?v=47">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -56,14 +56,22 @@
     <main>
         <!-- PIN GATE -->
         <div id="pinScreen" class="pin-screen">
-            <form class="pin-card" id="pinForm">
+            <form class="pin-card" id="pinForm" autocomplete="off" novalidate>
                 <h1>Enter Team PIN</h1>
                 <p>Ask the salon owner if you don't have it.</p>
                 <button type="button" id="btnFaceSignIn" class="pin-face-btn" hidden><i class="fa-solid fa-fingerprint"></i> <span>Sign in with Face ID</span></button>
                 <div id="pinOr" class="pin-or" hidden>or type the PIN</div>
-                <input type="tel" inputmode="numeric" autocomplete="off" id="pinInput" class="pin-input" placeholder="••••" maxlength="8" />
-                <button type="submit" id="btnPinSubmit"><i class="fa-solid fa-lock-open"></i> Continue</button>
-                <div id="pinError" class="pin-error"></div>
+                <!-- Four boxes, one per digit. The real field lies invisibly over
+                     them, so a tap anywhere on the row opens the number pad and
+                     pasting still works. The fourth digit signs in by itself. -->
+                <div class="pin-boxes" id="pinBoxes">
+                    <input type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="off" id="pinInput" class="pin-input" aria-label="Team PIN, 4 digits" />
+                    <span class="pin-box active" aria-hidden="true"></span>
+                    <span class="pin-box" aria-hidden="true"></span>
+                    <span class="pin-box" aria-hidden="true"></span>
+                    <span class="pin-box" aria-hidden="true"></span>
+                </div>
+                <div id="pinError" class="pin-error" role="alert"></div>
             </form>
         </div>
 
@@ -614,7 +622,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=36"></script>
+    <script type="module" src="/js/schedule.js?v=37"></script>
 </body>
 
 </html>
