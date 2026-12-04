@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=51">
+    <link rel="stylesheet" href="/css/schedule.css?v=52">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -39,6 +39,8 @@
                  could not be sent (under Owner). -->
             <button id="btnMoreMenu" class="topbar-menu-btn" aria-label="More actions" aria-haspopup="true" aria-expanded="false"><i class="fa-solid fa-ellipsis-vertical"></i><span class="topbar-menu-alert" id="menuAlert" hidden aria-hidden="true">!</span></button>
             <div id="moreMenu" class="topbar-menu" style="display:none;">
+                <!-- Why the red "!" is there, one line per reason; a tap opens that list. -->
+                <div class="topbar-menu-why" id="menuWhy" hidden></div>
                 <div class="topbar-menu-who" id="menuWho" hidden></div>
                 <button id="btnBlockTime" class="topbar-menu-item"><i class="fa-solid fa-ban"></i> Block time</button>
                 <button id="btnWorkDays" class="topbar-menu-item" hidden><i class="fa-regular fa-calendar-check"></i> <span id="workDaysMenuLabel">Working days</span></button>
@@ -202,6 +204,8 @@
                     <div class="block-field"><label for="blockEnd">To</label><input type="time" id="blockEnd" step="900" /></div>
                 </div>
                 <div class="block-field"><label for="blockReason">Reason (optional)</label><input type="text" id="blockReason" placeholder="Break, dentist, sick…" /></div>
+                <!-- What the button will block, in words. -->
+                <p class="block-summary" id="blockSummary" aria-live="polite"></p>
                 <button type="button" id="btnSaveBlock" class="block-save-btn"><i class="fa-solid fa-ban"></i> Block this time</button>
                 <div id="blockStatus" class="block-status"></div>
                 <div id="blockExistingList" class="block-existing-list"></div>
@@ -654,7 +658,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=41"></script>
+    <script type="module" src="/js/schedule.js?v=42"></script>
 </body>
 
 </html>

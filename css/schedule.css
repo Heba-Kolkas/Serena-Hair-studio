@@ -109,13 +109,15 @@ body { background: var(--sched-bg); }
   padding: 2rem 1.25rem;
   background: var(--sched-bg);
 }
-/* On a phone the card sits near the top rather than in the middle: the number
-   pad covers the lower half of the screen, and centred, the boxes ended up
-   under it. */
+/* The card sits in the middle of the screen, phone included. While the number
+   pad is up (pin-typing, set by schedule.js) it is centred in the part of the
+   screen still showing instead, with room kept at the bottom for Safari's
+   address bar - it floats just above the pad and sat right on the boxes. */
 @media (max-width: 600px) {
-  .pin-screen { align-items: flex-start; padding-top: 1.75rem; min-height: calc(100svh - 56px); }
+  .pin-screen { min-height: calc(100svh - 56px); }
   .pin-screen .pin-card { padding: 2rem 1.5rem; }
 }
+.pin-screen.pin-typing { padding-top: 0.75rem; padding-bottom: 4.75rem; }
 .pin-card {
   background: var(--sched-surface);
   border: 1px solid var(--sched-border);
@@ -3204,61 +3206,110 @@ input.field-bad { border-color: #d92d20 !important; }
 /* ── BLOCK TIME, laid out for a phone (4 December 2026) ──
    The form is one wrapper, so the popup's per-element spacing no longer adds
    a gap above the first field of each kind; the empty list takes no room. */
-.block-popup .block-body { display: flex; flex-direction: column; gap: 0.95rem; }
+.block-popup .block-body { display: flex; flex-direction: column; gap: 0.85rem; }
 .block-popup .block-body > * { margin: 0; }
-.block-popup .block-modal-sub { margin: 0; font-size: 0.8rem; }
+.block-popup .block-modal-sub { margin: 0; font-size: 0.78rem; }
 .block-popup .block-field { margin-bottom: 0; }
 .block-label {
   display: block;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--sched-text-muted);
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.35rem;
 }
-.block-who { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-.block-who button,
-.block-seg button {
-  min-height: 2.6rem;
-  padding: 0.45rem 0.95rem;
+/* Who: small chips, not big pills (asked for 4 December 2026). */
+.block-who { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.block-who button {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.8rem;
   border-radius: 999px;
   border: 1px solid var(--sched-border);
   background: var(--sched-surface);
   color: var(--sched-text);
   font-family: var(--font-body);
-  font-size: 0.86rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-.block-who button.active,
-.block-seg button.active { background: var(--sched-accent-strong); border-color: var(--sched-accent-strong); color: #fff; }
+.block-who button.active { background: var(--sched-accent-strong); border-color: var(--sched-accent-strong); color: #fff; }
 .block-who .block-who-salon { border-style: dashed; color: #9f3a28; }
 .block-who .block-who-salon.active { background: #9f3a28; border-color: #9f3a28; border-style: solid; color: #fff; }
 .block-who .block-who-salon i { font-size: 0.8em; margin-right: 0.2rem; }
+/* The two-way switches: a slim segmented control, the chosen half a white
+   tile on a grey track, rather than two black and white pills. */
 .block-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.3rem;
-  padding: 0.25rem;
-  border-radius: 999px;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 10px;
   background: var(--sched-bg);
   border: 1px solid var(--sched-border);
 }
-.block-seg button { border-color: transparent; background: transparent; min-height: 2.4rem; }
+.block-seg button {
+  min-height: 2rem;
+  padding: 0.2rem 0.5rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sched-text-muted);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.block-seg button.active {
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(20,20,30,0.08), 0 1px 6px rgba(20,20,30,0.06);
+}
 .block-dates { display: grid; grid-template-columns: 1fr; gap: 0.6rem; }
 .block-dates:has(#blockDateToField:not([hidden])) { grid-template-columns: 1fr 1fr; }
 .block-dates [hidden] { display: none; }
-/* A date box will not shrink below its own width unless told to; side by side
-   on a phone the second one ran off the edge. */
 .block-dates .block-field { min-width: 0; }
-.block-dates input[type="date"] { min-width: 0; width: 100%; max-width: 100%; }
 .block-popup .block-field input,
-.block-popup .block-field select { min-height: 2.75rem; font-size: 16px; }
-.block-popup .block-times { gap: 0.6rem; flex-wrap: nowrap; }
+.block-popup .block-field select { min-height: 2.6rem; font-size: 16px; }
+/* Dates and times as the iPhone draws them: on its own it centres the text,
+   lets the box run wider than its column, and shrinks an empty time box to
+   a sliver. Plain boxes of a fixed height, text on the left. 16px stops the
+   page zooming in on a tap. */
+.block-popup input[type="date"],
+.block-popup input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 2.6rem;
+  padding: 0 0.7rem;
+  line-height: 2.6rem;
+  text-align: left;
+  font-size: 16px;
+  color: var(--sched-text);
+}
+.block-popup input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.2em; }
+.block-popup input::-webkit-calendar-picker-indicator { opacity: 0.45; margin: 0; }
+.block-popup .block-times { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .block-popup .block-times .block-field { min-width: 0; }
 .block-popup .block-times[hidden] { display: none; }
-.block-popup .block-save-btn { width: 100%; margin: 0.2rem 0 0; }
+/* What will be blocked, in words, just above the button. */
+.block-summary {
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: var(--sched-bg);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--sched-text);
+}
+.block-summary:empty { display: none; }
+.block-popup .block-save-btn { width: 100%; min-height: 2.75rem; margin: 0; font-size: 0.85rem; }
 .block-popup .block-status:empty { display: none; }
 .block-popup .block-existing-list { margin: 0; }
 .block-popup .block-existing-list:empty { display: none; }
@@ -3279,3 +3330,56 @@ input.field-bad { border-color: #d92d20 !important; }
   color: var(--sched-text-muted);
 }
 .popup-remind-status:empty { display: none; }
+
+/* ── WHY THE "!" IS THERE (4 December 2026) ──
+   The top of the menu, one line per reason, each opening its own list. */
+.topbar-menu-why {
+  margin: 0 0 0.35rem;
+  padding: 0.3rem 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--sched-border);
+  max-width: min(19rem, calc(100vw - 2rem));
+}
+.topbar-menu-why[hidden] { display: none; }
+.topbar-menu-why-title {
+  padding: 0.15rem 0.45rem 0.35rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9f3a28;
+}
+.topbar-menu-why-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.5rem 0.45rem;
+  border: none;
+  border-radius: 9px;
+  background: #fdf3f1;
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.topbar-menu-why-line + .topbar-menu-why-line { margin-top: 0.3rem; }
+.topbar-menu-why-line:hover,
+.topbar-menu-why-line:active { background: #fae6e1; }
+.topbar-menu-why-mark {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.05rem;
+  border-radius: 50%;
+  background: #C25E4B;
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.1rem;
+  text-align: center;
+}
+.topbar-menu-why-text { flex: 1; min-width: 0; }
+.topbar-menu-why-line .fa-chevron-right { flex: none; margin-top: 0.2rem; font-size: 0.62rem; color: var(--sched-text-muted); }

@@ -603,6 +603,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMoreM
 const menuAlert = document.getElementById('menuAlert');
 const ownerAlert = document.getElementById('ownerAlert');
 let emailProblemCount = 0;
+const menuWhy = document.getElementById('menuWhy');
+const alertWhy = { hano: '', fees: '', ext: '', email: '' };
+const WHY_OPENS = { hano: 'btnHano', fees: 'btnFees', ext: 'btnExtensions', email: 'btnOwnerPanel' };
 function syncMenuAlert() {
   // Written only when it changes: setting "hidden" inside the menu, even to
   // the value it already has, wakes the watcher below again - forever.
@@ -612,12 +615,50 @@ function syncMenuAlert() {
   const settingsTab = document.querySelector('#ownerTabs .owner-tab[data-tab="settings"]');
   if (settingsTab) settingsTab.classList.toggle('has-alert', emailProblemCount > 0);
   ownerAlert.title = emailProblemCount === 1 ? '1 email could not be sent' : `${emailProblemCount} emails could not be sent`;
+  alertWhy.email = emailProblemCount > 0
+    ? (emailProblemCount === 1 ? '1 email not sent' : `${emailProblemCount} emails not sent`)
+    : '';
+  drawMenuWhy();
   const waiting = [...moreMenu.querySelectorAll('.topbar-menu-badge')].some((b) => !b.hidden);
   menuAlert.hidden = !waiting;
   btnMoreMenu.classList.toggle('has-alert', waiting);
   btnMoreMenu.setAttribute('aria-label', waiting ? 'More actions - something is waiting' : 'More actions');
 }
 new MutationObserver(syncMenuAlert).observe(moreMenu, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+
+// WHY THE "!" IS THERE (4 December 2026): a red mark with no reason sent
+// people looking through every list. The menu now opens with each reason in
+// words, and tapping one opens that list. Only things that wait for a button
+// are listed; something that only needed to be seen goes once it has been.
+function setAlertWhy(key, text) {
+  if (alertWhy[key] === text) return;
+  alertWhy[key] = text;
+  drawMenuWhy();
+}
+function drawMenuWhy() {
+  if (!menuWhy) return;
+  const lines = Object.keys(alertWhy).filter((k) => alertWhy[k]).map((k) => `
+    <button type="button" class="topbar-menu-why-line" data-opens="${WHY_OPENS[k]}">
+      <span class="topbar-menu-why-mark" aria-hidden="true">!</span><span class="topbar-menu-why-text">${escHtml(alertWhy[k])}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+    </button>`).join('');
+  // Written only when it changes, like the marks above: the watcher wakes on
+  // "hidden" anywhere in the menu.
+  if (menuWhy.dataset.drawn !== lines) {
+    menuWhy.innerHTML = lines ? `<div class="topbar-menu-why-title">Waiting for you</div>${lines}` : '';
+    menuWhy.dataset.drawn = lines;
+  }
+  const off = !lines;
+  if (menuWhy.hidden !== off) menuWhy.hidden = off;
+}
+if (menuWhy) {
+  menuWhy.addEventListener('click', (e) => {
+    const line = e.target.closest('[data-opens]');
+    if (!line) return;
+    closeMoreMenu();
+    const target = document.getElementById(line.dataset.opens);
+    if (target) target.click();
+  });
+}
 async function refreshEmailProblems() {
   if (!currentPin) return;
   const { data, error } = await fetchEmailProblemCount({ pin: currentPin }).catch(() => ({ error: true }));
@@ -1724,6 +1765,7 @@ function setBlockWho(value) {
     b.setAttribute('aria-checked', String(on));
   });
   renderExistingBlocks();
+  updateBlockSummary();
 }
 function setBlockDays(many) {
   setSeg(blockDaysSeg, blockDaysSeg.querySelector(`[data-days="${many ? 'many' : 'one'}"]`));
@@ -1731,11 +1773,13 @@ function setBlockDays(many) {
   blockDateLabel.textContent = many ? 'First day' : 'Date';
   if (!many) blockDateTo.value = '';
   else if (!blockDateTo.value || blockDateTo.value < blockDate.value) blockDateTo.value = blockDate.value;
+  updateBlockSummary();
 }
 function setBlockAllDay(all) {
   setSeg(blockTimeSeg, blockTimeSeg.querySelector(`[data-allday="${all ? 1 : 0}"]`));
   blockAllDay.checked = all;
   blockTimeFields.hidden = all;
+  updateBlockSummary();
 }
 
 function openBlockModal() {
@@ -1752,11 +1796,56 @@ function openBlockModal() {
   blockDateTo.value = '';
   setBlockDays(false);
   setBlockAllDay(false);
-  blockStart.value = ''; blockEnd.value = ''; blockReason.value = '';
+  blockReason.value = '';
+  fillBlockTimes();
   blockStatus.textContent = '';
   setBlockWho(start);
   blockTimeModal.style.display = 'flex';
 }
+
+// The times start filled in rather than as two empty "--:--" boxes, which on
+// an iPhone looked broken: the next quarter hour today (or the opening time
+// on another day) for an hour, inside the day's opening hours where it can.
+function fillBlockTimes() {
+  const periods = periodsOf(hoursForDate(blockDate.value || selectedDate));
+  const open = timeToMinutes(periods[0] ? periods[0].start : '11:00');
+  const close = timeToMinutes(periods.length ? periods[periods.length - 1].end : '17:30');
+  let from = open;
+  if (blockDate.value === todayStr()) {
+    const n = new Date();
+    const soon = Math.ceil((n.getHours() * 60 + n.getMinutes()) / 15) * 15;
+    if (soon > from && soon < close) from = soon;
+  }
+  const to = Math.min(from + 60, close > from ? close : from + 60, 23 * 60 + 45);
+  blockStart.value = minutesToTimeStr(from);
+  blockEnd.value = minutesToTimeStr(to > from ? to : from + 15);
+}
+
+// What the button will block, in words, so nobody has to read six fields
+// back to check: "Kani M. - Fri 4 Dec, 13:00-14:00".
+const blockSummary = document.getElementById('blockSummary');
+function blockDayLabel(iso) {
+  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function updateBlockSummary() {
+  if (!blockSummary) return;
+  const staffId = blockStaffSelect.value;
+  const who = staffId ? ((currentStaff.find((st) => st.id === staffId) || {}).name || '') : 'The whole salon';
+  const from = blockDate.value;
+  const to = !blockDateToField.hidden && blockDateTo.value && blockDateTo.value !== from ? blockDateTo.value : '';
+  if (!from) { blockSummary.textContent = ''; return; }
+  const days = to ? `${blockDayLabel(from)} to ${blockDayLabel(to)}` : blockDayLabel(from);
+  const time = blockAllDay.checked ? (to ? 'all day, every day' : 'all day')
+    : (blockStart.value && blockEnd.value ? `${blockStart.value}-${blockEnd.value}${to ? ' each day' : ''}` : '');
+  blockSummary.innerHTML = `<strong>${escHtml(who)}</strong> can't be booked ${escHtml(days)}${time ? ', ' + escHtml(time) : ''}.`;
+}
+// A start moved to or past the end takes the end along, an hour later.
+blockStart.addEventListener('change', () => {
+  if (blockStart.value && (!blockEnd.value || blockEnd.value <= blockStart.value)) {
+    blockEnd.value = minutesToTimeStr(Math.min(timeToMinutes(blockStart.value) + 60, 23 * 60 + 59));
+  }
+});
+['change', 'input'].forEach((ev) => [blockDate, blockDateTo, blockStart, blockEnd].forEach((el) => el.addEventListener(ev, updateBlockSummary)));
 function closeBlockModal() { blockTimeModal.style.display = 'none'; }
 btnBlockTime.addEventListener('click', openBlockModal);
 blockTimeClose.addEventListener('click', closeBlockModal);
@@ -2610,6 +2699,7 @@ async function refreshFeesBadge() {
   const n = error ? 0 : Number(data || 0);
   badge.hidden = !n;
   badge.textContent = n || '';
+  setAlertWhy('fees', !n ? '' : `${n} cancellation fee${n === 1 ? '' : 's'} to decide`);
 }
 
 function openFeesModal() {
@@ -5274,6 +5364,40 @@ pinInput.addEventListener('input', () => {
 // arrow keys would only move an invisible caret, so they are left alone too.
 pinBoxes.addEventListener('click', () => pinInput.focus());
 
+// ── THE BOXES STAY IN SIGHT WHILE TYPING ── (4 December 2026)
+// The card sits in the middle of the screen. On a phone the number pad then
+// covers the lower half, and Safari's address bar, floating just above the
+// pad, lay right on top of the boxes. While the pad is up the card is centred
+// in the part of the screen still showing instead, clear of that bar; when
+// the pad closes it goes back to the middle.
+const pinView = window.visualViewport;
+function fitPinToKeyboard() {
+  if (!pinView) return;
+  const typing = document.activeElement === pinInput && pinScreen.style.display !== 'none';
+  // The pad is up when the part showing is clearly shorter than the window.
+  // A pinch zoom shrinks it too, and is not the pad.
+  const padUp = typing && pinView.scale < 1.05
+    && pinView.height < document.documentElement.clientHeight - 120;
+  pinScreen.classList.toggle('pin-typing', padUp);
+  if (!padUp) { pinScreen.style.minHeight = ''; return; }
+  const bar = document.querySelector('.sched-topbar');
+  pinScreen.style.minHeight = Math.max(260, Math.round(pinView.height - (bar ? bar.offsetHeight : 56))) + 'px';
+  // Safari slid the page up to show the field. With the card already in
+  // view there is nothing to slide for, so it goes back to the top - in one
+  // jump, not the site's smooth glide.
+  const root = document.documentElement;
+  const before = root.style.scrollBehavior;
+  root.style.scrollBehavior = 'auto';
+  window.scrollTo(0, 0);
+  root.style.scrollBehavior = before;
+}
+if (pinView) {
+  pinView.addEventListener('resize', fitPinToKeyboard);
+  // The pad slides up over a moment; checked again as it settles.
+  pinInput.addEventListener('focus', () => { [0, 150, 400, 750].forEach((ms) => setTimeout(fitPinToKeyboard, ms)); });
+  pinInput.addEventListener('blur', () => setTimeout(fitPinToKeyboard, 60));
+}
+
 async function trySignIn(pin) {
   if (pinBusy) return;
   pinBusy = true;
@@ -5518,16 +5642,35 @@ function extQuery() {
 async function refreshExtensions(query) {
   const { data, error } = await fetchExtensionOrders({ pin: currentPin, query });
   const rows = (!error && data) || [];
-  if (!query && !error) setExtBadge(rows);
+  // The list is open, so the new orders in it have now been seen.
+  if (!query && !error) { markExtSeen(rows); setExtBadge(rows); }
   renderExtList(rows, !!query, error);
 }
 
-// The count on the menu: clients whose appointment is not booked yet.
+// The count on the menu (4 December 2026). Hair that has arrived for a client
+// with no appointment waits for "Book appointment", so it stays until that is
+// done. A new order still waiting for the hair needs nothing pressed yet: it
+// shows until the list has been opened once, then goes.
+const EXT_SEEN_KEY = 'serena.extOrdersSeen';
+function extSeenIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(EXT_SEEN_KEY) || '[]')); } catch (e) { return new Set(); }
+}
+function markExtSeen(rows) {
+  const ids = rows.filter((o) => o.status === 'ordered' && !o.appt_id).map((o) => String(o.id));
+  try { localStorage.setItem(EXT_SEEN_KEY, JSON.stringify(ids)); } catch (e) { /* private mode */ }
+}
 function setExtBadge(rows) {
   if (!extBadge) return;
-  const n = rows.filter((o) => (o.status === 'ordered' || o.status === 'arrived') && !o.appt_id).length;
+  const seen = extSeenIds();
+  const toBook = rows.filter((o) => o.status === 'arrived' && !o.appt_id).length;
+  const fresh = rows.filter((o) => o.status === 'ordered' && !o.appt_id && !seen.has(String(o.id))).length;
+  const n = toBook + fresh;
   extBadge.hidden = n === 0;
   extBadge.textContent = n || '';
+  const why = [];
+  if (toBook) why.push(`Hair arrived - ${toBook} to book in`);
+  if (fresh) why.push(`${fresh} new extensions order${fresh === 1 ? '' : 's'}`);
+  setAlertWhy('ext', why.join(' · '));
 }
 async function refreshExtBadge() {
   if (!extBadge || !currentPin) return;
@@ -6062,12 +6205,17 @@ async function refreshHanoBadge() {
   if (!badge || !currentPin) return;
   const { data, error } = await fetchHanoStatus({ pin: currentPin });
   const row = !error && data ? (Array.isArray(data) ? data[0] : data) : null;
-  if (!row) { badge.hidden = true; return; }
+  if (!row) { badge.hidden = true; setAlertWhy('hano', ''); return; }
   hanoNextDates = row.next_dates || [];
   hanoNeedsUpdate = Number(row.needs_update || 0);
-  const n = hanoNeedsUpdate + Number(row.not_added || 0);
+  const notAdded = Number(row.not_added || 0);
+  const n = hanoNeedsUpdate + notAdded;
   badge.hidden = !n;
   badge.textContent = n || '';
+  const why = [];
+  if (notAdded) why.push(`${notAdded} to put into Hano`);
+  if (hanoNeedsUpdate) why.push(`${hanoNeedsUpdate} to update in Hano`);
+  setAlertWhy('hano', why.join(' · '));
 }
 
 function hanoDayLabel(iso) {
