@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/schedule.css?v=44">
+    <link rel="stylesheet" href="/css/schedule.css?v=45">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -43,7 +43,10 @@
                 <button id="btnExtensions" class="topbar-menu-item"><i class="fa-solid fa-boxes-stacked"></i> Extensions <span id="extBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnFees" class="topbar-menu-item"><i class="fa-solid fa-file-invoice"></i> Cancellation fees <span id="feesBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnServiceColors" class="topbar-menu-item"><i class="fa-solid fa-palette"></i> Service colours</button>
-                <button id="btnOwnerPanel" class="topbar-menu-item" style="display:none;"><i class="fa-solid fa-user-shield"></i> Owner panel</button>
+                <button id="btnAllBookings" class="topbar-menu-item"><i class="fa-solid fa-list"></i> All bookings</button>
+                <button id="btnOpeningHours" class="topbar-menu-item"><i class="fa-regular fa-clock"></i> Opening hours</button>
+                <!-- Everyone sees it; only the owner PIN or password opens it. -->
+                <button id="btnOwnerPanel" class="topbar-menu-item"><i class="fa-solid fa-lock" id="ownerMenuIcon"></i> Owner</button>
                 <button id="btnSwitchPin" class="topbar-menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> Switch PIN</button>
             </div>
         </div>
@@ -453,21 +456,38 @@
             <button type="button" class="appt-popup-close" id="ownerPanelClose" aria-label="Close">&times;</button>
             <h3 class="block-modal-title owner-head">
                 <button type="button" class="owner-back" id="ownerBack" aria-label="Back to menu"><i class="fa-solid fa-chevron-left"></i></button>
-                <span id="ownerPanelHeading">Owner panel</span>
+                <span id="ownerPanelHeading">Salon panel</span>
             </h3>
             <div class="owner-body">
+            <!-- One panel for the team. Bookings and opening hours are for
+                 everyone; the owner's sections show once the owner PIN or
+                 password has been given, and stay open until Switch PIN. -->
             <div class="owner-tabs" id="ownerTabs">
-                <button type="button" class="owner-tab active" data-tab="services">Services</button>
-                <button type="button" class="owner-tab" data-tab="addons">Add-ons</button>
-                <button type="button" class="owner-tab" data-tab="staff">Staff</button>
-                <button type="button" class="owner-tab" data-tab="bookings">Bookings</button>
-                <button type="button" class="owner-tab" data-tab="hours">Hours</button>
-                <button type="button" class="owner-tab" data-tab="activity">Activity</button>
-                <button type="button" class="owner-tab" data-tab="settings">Settings</button>
+                <button type="button" class="owner-tab active" data-tab="bookings">All bookings</button>
+                <button type="button" class="owner-tab" data-tab="hours">Opening hours</button>
+                <div class="owner-tabs-heading owner-only-tab">Owner</div>
+                <button type="button" class="owner-tab owner-only-tab" data-tab="services">Services</button>
+                <button type="button" class="owner-tab owner-only-tab" data-tab="addons">Add-ons</button>
+                <button type="button" class="owner-tab owner-only-tab" data-tab="staff">Staff</button>
+                <button type="button" class="owner-tab owner-only-tab" data-tab="activity">Activity</button>
+                <button type="button" class="owner-tab owner-only-tab" data-tab="settings">Settings</button>
+                <button type="button" class="owner-tab owner-lock-tab" data-tab="unlock"><i class="fa-solid fa-lock"></i> Owner</button>
             </div>
             <div class="owner-tab-content" id="ownerTabContent"></div>
             </div>
         </div>
+    </div>
+
+    <!-- OWNER UNLOCK -->
+    <div id="ownerUnlockModal" class="appt-popup-overlay" style="display:none;">
+        <form class="appt-popup owner-unlock" id="ownerUnlockForm" autocomplete="off">
+            <button type="button" class="appt-popup-close" id="ownerUnlockClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title"><i class="fa-solid fa-lock"></i> Owner</h3>
+            <p class="block-modal-sub">Services and prices, staff, PINs, exports, the activity log and writing off fees. It stays open until someone taps Switch PIN.</p>
+            <div class="block-field"><label for="ownerUnlockInput">Owner PIN or password</label><input type="password" id="ownerUnlockInput" autocomplete="off" /></div>
+            <button type="submit" id="btnOwnerUnlock" class="block-save-btn"><i class="fa-solid fa-lock-open"></i> Open</button>
+            <div id="ownerUnlockError" class="block-status"></div>
+        </form>
     </div>
 
     <!-- MOVE (RESCHEDULE) BOOKING MODAL -->
@@ -580,7 +600,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=34"></script>
+    <script type="module" src="/js/schedule.js?v=35"></script>
 </body>
 
 </html>

@@ -78,16 +78,81 @@ export async function fetchStaffHoursOverrides() {
   return supabase.from('staff_hours_override').select('*');
 }
 
+// True when the database has not been given a function yet (a migration that
+// has not been run), as opposed to the function refusing the call.
+function isMissingFunction(error) {
+  return !!error && (error.code === 'PGRST202' || /schema cache|could not find the function/i.test(error.message || ''));
+}
+function localIso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// The weekly hours (one row per weekday, date null) and, since 0077, every
+// date that has hours of its own (date set). A day can be split into several
+// openings: `periods` lists them, [{ start: '11:00', end: '13:00' }, ...].
+// Before 0077 only the weekly table exists, so that is read instead.
 export async function fetchBusinessHours() {
-  return supabase.from('business_hours').select('*').order('weekday');
+  const from = new Date();
+  from.setDate(from.getDate() - 1);
+  const to = new Date();
+  to.setDate(to.getDate() + 400);
+  const res = await supabase.rpc('get_opening_hours', { p_from: localIso(from), p_to: localIso(to) });
+  if (isMissingFunction(res.error)) return supabase.from('business_hours').select('*').order('weekday');
+  return res;
+}
+
+// Blocked time AND, since 0077, the times the salon is closed between or
+// around its openings (from_hours: true). Those come back as blocks so that
+// every place that already steers round blocked time steers round them too.
+export async function fetchBlockedSlotsRange(dateFrom, dateTo) {
+  const res = await supabase.rpc('get_blocked_slots', { p_from: dateFrom, p_to: dateTo });
+  if (isMissingFunction(res.error)) {
+    return supabase.from('blocked_slots').select('*').gte('date', dateFrom).lte('date', dateTo);
+  }
+  return res;
 }
 
 export async function fetchBlockedSlots(staffId, date) {
-  return supabase
-    .from('blocked_slots')
-    .select('*')
-    .eq('date', date)
-    .or(`staff_id.eq.${staffId},staff_id.is.null`);
+  const res = await fetchBlockedSlotsRange(date, date);
+  if (res.error || !res.data) return res;
+  return { data: res.data.filter((b) => !b.staff_id || b.staff_id === staffId), error: null };
+}
+
+// ── OPENING HOURS (0077) - anyone with the team PIN ──
+const NEEDS_0077 = { message: 'This needs a database update (0077) that has not been run yet.' };
+
+export async function saveWeeklyHours({ pin, weekday, closed, periods, actorStaffId }) {
+  const res = await supabase.rpc('salon_set_weekly_hours', {
+    p_pin: pin, p_weekday: weekday, p_closed: !!closed, p_periods: closed ? null : periods,
+    p_actor_staff_id: actorStaffId || null,
+  });
+  if (!isMissingFunction(res.error)) return res;
+  // Before 0077: one stretch a day is all the old call can store.
+  if (!closed && periods && periods.length > 1) return { data: null, error: NEEDS_0077 };
+  return supabase.rpc('admin_upsert_business_hours', {
+    p_pin: pin, p_weekday: weekday,
+    p_open_time: closed ? null : periods[0].start, p_close_time: closed ? null : periods[periods.length - 1].end,
+    p_closed: !!closed,
+  });
+}
+
+export async function saveDateHours({ pin, date, closed, periods, note, actorStaffId }) {
+  const res = await supabase.rpc('salon_set_date_hours', {
+    p_pin: pin, p_date: date, p_closed: !!closed, p_periods: closed ? null : periods,
+    p_note: note || null, p_actor_staff_id: actorStaffId || null,
+  });
+  return isMissingFunction(res.error) ? { data: null, error: NEEDS_0077 } : res;
+}
+
+export async function clearDateHours({ pin, date, actorStaffId }) {
+  const res = await supabase.rpc('salon_clear_date_hours', { p_pin: pin, p_date: date, p_actor_staff_id: actorStaffId || null });
+  return isMissingFunction(res.error) ? { data: null, error: NEEDS_0077 } : res;
+}
+
+// Appointments already booked into time the salon is now closed.
+export async function fetchHoursClashes({ pin, dateFrom, dateTo }) {
+  const res = await supabase.rpc('salon_hours_clashes', { p_pin: pin, p_from: dateFrom, p_to: dateTo });
+  return isMissingFunction(res.error) ? { data: [], error: null } : res;
 }
 
 export async function fetchBusySlots(staffId, date) {
@@ -288,10 +353,6 @@ export async function updateBookingStatusStaff({ pin, bookingId, status, actorSt
   });
 }
 
-export async function fetchBlockedSlotsRange(dateFrom, dateTo) {
-  return supabase.from('blocked_slots').select('*').gte('date', dateFrom).lte('date', dateTo);
-}
-
 export async function addStaffUnavailable({ pin, staffId, date, startTime, endTime, reason, actorStaffId }) {
   return supabase.rpc('add_staff_unavailable', {
     p_pin: pin,
@@ -419,14 +480,21 @@ export async function upsertBusinessHoursAdmin({ pin, weekday, openTime, closeTi
   });
 }
 
-export async function addBlockedSlotAdmin({ pin, staffId, date, startTime, endTime, reason }) {
-  return supabase.rpc('admin_add_blocked_slot', {
-    p_pin: pin, p_staff_id: staffId || null, p_date: date, p_start_time: startTime, p_end_time: endTime, p_reason: reason || null,
-  });
+// Since 0077 these take the team PIN and record who did it. Before 0077 the
+// functions have no actor, so the call is repeated without one.
+async function rpcWithActor(fn, args, actorStaffId) {
+  const res = await supabase.rpc(fn, { ...args, p_actor_staff_id: actorStaffId || null });
+  return isMissingFunction(res.error) ? supabase.rpc(fn, args) : res;
 }
 
-export async function removeBlockedSlotAdmin({ pin, id }) {
-  return supabase.rpc('admin_remove_blocked_slot', { p_pin: pin, p_id: id });
+export async function addBlockedSlotAdmin({ pin, staffId, date, startTime, endTime, reason, actorStaffId }) {
+  return rpcWithActor('admin_add_blocked_slot', {
+    p_pin: pin, p_staff_id: staffId || null, p_date: date, p_start_time: startTime, p_end_time: endTime, p_reason: reason || null,
+  }, actorStaffId);
+}
+
+export async function removeBlockedSlotAdmin({ pin, id, actorStaffId }) {
+  return rpcWithActor('admin_remove_blocked_slot', { p_pin: pin, p_id: id }, actorStaffId);
 }
 
 export async function setBookingHorizonAdmin({ pin, days }) {
@@ -436,11 +504,11 @@ export async function setBookingHorizonAdmin({ pin, days }) {
 // Bookings already inside a date range — shown before a holiday is blocked
 // so the owner can call those clients instead of finding out later.
 // Blocks a whole holiday in one call, writing a row per working day.
-export async function addBlockedRangeAdmin({ pin, staffId, dateFrom, dateTo, startTime, endTime, reason }) {
-  return supabase.rpc('admin_add_blocked_range', {
+export async function addBlockedRangeAdmin({ pin, staffId, dateFrom, dateTo, startTime, endTime, reason, actorStaffId }) {
+  return rpcWithActor('admin_add_blocked_range', {
     p_pin: pin, p_staff_id: staffId || null, p_date_from: dateFrom, p_date_to: dateTo,
     p_start_time: startTime, p_end_time: endTime, p_reason: reason || null,
-  });
+  }, actorStaffId);
 }
 
 export async function settleCancellationFee({ pin, bookingId }) {

@@ -2738,3 +2738,196 @@ input.field-bad { border-color: #d92d20 !important; }
 .ext-appt-booked.ext-appt-warn { border-color: rgba(180, 83, 9, 0.45); background: rgba(180, 83, 9, 0.08); color: #b45309; }
 .ext-appt-booked.ext-appt-warn:hover { background: rgba(180, 83, 9, 0.16); }
 .ext-appt-none { border: 1px dashed var(--sched-border); color: var(--sched-text-muted); font-weight: 500; }
+
+/* ══ ONE PANEL FOR THE TEAM, 4 DECEMBER 2026 (0077) ══
+   All bookings and opening hours are for everyone. The owner's sections wait
+   behind a lock until the owner PIN or password is given. */
+.owner-tabs-heading {
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sched-text-muted);
+  padding: 1rem 0.8rem 0.3rem;
+}
+.owner-tabs:not(.is-owner) .owner-only-tab { display: none; }
+.owner-tabs.is-owner .owner-lock-tab { display: none; }
+.owner-panel .owner-tab.owner-lock-tab { margin-top: 0.8rem; color: var(--sched-text-muted); }
+.owner-panel .owner-tab.owner-lock-tab i { margin-right: 0.35rem; }
+.appt-popup.owner-unlock { max-width: 380px; text-align: left; }
+
+/* Opening hours: a day can have several openings. */
+.hrs-periods { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.hrs-period {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 1.8rem;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 22rem;
+}
+.hrs-period input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 8px;
+  background: var(--sched-bg);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  color: var(--sched-text);
+}
+.hrs-period-remove {
+  border: none;
+  background: none;
+  color: var(--sched-text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.2rem;
+}
+.hrs-period-remove:hover { color: #dc2626; }
+.hrs-add-period {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0.15rem 0;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  color: var(--sched-accent-strong);
+  cursor: pointer;
+}
+.hrs-gaps { font-size: 0.72rem; color: #b45309; }
+.hrs-row.is-closed .hrs-periods { opacity: 0.35; pointer-events: none; }
+.hrs-help { font-size: 0.78rem; color: var(--sched-text-muted); margin: -0.4rem 0 0.9rem; line-height: 1.5; }
+.hrs-date-form { display: flex; flex-direction: column; gap: 0.7rem; margin-bottom: 0.8rem; }
+.hrs-date-form .block-field { max-width: 22rem; margin: 0; }
+.hrs-date-row-tag { font-size: 0.72rem; color: var(--sched-text-muted); }
+@media (max-width: 560px) {
+  .hrs-periods { grid-area: times; }
+}
+
+/* On the day grid: before the salon opens (faint), and closed in the middle
+   of the day or all day (marked, with the reason). */
+.sched-col-closed {
+  position: absolute;
+  left: 0; right: 0;
+  background: repeating-linear-gradient(-45deg, rgba(0,0,0,0.045) 0 8px, transparent 8px 16px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ══ THE SALON PANEL ON A PHONE, 4 DECEMBER 2026 ══
+   Edit and delete were two 28px solid circles side by side - black, then red -
+   on every row: small to hit, easy to hit the wrong one, and the red shouted
+   louder than the thing being edited. Now they are quiet outlined buttons
+   with room between them, and on a phone the whole row opens the editor. */
+.owner-icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--sched-border);
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-size: 0.78rem;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.owner-icon-btn.edit { background: var(--sched-surface); color: var(--sched-text); }
+.owner-icon-btn.edit:hover { background: var(--sched-text); border-color: var(--sched-text); color: var(--sched-surface); }
+.owner-icon-btn.delete { background: var(--sched-surface); border-color: #f3c4c4; color: #c62828; }
+.owner-icon-btn.delete:hover { background: #c62828; border-color: #c62828; color: #fff; }
+.owner-list-row:has(.owner-icon-btn.edit) { cursor: pointer; }
+.owner-list-row-actions { gap: 0.5rem; }
+
+/* The locked Owner row reads like the rows above it: icon, name, arrow. */
+.owner-panel .owner-tab.owner-lock-tab { color: var(--sched-text); }
+.owner-panel .owner-tab.owner-lock-tab i { color: var(--sched-text-muted); }
+
+/* Date filters sit at the start of their row, so their calendar opens from the left. */
+.owner-filter-row .calendar-pick-wrap { margin-left: 0; }
+.owner-filter-row .calendar-popover { left: 0; right: auto; }
+.owner-filter-row { gap: 0.6rem; margin-bottom: 1rem; }
+.owner-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 10px;
+  color: var(--sched-text);
+}
+.owner-refresh-btn i { font-size: 0.85em; color: var(--sched-text-muted); }
+
+/* Export: what the dates are for, then the two dates side by side. */
+.export-range-title {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sched-text-muted);
+  margin-bottom: 0.45rem;
+}
+
+/* Settings: each value beside its own Save. */
+/* The field's label runs across the top; the box and its button share the
+   row under it, the same height. */
+.set-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.6rem;
+  max-width: 26rem;
+  margin-bottom: 0.4rem;
+}
+.set-row .block-field { display: contents; }
+.set-row .block-field label { grid-column: 1 / -1; }
+.set-row .block-field input { grid-column: 1; grid-row: 2; }
+.set-row .block-save-btn { grid-column: 2; grid-row: 2; width: auto; margin: 0; padding: 0 1.3rem; }
+
+/* Opening hours: the weekly block keeps its Save in reach. */
+.hrs-week { margin-bottom: 1.75rem; }
+.hrs-save-bar { padding-top: 0.4rem; }
+.hrs-save-bar .block-save-btn { margin-top: 0; }
+.hrs-week-status { margin-top: 0.5rem; }
+
+@media (max-width: 760px) {
+  /* Touch-sized, with a clear gap between edit and delete. */
+  .owner-icon-btn { width: 40px; height: 40px; font-size: 0.85rem; }
+  .owner-list-row-actions { gap: 0.75rem; }
+  .owner-list-row { padding: 0.75rem 0.75rem 0.75rem 0.9rem; }
+
+  .owner-panel .owner-tab.owner-lock-tab { justify-content: flex-start; gap: 0.6rem; }
+  .owner-panel .owner-tab.owner-lock-tab::after { margin-left: auto; }
+  .owner-panel .owner-tab.owner-lock-tab i { margin-right: 0; }
+
+  /* Filter pills: one line that scrolls sideways, edge to edge, instead of
+     wrapping into a block under a lone date button. */
+  .owner-filter-row .owner-pill-row {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -1rem;
+    padding: 0 1rem 2px;
+  }
+  .owner-filter-row .owner-pill-row::-webkit-scrollbar { display: none; }
+  .owner-filter-row .owner-filter-pill { flex-shrink: 0; white-space: nowrap; padding: 0.5rem 0.95rem; }
+
+  .export-range.export-dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; }
+  .export-range label { flex: 1 1 100%; min-width: 0; flex-direction: column; align-items: stretch; gap: 0.3rem; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .export-range input { width: 100%; min-width: 0; padding: 0.5rem 0.5rem; text-transform: none; letter-spacing: normal; }
+  .export-card .owner-action-btn { width: 100%; justify-content: center; }
+  .export-status { display: block; margin: 0.5rem 0 0; }
+
+  .set-row { max-width: none; }
+
+  /* A closed day is just its name and the tick - no greyed-out times. */
+  .hrs-row.is-closed .hrs-periods { display: none; }
+  .hrs-row.is-closed { row-gap: 0; }
+  .hrs-save-bar {
+    position: sticky;
+    /* Sticky is measured from inside the pane's 2.5rem bottom padding;
+       this puts the bar on the bottom edge of the screen instead. */
+    bottom: -2.5rem;
+    z-index: 2;
+    margin: 0 -1rem;
+    padding: 0.7rem 1rem;
+    background: var(--sched-surface);
+    border-top: 1px solid var(--sched-border);
+    box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.05);
+  }
+}

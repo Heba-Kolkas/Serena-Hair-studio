@@ -45,6 +45,21 @@ function workingDayFor(staff, iso) {
   return (staff && workingDays[staff.id] && workingDays[staff.id][iso]) || null;
 }
 
+// The salon's hours on one date: that date's own (a row with `date`), or else
+// its weekday's. Times the salon is closed between openings arrive as blocked
+// time, so only the first opening and the last closing are needed here.
+function hoursForDate(hours, iso) {
+  const list = hours || [];
+  const weekday = new Date(iso + 'T00:00:00').getDay();
+  return list.find((h) => h.date === iso) || list.find((h) => !h.date && h.weekday === weekday) || null;
+}
+// A date the salon has closed outright is closed for every stylist, even one
+// who chooses his own days.
+function salonClosedOn(hours, iso) {
+  const h = (hours || []).find((x) => x.date === iso);
+  return !!(h && h.closed);
+}
+
 // Static fallbacks so the wizard is fully browsable for UI/UX review while
 // Supabase is paused — mirrors supabase/migrations/0002_seed_data.sql and
 // js/team.js's bookable staff. Steps 1-4 work identically to how they'll
@@ -1405,9 +1420,9 @@ function renderCalendar() {
   for (let d = 1; d <= daysInMonth; d++) {
     const cellDate = new Date(calendarViewYear, calendarViewMonth, d);
     const iso = toLocalISO(cellDate);
-    const dayHours = calendarBusinessHours.find((h) => h.weekday === cellDate.getDay());
+    const dayHours = hoursForDate(calendarBusinessHours, iso);
     const closed = state.staff && state.staff.works_by_date
-      ? !workingDayFor(state.staff, iso)
+      ? (!workingDayFor(state.staff, iso) || salonClosedOn(calendarBusinessHours, iso))
       : (!dayHours || dayHours.closed);
     const outOfRange = cellDate < today || cellDate > maxBookableDate || closed;
     // Distinct from out-of-range on purpose: a closed Sunday is simply not a
@@ -1541,10 +1556,10 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   if (!svc || !staff) return { slots: [], reason: 'unknown' };
 
   const weekday = new Date(dateIso + 'T00:00:00').getDay();
-  let dayHours = (hours || []).find((h) => h.weekday === weekday);
+  let dayHours = hoursForDate(hours, dateIso);
   // A stylist who chooses their own days: that day's opened hours, or closed.
   if (staff.works_by_date) {
-    const wd = workingDayFor(staff, dateIso);
+    const wd = salonClosedOn(hours, dateIso) ? null : workingDayFor(staff, dateIso);
     dayHours = wd ? { weekday, open_time: wd.open_time, close_time: wd.close_time, closed: false } : null;
   }
   if (!dayHours || dayHours.closed || !dayHours.open_time || !dayHours.close_time) {

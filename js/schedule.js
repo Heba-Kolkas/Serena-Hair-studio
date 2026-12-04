@@ -5,7 +5,7 @@ import {
   fetchAllServicesAdmin, upsertServiceAdmin, deleteServiceAdmin,
   fetchAllStaffAdmin, upsertStaffAdmin,
   fetchBookingsAdmin, updateBookingStatusAdmin, rescheduleBookingAdmin,
-  upsertBusinessHoursAdmin, addBlockedSlotAdmin, removeBlockedSlotAdmin,
+  saveWeeklyHours, saveDateHours, clearDateHours, fetchHoursClashes, addBlockedSlotAdmin, removeBlockedSlotAdmin,
   fetchActivityLogAdmin, setPinAdmin, staffBookAppointment, setBookingHorizonAdmin, fetchBookingHorizonDays, fetchBookingsInRangeAdmin, addBlockedRangeAdmin, sendMessage, fetchCancellationPolicy,
   waiveCancellationFee, unwaiveCancellationFee, setCancellationFee,
   staffCancellationQuote, staffCancelBooking,
@@ -192,6 +192,14 @@ const ownerPanelModal = document.getElementById('ownerPanelModal');
 const ownerPanelClose = document.getElementById('ownerPanelClose');
 const ownerTabs = document.getElementById('ownerTabs');
 const ownerTabContent = document.getElementById('ownerTabContent');
+// A row with a pencil opens its editor wherever it is tapped; the pencil alone
+// is a small target on a phone. Buttons and fields inside the row keep their own job.
+ownerTabContent.addEventListener('click', (e) => {
+  if (e.target.closest('button, a, input, select, textarea, label')) return;
+  const row = e.target.closest('.owner-list-row');
+  const edit = row && row.querySelector('.owner-icon-btn.edit');
+  if (edit) edit.click();
+});
 const todayLabel = document.getElementById('todayLabel');
 const dayStripEl = document.getElementById('dayStrip');
 const staffPillsEl = document.getElementById('staffPills');
@@ -290,6 +298,21 @@ const FALLBACK_HOURS_OVERRIDES_SCHED = [
 ];
 let currentBusinessHours = FALLBACK_BUSINESS_HOURS_SCHED;
 let currentHoursOverrides = FALLBACK_HOURS_OVERRIDES_SCHED;
+
+// The salon's hours on one date: the date's own (a row with `date`, since
+// 0077), or else its weekday's.
+function hoursForDate(iso) {
+  const list = currentBusinessHours || [];
+  const weekday = new Date(iso + 'T00:00:00').getDay();
+  return list.find((h) => h.date === iso) || list.find((h) => !h.date && h.weekday === weekday) || null;
+}
+// A day's openings, earliest first. One stretch when the day is not split.
+function periodsOf(h) {
+  if (!h || h.closed) return [];
+  if (Array.isArray(h.periods) && h.periods.length) return h.periods.map((p) => ({ start: p.start, end: p.end }));
+  if (h.open_time && h.close_time) return [{ start: fmtTime(h.open_time), end: fmtTime(h.close_time) }];
+  return [];
+}
 let currentBookings = [];
 let currentBlocked = [];
 // Days and hours opened by stylists who choose their own days (Hadi), for the
@@ -345,9 +368,12 @@ function dayLoadPct(dateStr) {
   const bookable = (currentStaff || []).filter((st) => st.bookable !== false);
   if (!bookable.length) return null;
 
-  const dayHours = (currentBusinessHours || []).find((h) => h.weekday === weekday);
+  const dayHours = hoursForDate(dateStr);
   if (!dayHours || dayHours.closed || !dayHours.open_time || !dayHours.close_time) return null;
   const open = timeToMinutes(dayHours.open_time);
+  // Time the salon is shut between two openings is not time anyone can sell.
+  const gapMinutes = periodsOf(dayHours).reduce((sum, p, i, all) => (
+    i === 0 ? 0 : sum + Math.max(0, timeToMinutes(p.start) - timeToMinutes(all[i - 1].end))), 0);
 
   let capacity = 0;
   const closeFor = {};
@@ -355,7 +381,7 @@ function dayLoadPct(dateStr) {
     const override = (currentHoursOverrides || []).find((o) => o.staff_id === st.id && o.weekday === weekday);
     const close = timeToMinutes(override ? override.close_time : dayHours.close_time);
     closeFor[st.id] = close;
-    capacity += Math.max(0, close - open);
+    capacity += Math.max(0, close - open - gapMinutes);
   });
   if (!capacity) return null;
 
@@ -792,6 +818,12 @@ function layoutBlocks(bookings, allowOverlap, splitOverlaps, minLanes, staff) {
 function computeGridRange(bookings) {
   let start = GRID_DEFAULT_START;
   let end = GRID_DEFAULT_END;
+  // A day that opens earlier or closes later than usual shows all of it.
+  const h = hoursForDate(selectedDate);
+  if (h && !h.closed && h.open_time && h.close_time) {
+    start = Math.min(start, timeToMinutes(fmtTime(h.open_time)));
+    end = Math.max(end, timeToMinutes(fmtTime(h.close_time)));
+  }
   bookings.forEach((b) => {
     start = Math.min(start, timeToMinutes(b.start_time));
     end = Math.max(end, timeToMinutes(b.end_time));
@@ -919,6 +951,18 @@ function blockHtml(b, gridStart) {
   `;
 }
 function unavailBlockHtml(slot, gridStart) {
+  // From the opening hours, not a block anyone made (0077). Before opening
+  // and after an early close are a faint band; closed in the middle of the
+  // day, or all day, carries its reason like a block does.
+  if (slot.from_hours) {
+    const a = Math.max(timeToMinutes(slot.start_time), gridStart);
+    const b = timeToMinutes(slot.end_time);
+    if (b <= a) return '';
+    const marked = slot.kind === 'break' || slot.kind === 'closed_day';
+    const label = escHtml(slot.reason || 'Salon closed');
+    return `<div class="sched-col-closed" style="top:${(a - gridStart) * PX_PER_MIN}px;height:${(b - a) * PX_PER_MIN}px;" title="${label}">${
+      marked && (b - a) * PX_PER_MIN >= 26 ? `<span class="sched-col-off-label"><i class="fa-solid fa-store-slash"></i> ${label}</span>` : ''}</div>`;
+  }
   const top = (timeToMinutes(slot.start_time) - gridStart) * PX_PER_MIN;
   const height = Math.max((timeToMinutes(slot.end_time) - timeToMinutes(slot.start_time)) * PX_PER_MIN, 20);
   // The hatching alone said "something" - a reason, or at least "Blocked",
@@ -1034,7 +1078,7 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
         ${laneDividersHtml(laneCount)}
         ${off.html}
         ${blocked.map((s) => unavailBlockHtml(s, gridStart)).join('')}
-        ${!bookings.length && !blocked.length && !off.wholeDay ? '<div class="sched-col-empty">No appointments</div>' : ''}
+        ${!bookings.length && !blocked.some((s) => !s.from_hours || s.kind === 'closed_day') && !off.wholeDay ? '<div class="sched-col-empty">No appointments</div>' : ''}
         ${positioned.map((b) => blockHtml(b, gridStart)).join('')}
         ${nowLineHtml(gridStart, gridEnd)}
       </div>
@@ -1502,20 +1546,18 @@ document.addEventListener('click', closeHistCalPopover);
 histCalPrev.addEventListener('click', () => { histCalViewMonth--; if (histCalViewMonth < 0) { histCalViewMonth = 11; histCalViewYear--; } renderHistCalPopover(); });
 histCalNext.addEventListener('click', () => { histCalViewMonth++; if (histCalViewMonth > 11) { histCalViewMonth = 0; histCalViewYear++; } renderHistCalPopover(); });
 
-// ── BLOCK TIME MODAL ── (single shared modal — owners additionally get a
-// "Whole Salon" option, staff blocking their own time don't need it)
+// ── BLOCK TIME MODAL ── (one modal for everyone; since 0077 anyone with the
+// team PIN can also close the whole salon)
 function openBlockModal() {
-  const wholeSalonOption = isOwnerMode ? '<option value="">Whole salon</option>' : '';
-  blockStaffSelect.innerHTML = wholeSalonOption + currentStaff.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
-  if (!isOwnerMode && staffFilter !== 'all') { blockStaffSelect.value = staffFilter; blockStaffField.style.display = 'none'; }
-  else {
-    blockStaffField.style.display = '';
-    // "Whole salon" was the first option and so the default, which made the
-    // owner blocking her own afternoon one missed tap away from closing the
-    // salon. It starts on the column in view, or on whoever is signed in.
-    const who = staffFilter !== 'all' ? staffFilter : currentActorStaffId;
-    if (currentStaff.some((st) => st.id === who)) blockStaffSelect.value = who;
-  }
+  blockStaffSelect.innerHTML = '<option value="">Whole salon</option>'
+    + currentStaff.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+  blockStaffField.style.display = '';
+  // "Whole salon" was the first option and so the default, which made
+  // blocking one person's afternoon one missed tap away from closing the
+  // salon. It starts on the column in view, or on whoever is signed in.
+  const who = staffFilter !== 'all' ? staffFilter : currentActorStaffId;
+  if (currentStaff.some((st) => st.id === who)) blockStaffSelect.value = who;
+  else if (currentStaff.length) blockStaffSelect.value = currentStaff[0].id;
   blockDate.value = selectedDate;
   blockAllDay.checked = false;
   blockTimeFields.classList.remove('disabled');
@@ -1534,7 +1576,8 @@ blockAllDay.addEventListener('change', () => {
 
 function renderExistingBlocks() {
   const staffId = blockStaffSelect.value || null; // '' option value = Whole Salon
-  const rows = currentBlocked.filter((s) => s.staff_id === staffId);
+  // Closed times that come from the opening hours are changed there, not here.
+  const rows = currentBlocked.filter((s) => s.staff_id === staffId && !s.from_hours);
   if (!rows.length) { blockExistingList.innerHTML = ''; return; }
   blockExistingList.innerHTML = '<div class="block-existing-title">Already blocked</div>' +
     rows.map((s) => {
@@ -1549,10 +1592,10 @@ function renderExistingBlocks() {
     }).join('');
   blockExistingList.querySelectorAll('.block-existing-row-remove').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      // Whole-salon blocks (staff_id null) can only be removed via the
-      // owner-only RPC — the staff-facing one explicitly excludes them.
+      // Whole-salon blocks (staff_id null) go through their own call - the
+      // per-stylist one deliberately leaves them alone.
       const { error } = staffId === null
-        ? await removeBlockedSlotAdmin({ pin: currentPin, id: btn.dataset.id })
+        ? await removeBlockedSlotAdmin({ pin: currentPin, id: btn.dataset.id, actorStaffId: currentActorStaffId })
         : await removeStaffUnavailable({ pin: currentPin, blockedSlotId: btn.dataset.id, actorStaffId: currentActorStaffId });
       if (!error || btn.dataset.id.startsWith('fallback-')) {
         currentBlocked = currentBlocked.filter((s) => s.id !== btn.dataset.id);
@@ -1582,7 +1625,7 @@ btnSaveBlock.addEventListener('click', async () => {
   // calendar.
   if (dateTo && dateTo !== date) {
     const { data, error } = await addBlockedRangeAdmin({
-      pin: currentPin, staffId, dateFrom: date, dateTo, startTime: start, endTime: end, reason,
+      pin: currentPin, staffId, dateFrom: date, dateTo, startTime: start, endTime: end, reason, actorStaffId: currentActorStaffId,
     });
     if (error) { blockStatus.textContent = 'Error: ' + error.message; blockStatus.style.color = '#dc2626'; return; }
     const madeCount = Number(data) || 0;
@@ -1596,8 +1639,15 @@ btnSaveBlock.addEventListener('click', async () => {
   }
 
   const { data, error } = staffId === null
-    ? await addBlockedSlotAdmin({ pin: currentPin, staffId: null, date, startTime: start, endTime: end, reason })
+    ? await addBlockedSlotAdmin({ pin: currentPin, staffId: null, date, startTime: start, endTime: end, reason, actorStaffId: currentActorStaffId })
     : await addStaffUnavailable({ pin: currentPin, staffId, date, startTime: start, endTime: end, reason, actorStaffId: currentActorStaffId });
+  // A refusal from the database is said out loud. It used to be swallowed and
+  // "✓ Blocked." shown anyway, with nothing saved. Only an unreachable
+  // database (preview mode) still gets the local stand-in.
+  if (error && error.message && !/fetch|network/i.test(error.message)) {
+    blockStatus.textContent = 'Not blocked: ' + error.message; blockStatus.style.color = '#dc2626';
+    return;
+  }
   const slot = !error && data ? data : { id: 'fallback-' + Date.now(), staff_id: staffId, date, start_time: start + ':00', end_time: end + ':00', reason: reason || null };
   currentBlocked.push(slot);
   blockStatus.textContent = '✓ Blocked.'; blockStatus.style.color = '#059669';
@@ -2645,7 +2695,12 @@ const OWNER_TAB_RENDERERS = {
   activity: renderOwnerActivityTab,
   settings: renderOwnerSettingsTab,
 };
-let ownerActiveTab = 'services';
+let ownerActiveTab = 'bookings';
+// Sections anyone with the team PIN can open. Everything else in the panel
+// waits for the owner PIN or password.
+const SHARED_TABS = new Set(['bookings', 'hours']);
+// Where to go once the owner area has been opened.
+let ownerTabAfterUnlock = 'services';
 
 /** What to call this booking's state. A rejected request is stored as
  *  cancelled - forty availability queries depend on that - but calling it
@@ -2664,18 +2719,34 @@ function ensureExportTabButton() {
     if (ownerTabs.querySelector(`[data-tab="${tab}"]`)) return;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'owner-tab';
+    btn.className = 'owner-tab owner-only-tab';
     btn.dataset.tab = tab;
     btn.textContent = label;
+    // Among the owner's sections, before the lock row.
+    const lock = ownerTabs.querySelector('.owner-lock-tab');
     if (atStart) ownerTabs.insertBefore(btn, ownerTabs.firstChild);
+    else if (lock) ownerTabs.insertBefore(btn, lock);
     else ownerTabs.appendChild(btn);
   };
   add('export', 'Export', false);
 }
 
-function openOwnerPanel() {
+/** Owner mode on or off: the owner's sections, and the menu row's lock. */
+function setOwnerMode(on) {
+  isOwnerMode = !!on;
+  ownerTabs.classList.toggle('is-owner', isOwnerMode);
+  const icon = document.getElementById('ownerMenuIcon');
+  if (icon) icon.className = isOwnerMode ? 'fa-solid fa-user-shield' : 'fa-solid fa-lock';
+  if (!isOwnerMode && !SHARED_TABS.has(ownerActiveTab)) ownerActiveTab = 'bookings';
+}
+
+/** Open the panel. With a section named, go straight into it; otherwise
+ *  show the list of sections (on a phone) beside the last one used. */
+function openOwnerPanel(tab) {
   ensureExportTabButton();
+  if (tab && !SHARED_TABS.has(tab) && !isOwnerMode) { openOwnerUnlock(tab); return; }
   ownerPanelModal.style.display = 'flex';
+  if (tab) { switchOwnerTab(tab); return; }
   // The section renders either way - a wide screen shows it beside the menu.
   // showOwnerMenu comes AFTER, because switchOwnerTab marks the panel as
   // viewing a section, and on a phone that would hide the menu the instant
@@ -2684,6 +2755,48 @@ function openOwnerPanel() {
   switchOwnerTab(ownerActiveTab);
   showOwnerMenu();
 }
+
+// ── OWNER UNLOCK ── The owner's sections ask once for the owner PIN or
+// password, then stay open until Switch PIN. From then on every call is made
+// with it, which the team's calls accept too.
+const ownerUnlockModal = document.getElementById('ownerUnlockModal');
+const ownerUnlockForm = document.getElementById('ownerUnlockForm');
+const ownerUnlockInput = document.getElementById('ownerUnlockInput');
+const ownerUnlockError = document.getElementById('ownerUnlockError');
+const btnOwnerUnlock = document.getElementById('btnOwnerUnlock');
+
+function openOwnerUnlock(tab) {
+  ownerTabAfterUnlock = tab && !SHARED_TABS.has(tab) ? tab : 'services';
+  ownerUnlockInput.value = '';
+  ownerUnlockError.textContent = '';
+  ownerUnlockModal.style.display = 'flex';
+  setTimeout(() => ownerUnlockInput.focus(), 50);
+}
+function closeOwnerUnlock() { ownerUnlockModal.style.display = 'none'; ownerUnlockInput.value = ''; }
+document.getElementById('ownerUnlockClose').addEventListener('click', closeOwnerUnlock);
+ownerUnlockModal.addEventListener('click', (e) => { if (e.target === ownerUnlockModal) closeOwnerUnlock(); });
+ownerUnlockForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const value = ownerUnlockInput.value.trim();
+  if (!value) { ownerUnlockError.textContent = 'Enter the owner PIN or password.'; ownerUnlockError.style.color = '#dc2626'; return; }
+  btnOwnerUnlock.disabled = true;
+  ownerUnlockError.textContent = 'Checking…'; ownerUnlockError.style.color = 'var(--sched-text-muted)';
+  const { data, error } = await isOwnerPin(value).catch(() => ({ error: { message: 'network' } }));
+  btnOwnerUnlock.disabled = false;
+  // Preview mode (no database): only the stand-in owner PIN opens it.
+  const unreachable = error && /fetch|network/i.test(error.message || '');
+  const ok = unreachable ? value === FALLBACK_OWNER_PIN : (!error && data === true);
+  if (!ok) {
+    ownerUnlockError.textContent = error && !unreachable ? error.message : 'That is not the owner PIN or password.';
+    ownerUnlockError.style.color = '#dc2626';
+    ownerUnlockInput.select();
+    return;
+  }
+  currentPin = value;
+  setOwnerMode(true);
+  closeOwnerUnlock();
+  openOwnerPanel(ownerTabAfterUnlock);
+});
 function closeOwnerPanel() { ownerPanelModal.style.display = 'none'; }
 // On a wide screen the menu and the section sit side by side, both always
 // visible. A phone has room for one at a time, so it behaves like a menu you
@@ -2694,22 +2807,32 @@ const ownerBack = document.getElementById('ownerBack');
 const ownerPanelHeading = document.getElementById('ownerPanelHeading');
 
 function switchOwnerTab(tab) {
+  if (tab === 'unlock' || (!SHARED_TABS.has(tab) && !isOwnerMode)) {
+    openOwnerUnlock(tab === 'unlock' ? null : tab);
+    return;
+  }
   ownerActiveTab = tab;
   ownerTabs.querySelectorAll('.owner-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   ownerTabContent.innerHTML = '<p class="owner-empty">Loading…</p>';
   (OWNER_TAB_RENDERERS[tab] || (() => {}))();
   const btn = ownerTabs.querySelector(`.owner-tab[data-tab="${tab}"]`);
-  ownerPanelHeading.textContent = btn ? btn.textContent.trim() : 'Owner panel';
+  ownerPanelHeading.textContent = btn ? btn.textContent.trim() : 'Salon panel';
   ownerPanelEl.classList.add('owner-viewing');
   ownerTabContent.scrollTop = 0;
 }
 
 function showOwnerMenu() {
   ownerPanelEl.classList.remove('owner-viewing');
-  ownerPanelHeading.textContent = 'Owner panel';
+  ownerPanelHeading.textContent = 'Salon panel';
 }
 ownerBack.addEventListener('click', showOwnerMenu);
-btnOwnerPanel.addEventListener('click', () => { closeMoreMenu(); openOwnerPanel(); });
+btnOwnerPanel.addEventListener('click', () => {
+  closeMoreMenu();
+  if (isOwnerMode) openOwnerPanel(SHARED_TABS.has(ownerActiveTab) ? 'services' : ownerActiveTab);
+  else openOwnerUnlock(null);
+});
+document.getElementById('btnAllBookings').addEventListener('click', () => { closeMoreMenu(); openOwnerPanel('bookings'); });
+document.getElementById('btnOpeningHours').addEventListener('click', () => { closeMoreMenu(); openOwnerPanel('hours'); });
 ownerPanelClose.addEventListener('click', closeOwnerPanel);
 ownerPanelModal.addEventListener('click', (e) => { if (e.target === ownerPanelModal) closeOwnerPanel(); });
 ownerTabs.addEventListener('click', (e) => {
@@ -2938,8 +3061,8 @@ async function renderOwnerServicesTab() {
         </div>
         ${!s.active ? '<span class="owner-status-pill" style="background:#f0f0f2;color:var(--sched-text-muted);">Inactive</span>' : ''}
         <div class="owner-list-row-actions">
-          <button type="button" class="owner-icon-btn edit" data-id="${s.id}"><i class="fa-solid fa-pen"></i></button>
-          <button type="button" class="owner-icon-btn delete" data-id="${s.id}"><i class="fa-solid fa-trash"></i></button>
+          <button type="button" class="owner-icon-btn edit" data-id="${s.id}" aria-label="Edit"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="owner-icon-btn delete" data-id="${s.id}" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
         </div>
       </div>
     `).join('');
@@ -3090,8 +3213,8 @@ async function renderOwnerExportTab() {
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title">Export</h4>
-    <div class="export-range">
+    <div class="export-range-title">Dates for the two downloads</div>
+    <div class="export-range export-dates">
       <label>From <input type="date" id="expFrom" value="${iso(firstOfMonth)}"></label>
       <label>To <input type="date" id="expTo" value="${iso(today)}"></label>
     </div>
@@ -3332,8 +3455,8 @@ async function renderOwnerAddonsTab() {
         </div>
         ${!a.active ? '<span class="owner-status-pill" style="background:#f0f0f2;color:var(--sched-text-muted);">Inactive</span>' : ''}
         <div class="owner-list-row-actions">
-          <button type="button" class="owner-icon-btn edit" data-id="${a.id}"><i class="fa-solid fa-pen"></i></button>
-          <button type="button" class="owner-icon-btn delete" data-id="${a.id}"><i class="fa-solid fa-trash"></i></button>
+          <button type="button" class="owner-icon-btn edit" data-id="${a.id}" aria-label="Edit"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="owner-icon-btn delete" data-id="${a.id}" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
         </div>
       </div>`;
     }).join('');
@@ -3481,7 +3604,7 @@ async function renderOwnerStaffTab() {
         </div>
         ${!s.active ? '<span class="owner-status-pill" style="background:#f0f0f2;color:var(--sched-text-muted);">Inactive</span>' : ''}
         <div class="owner-list-row-actions">
-          <button type="button" class="owner-icon-btn edit" data-id="${s.id}"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="owner-icon-btn edit" data-id="${s.id}" aria-label="Edit"><i class="fa-solid fa-pen"></i></button>
         </div>
       </div>
     `).join('');
@@ -3557,7 +3680,7 @@ async function renderOwnerBookingsTab() {
   ownerTabContent.innerHTML = `
     <div class="owner-filter-row">
       <button type="button" id="btnAddBooking" class="owner-action-btn move" style="flex-shrink:0;"><i class="fa-solid fa-plus"></i> New booking</button>
-      <button type="button" id="btnRefreshAdmBookings" class="owner-cancel-edit-btn">Refresh</button>
+      <button type="button" id="btnRefreshAdmBookings" class="owner-cancel-edit-btn owner-refresh-btn"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
     </div>
     <div class="history-search-row" style="margin-bottom:0.9rem;">
       <i class="fa-solid fa-magnifying-glass history-search-icon"></i>
@@ -3597,11 +3720,14 @@ async function renderOwnerBookingsTab() {
     const notice = (b.hours_notice != null && b.status !== 'no_show')
       ? ' &middot; ' + Math.max(0, Math.round(b.hours_notice)) + 'h notice' : '';
 
+    // Whether to charge it is the owner's call, so the buttons are hers; the
+    // team sees what was decided.
+    const own = isOwnerMode;
     if (b.cancellation_fee_waived) {
       return '<div class="owner-fee-box waived">'
         + '<span><i class="fa-solid fa-circle-check"></i> ' + why + notice
         + ' &middot; <strong>not charged</strong></span>'
-        + '<button type="button" class="owner-fee-btn" data-fee-unwaive="' + escHtml(b.id) + '">Charge after all</button>'
+        + (own ? '<button type="button" class="owner-fee-btn" data-fee-unwaive="' + escHtml(b.id) + '">Charge after all</button>' : '')
         + '</div>';
     }
     if (b.cancellation_fee == null) {
@@ -3609,7 +3735,7 @@ async function renderOwnerBookingsTab() {
       return '<div class="owner-fee-box none">'
         + '<span><i class="fa-solid fa-circle-info"></i> ' + why + notice
         + ' &middot; no set price, so no fee was worked out</span>'
-        + '<button type="button" class="owner-fee-btn" data-fee-set="' + escHtml(b.id) + '">Set an amount</button>'
+        + (own ? '<button type="button" class="owner-fee-btn" data-fee-set="' + escHtml(b.id) + '">Set an amount</button>' : '')
         + '</div>';
     }
     const paid = b.cancellation_fee_settled;
@@ -3617,7 +3743,7 @@ async function renderOwnerBookingsTab() {
       + '<span><i class="fa-solid fa-triangle-exclamation"></i> ' + why + notice
       + ' &middot; <strong>' + Number(b.cancellation_fee).toLocaleString('nb-NO') + ' kr</strong> '
       + (paid ? 'paid' : 'owed') + '</span>'
-      + (paid ? '' :
+      + (paid || !own ? '' :
           '<span class="owner-fee-actions">'
           + '<button type="button" class="owner-fee-btn" data-fee-set="' + escHtml(b.id) + '">Change amount</button>'
           + '<button type="button" class="owner-fee-btn waive" data-fee-waive="' + escHtml(b.id) + '">Do not charge</button>'
@@ -3738,10 +3864,27 @@ const OWNER_WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursd
 const OWNER_WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 async function renderOwnerHoursTab() {
   ownerTabContent.innerHTML = `
-    <h4 class="owner-section-title">Opening hours</h4>
-    <div id="admHoursGrid" style="margin-bottom:1.5rem;"><p class="owner-empty">Loading…</p></div>
-    <button type="button" id="btnSaveHours" class="block-save-btn" style="margin-bottom:1.75rem;">Save opening hours</button>
-    <div id="admHoursStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
+    <div class="hrs-week">
+    <h4 class="owner-section-title">Every week</h4>
+    <p class="hrs-help">To close for part of a day, split it: tap <strong>Add another opening</strong> and give each part its own times. The gap between them is closed - nobody can be booked in it, online or here.</p>
+    <div id="admHoursGrid" style="margin-bottom:1rem;"><p class="owner-empty">Loading…</p></div>
+    <div class="hrs-save-bar">
+      <button type="button" id="btnSaveHours" class="block-save-btn">Save weekly hours</button>
+    </div>
+    <div id="admHoursStatus" class="owner-status-msg hrs-week-status"></div>
+    </div>
+
+    <h4 class="owner-section-title">One date</h4>
+    <p class="hrs-help">Different hours on one day, or closed all day - a holiday, a course, closing early. It applies to everyone that day, Hadi too.</p>
+    <div class="hrs-date-form">
+      <div class="block-field"><label for="dhDate">Date</label><input type="date" id="dhDate" /></div>
+      <label class="hrs-closed-label"><input type="checkbox" id="dhClosed" /> Closed all day</label>
+      <div id="dhPeriods"></div>
+      <div class="block-field"><label for="dhNote">Reason (optional)</label><input type="text" id="dhNote" maxlength="80" placeholder="Christmas, staff course…" /></div>
+    </div>
+    <button type="button" id="btnSaveDateHours" class="block-save-btn" style="margin-bottom:0.6rem;">Save this date</button>
+    <div id="dhStatus" class="owner-status-msg" style="margin-bottom:1rem;"></div>
+    <div class="owner-list" id="dhList" style="margin-bottom:1.75rem;"></div>
 
     <h4 class="owner-section-title">Stylists who close at another time</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin:-0.5rem 0 1rem;">For a stylist who closes later or earlier than the salon's general hours on a specific day - e.g. Kani stays until 18:00 on Mon/Wed/Fri.</p>
@@ -3774,7 +3917,7 @@ async function renderOwnerHoursTab() {
           <div class="owner-list-row-title">${escHtml(o.staff_name)}</div>
           <div class="owner-list-row-meta">${OWNER_WEEKDAY_NAMES[o.weekday]} - closes at ${fmtTime(o.close_time)}</div>
         </div>
-        <div class="owner-list-row-actions"><button type="button" class="owner-icon-btn delete" data-id="${o.id}"><i class="fa-solid fa-trash"></i></button></div>
+        <div class="owner-list-row-actions"><button type="button" class="owner-icon-btn delete" data-id="${o.id}" aria-label="Remove"><i class="fa-solid fa-trash"></i></button></div>
       </div>
     `).join('');
     list.querySelectorAll('.owner-icon-btn.delete').forEach((btn) => {
@@ -3802,50 +3945,234 @@ async function renderOwnerHoursTab() {
     loadHourOverrides();
   });
 
-  async function loadHours() {
+  // ── Every week ──
+  const weekEditors = {};   // weekday -> { editor, closedBox }
+  const weekSaved = {};     // weekday -> what is stored, to save only what changed
+  async function loadWeekly() {
     const grid = document.getElementById('admHoursGrid');
-    const { data } = await fetchBusinessHours();
-    const byDay = {};
-    (data || []).forEach((d) => { byDay[d.weekday] = d; });
+    await loadHours();
     grid.innerHTML = '';
     for (const w of OWNER_WEEK_ORDER) {
-      const d = byDay[w] || { weekday: w, open_time: '11:00', close_time: '17:30', closed: w === 0 || w === 6 };
+      const d = (currentBusinessHours || []).find((h) => !h.date && h.weekday === w)
+        || { weekday: w, open_time: '11:00', close_time: '17:30', closed: w === 0 || w === 6 };
+      const periods = periodsOf({ ...d, closed: false });
+      weekSaved[w] = hoursKey(!!d.closed, periods);
       const row = document.createElement('div');
       row.className = 'hrs-row' + (d.closed ? ' is-closed' : '');
       row.dataset.weekday = w;
       row.innerHTML = `
         <span class="hrs-day">${OWNER_WEEKDAY_NAMES[w]}</span>
-        <span class="hrs-times">
-          <input type="time" class="hrs-open" aria-label="${OWNER_WEEKDAY_NAMES[w]} opens" value="${(d.open_time || '11:00').slice(0, 5)}" ${d.closed ? 'disabled' : ''} />
-          <span class="hrs-to">to</span>
-          <input type="time" class="hrs-close" aria-label="${OWNER_WEEKDAY_NAMES[w]} closes" value="${(d.close_time || '17:30').slice(0, 5)}" ${d.closed ? 'disabled' : ''} />
-        </span>
+        <div class="hrs-periods-slot"></div>
         <label class="hrs-closed-label"><input type="checkbox" class="hrs-closed" ${d.closed ? 'checked' : ''} /> Closed</label>
       `;
-      row.querySelector('.hrs-closed').addEventListener('change', (e) => {
-        row.querySelector('.hrs-open').disabled = e.target.checked;
-        row.querySelector('.hrs-close').disabled = e.target.checked;
-        row.classList.toggle('is-closed', e.target.checked);
-      });
+      const editor = periodsEditor(row.querySelector('.hrs-periods-slot'), periods, OWNER_WEEKDAY_NAMES[w]);
+      const closedBox = row.querySelector('.hrs-closed');
+      closedBox.addEventListener('change', () => row.classList.toggle('is-closed', closedBox.checked));
+      weekEditors[w] = { editor, closedBox };
       grid.appendChild(row);
     }
   }
-  await loadHours();
 
+  const weekStatusEl = document.getElementById('admHoursStatus');
+  new MutationObserver(() => weekStatusEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    .observe(weekStatusEl, { childList: true, characterData: true, subtree: true });
   document.getElementById('btnSaveHours').addEventListener('click', async () => {
     const statusEl = document.getElementById('admHoursStatus');
-    statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
-    const rows = document.getElementById('admHoursGrid').children;
-    for (const row of rows) {
-      const weekday = parseInt(row.dataset.weekday, 10);
-      const closed = row.querySelector('.hrs-closed').checked;
-      const openTime = row.querySelector('.hrs-open').value;
-      const closeTime = row.querySelector('.hrs-close').value;
-      const { error } = await upsertBusinessHoursAdmin({ pin: currentPin, weekday, openTime, closeTime, closed });
-      if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
+    const btn = document.getElementById('btnSaveHours');
+    const changes = [];
+    for (const w of OWNER_WEEK_ORDER) {
+      const { editor, closedBox } = weekEditors[w] || {};
+      if (!editor) continue;
+      const closed = closedBox.checked;
+      const checked = closed ? { periods: editor.read() } : checkPeriods(editor.read());
+      if (checked.error) {
+        statusEl.textContent = `${OWNER_WEEKDAY_NAMES[w]}: ${checked.error}`; statusEl.style.color = '#dc2626';
+        return;
+      }
+      if (hoursKey(closed, checked.periods) !== weekSaved[w]) changes.push({ w, closed, periods: checked.periods });
     }
-    statusEl.textContent = '✓ Opening hours saved.'; statusEl.style.color = '#059669';
+    if (!changes.length) { statusEl.textContent = 'Nothing has changed.'; statusEl.style.color = 'var(--sched-text-muted)'; return; }
+    statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
+    btn.disabled = true;
+    for (const c of changes) {
+      const { error } = await saveWeeklyHours({
+        pin: currentPin, weekday: c.w, closed: c.closed, periods: c.periods, actorStaffId: currentActorStaffId,
+      });
+      if (error) {
+        btn.disabled = false;
+        statusEl.textContent = `${OWNER_WEEKDAY_NAMES[c.w]}: ${error.message}`; statusEl.style.color = '#dc2626';
+        return;
+      }
+      weekSaved[c.w] = hoursKey(c.closed, c.periods);
+    }
+    btn.disabled = false;
+    const said = `✓ Saved ${changes.map((c) => OWNER_WEEKDAY_NAMES[c.w]).join(', ')}.`;
+    statusEl.textContent = said; statusEl.style.color = '#059669';
+    await refreshAfterHoursChange();
+    showHoursClashes(statusEl, todayStr(), addDays(todayStr(), 120), said);
   });
+
+  // ── One date ──
+  const dhDate = document.getElementById('dhDate');
+  const dhClosed = document.getElementById('dhClosed');
+  const dhPeriodsEl = document.getElementById('dhPeriods');
+  const dhNote = document.getElementById('dhNote');
+  dhDate.min = todayStr();
+  const dateEditor = periodsEditor(dhPeriodsEl, [{ start: '11:00', end: '17:30' }], 'That day');
+  const syncDateClosed = () => { dhPeriodsEl.style.display = dhClosed.checked ? 'none' : ''; };
+  dhClosed.addEventListener('change', syncDateClosed);
+  // Picking a date starts from what that day has now: its own hours if it
+  // already has some, otherwise the weekday's.
+  function fillDateForm(iso) {
+    const own = (currentBusinessHours || []).find((h) => h.date === iso);
+    const h = own || hoursForDate(iso);
+    dhClosed.checked = !!(own && own.closed);
+    dateEditor.set(periodsOf(h && !h.closed ? h : { open_time: '11:00', close_time: '17:30' }));
+    dhNote.value = (own && own.note) || '';
+    syncDateClosed();
+  }
+  dhDate.addEventListener('change', () => { if (dhDate.value) fillDateForm(dhDate.value); });
+
+  function renderDateList() {
+    const list = document.getElementById('dhList');
+    const rows = (currentBusinessHours || []).filter((h) => h.date && h.date >= todayStr())
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!rows.length) { list.innerHTML = '<p class="owner-empty">No dates with their own hours.</p>'; return; }
+    list.innerHTML = rows.map((h) => `
+      <div class="owner-list-row">
+        <div class="owner-list-row-main">
+          <div class="owner-list-row-title">${new Date(h.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
+          <div class="owner-list-row-meta">${h.closed ? 'Closed all day' : escHtml(periodsOf(h).map((p) => `${p.start}–${p.end}`).join(', '))}${h.note ? ' · ' + escHtml(h.note) : ''}</div>
+        </div>
+        <div class="owner-list-row-actions">
+          <button type="button" class="owner-icon-btn edit" data-edit="${h.date}" aria-label="Change"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="owner-icon-btn delete" data-clear="${h.date}" aria-label="Back to normal hours"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      </div>
+    `).join('');
+    list.querySelectorAll('[data-edit]').forEach((btn) => btn.addEventListener('click', () => {
+      dhDate.value = btn.dataset.edit;
+      fillDateForm(btn.dataset.edit);
+      dhDate.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }));
+    list.querySelectorAll('[data-clear]').forEach((btn) => btn.addEventListener('click', async () => {
+      if (!confirm('Go back to the normal hours on this date?')) return;
+      const { error } = await clearDateHours({ pin: currentPin, date: btn.dataset.clear, actorStaffId: currentActorStaffId });
+      if (error) { alert('Could not change it: ' + error.message); return; }
+      await refreshAfterHoursChange();
+      renderDateList();
+    }));
+  }
+
+  document.getElementById('btnSaveDateHours').addEventListener('click', async () => {
+    const statusEl = document.getElementById('dhStatus');
+    const date = dhDate.value;
+    if (!date) { statusEl.textContent = 'Pick a date first.'; statusEl.style.color = '#dc2626'; return; }
+    const closed = dhClosed.checked;
+    const checked = closed ? { periods: null } : checkPeriods(dateEditor.read());
+    if (checked.error) { statusEl.textContent = checked.error; statusEl.style.color = '#dc2626'; return; }
+    statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
+    const { error } = await saveDateHours({
+      pin: currentPin, date, closed, periods: checked.periods, note: dhNote.value.trim(), actorStaffId: currentActorStaffId,
+    });
+    if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
+    const pretty = new Date(date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const said = `✓ Saved - ${pretty}: ${closed ? 'closed all day' : checked.periods.map((p) => `${p.start}–${p.end}`).join(', ')}.`;
+    statusEl.textContent = said; statusEl.style.color = '#059669';
+    await refreshAfterHoursChange();
+    renderDateList();
+    showHoursClashes(statusEl, date, date, said);
+  });
+
+  await loadWeekly();
+  renderDateList();
+}
+
+// ── OPENING HOURS: SHARED PIECES ──
+
+/** Closed + openings as one comparable string. */
+function hoursKey(closed, periods) {
+  return closed ? 'closed' : (periods || []).map((p) => `${p.start}-${p.end}`).join(',');
+}
+
+/** Openings as typed -> sorted and checked, or the reason they cannot be saved. */
+function checkPeriods(list) {
+  const rows = (list || []).map((p) => ({ start: (p.start || '').slice(0, 5), end: (p.end || '').slice(0, 5) }));
+  if (!rows.length) return { error: 'Add an opening time, or tick Closed.' };
+  if (rows.some((p) => !p.start || !p.end)) return { error: 'Every opening needs a start and an end time.' };
+  rows.sort((a, b) => a.start.localeCompare(b.start));
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].end <= rows[i].start) return { error: `An opening ends before it starts (${rows[i].start} to ${rows[i].end}).` };
+    if (i > 0 && rows[i].start < rows[i - 1].end) return { error: 'Two openings overlap - check the times.' };
+  }
+  return { periods: rows };
+}
+
+/** One day's openings as rows of two times, with "Add another opening".
+ *  Underneath, in words, when the salon is closed between them. */
+function periodsEditor(container, periods, label) {
+  container.classList.add('hrs-periods');
+  const read = () => [...container.querySelectorAll('.hrs-period')].map((row) => ({
+    start: row.querySelector('.hrs-open').value, end: row.querySelector('.hrs-close').value,
+  }));
+  const showGaps = () => {
+    const el = container.querySelector('.hrs-gaps');
+    const rows = read().filter((p) => p.start && p.end).sort((a, b) => a.start.localeCompare(b.start));
+    const gaps = [];
+    for (let i = 1; i < rows.length; i++) if (rows[i].start > rows[i - 1].end) gaps.push(`${rows[i - 1].end}–${rows[i].start}`);
+    el.textContent = gaps.length ? `Closed ${gaps.join(' and ')}` : '';
+    el.hidden = !gaps.length;
+  };
+  const draw = (list) => {
+    const rows = list.length ? list : [{ start: '11:00', end: '17:30' }];
+    container.innerHTML = rows.map((p, i) => `
+      <div class="hrs-period">
+        <input type="time" class="hrs-open" aria-label="${escHtml(label)}, opening ${i + 1} starts" value="${escHtml(p.start || '')}" />
+        <span class="hrs-to">to</span>
+        <input type="time" class="hrs-close" aria-label="${escHtml(label)}, opening ${i + 1} ends" value="${escHtml(p.end || '')}" />
+        <button type="button" class="hrs-period-remove" aria-label="Remove this opening" title="Remove this opening"${rows.length < 2 ? ' hidden' : ''}><i class="fa-solid fa-xmark"></i></button>
+      </div>`).join('')
+      + '<div class="hrs-gaps" hidden></div>'
+      + (rows.length < 6 ? '<button type="button" class="hrs-add-period"><i class="fa-solid fa-plus"></i> Add another opening</button>' : '');
+    container.querySelectorAll('.hrs-period-remove').forEach((btn, i) => btn.addEventListener('click', () => {
+      const cur = read(); cur.splice(i, 1); draw(cur);
+    }));
+    const add = container.querySelector('.hrs-add-period');
+    if (add) add.addEventListener('click', () => {
+      const cur = read();
+      cur.push({ start: '', end: '' });
+      draw(cur);
+      const opens = container.querySelectorAll('.hrs-open');
+      opens[opens.length - 1].focus();
+    });
+    container.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', showGaps));
+    showGaps();
+  };
+  draw(periods || []);
+  return { read, set: (list) => draw(list || []) };
+}
+
+/** After the hours change: the day strip, the grid and the closed times on it. */
+async function refreshAfterHoursChange() {
+  await loadHours();
+  if (currentPin && windowFrom && windowTo) await loadWindow(currentPin, windowFrom, windowTo).catch(() => {});
+  renderDayStrip();
+  renderGrid();
+}
+
+/** Appointments already booked into time that is now closed. Nothing is
+ *  cancelled - they are listed with phone numbers so someone can ring them. */
+async function showHoursClashes(statusEl, from, to, saidFirst) {
+  const { data, error } = await fetchHoursClashes({ pin: currentPin, dateFrom: from, dateTo: to });
+  if (error || !data || !data.length) return;
+  const list = data.map((b) =>
+    `<div class="block-clash-row"><strong>${new Date(b.date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${fmtTime(b.start_time)}</strong> ${escHtml(b.customer_name)} · ${escHtml(b.service_name)} · ${escHtml(b.staff_name)}`
+    + (b.customer_phone ? ` · <a href="tel:${escHtml(b.customer_phone)}">${escHtml(b.customer_phone)}</a>` : '')
+    + '</div>').join('');
+  statusEl.innerHTML = `${escHtml(saidFirst)} But ${data.length} appointment${data.length === 1 ? ' is' : 's are'} already booked when the salon is now closed:`
+    + `<div class="block-clash-list">${list}</div>`
+    + '<div class="block-clash-note">They stay on the schedule. Call them to move or cancel.</div>';
+  statusEl.style.color = '#b45309';
 }
 
 const OWNER_ACTIVITY_META = {
@@ -3856,6 +4183,7 @@ const OWNER_ACTIVITY_META = {
   block_removed: { icon: 'fa-rotate-left', bg: '#6b7280', title: (s) => `Removed a block - ${s || 'Whole salon'}` },
   data_export: { icon: 'fa-file-arrow-down', bg: '#6b7280', title: () => 'Downloaded an export' },
   client_data_deleted: { icon: 'fa-user-xmark', bg: '#6b7280', title: () => 'Client details deleted' },
+  hours_changed: { icon: 'fa-clock', bg: '#6b7280', title: () => 'Changed the opening hours' },
 };
 // Anything the list above does not know yet still reads as words, not as a
 // database key like "client_data_deleted".
@@ -3871,7 +4199,7 @@ async function renderOwnerActivityTab() {
         id: 'admActStaffPills', active: '',
         options: [{ value: '', label: 'All' }, ...currentStaff.map((s) => ({ value: s.id, label: s.name }))],
       })}
-      <button type="button" id="btnRefreshActivity" class="owner-cancel-edit-btn">Refresh</button>
+      <button type="button" id="btnRefreshActivity" class="owner-cancel-edit-btn owner-refresh-btn"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
     </div>
     <div id="admActCount" class="owner-count-line"></div>
     <div id="admActList"><p class="owner-empty">Loading…</p></div>
@@ -3946,20 +4274,26 @@ async function renderOwnerSettingsTab() {
       Keep it at or below the notice you get for holidays - if the calendar opens further ahead than you
       can see, someone can book into a week you haven't blocked yet.
     </p>
-    <div class="block-field" style="max-width:220px;"><label>Days ahead</label><input type="number" id="setHorizon" min="1" max="365" value="${horizon}" /></div>
-    <button type="button" id="btnSaveHorizon" class="block-save-btn" style="width:auto;margin-bottom:0.5rem;">Save</button>
+    <div class="set-row">
+      <div class="block-field"><label for="setHorizon">Days ahead</label><input type="number" id="setHorizon" inputmode="numeric" min="1" max="365" value="${horizon}" /></div>
+      <button type="button" id="btnSaveHorizon" class="block-save-btn">Save</button>
+    </div>
     <div id="setHorizonStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
     <h4 class="owner-section-title">Team PIN</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">Everyday PIN every stylist uses to open the schedule.</p>
-    <div class="block-field" style="max-width:220px;"><label>Staff PIN</label><input type="text" id="setStaffPin" /></div>
-    <button type="button" id="btnSaveStaffPinNew" class="block-save-btn" style="width:auto;margin-bottom:0.5rem;">Save</button>
+    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">The everyday PIN every stylist uses to open the schedule. 4 to 8 digits - the sign-in box is a number pad.</p>
+    <div class="set-row">
+      <div class="block-field"><label for="setStaffPin">New team PIN</label><input type="text" id="setStaffPin" inputmode="numeric" maxlength="8" autocomplete="off" /></div>
+      <button type="button" id="btnSaveStaffPinNew" class="block-save-btn">Save</button>
+    </div>
     <div id="setStaffPinStatus" class="owner-status-msg" style="margin-bottom:1.75rem;"></div>
 
-    <h4 class="owner-section-title">Owner PIN</h4>
-    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">This PIN unlocks the owner panel - keep it different from the staff PIN and don't share it with the team.</p>
-    <div class="block-field" style="max-width:220px;"><label>Owner PIN</label><input type="text" id="setOwnerPin" /></div>
-    <button type="button" id="btnSaveOwnerPinNew" class="block-save-btn" style="width:auto;">Save</button>
+    <h4 class="owner-section-title">Owner PIN or password</h4>
+    <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">Opens the Owner part of the panel. Letters are fine; at least 4 characters. Keep it different from the team PIN and don't share it with the team.</p>
+    <div class="set-row">
+      <div class="block-field"><label for="setOwnerPin">New owner PIN or password</label><input type="password" id="setOwnerPin" autocomplete="new-password" /></div>
+      <button type="button" id="btnSaveOwnerPinNew" class="block-save-btn">Save</button>
+    </div>
     <div id="setOwnerPinStatus" class="owner-status-msg"></div>
   `;
 
@@ -3996,7 +4330,10 @@ async function renderOwnerSettingsTab() {
     statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
     const { error } = await setPinAdmin({ pin: currentPin, key: 'owner_pin', newValue: val });
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
-    statusEl.textContent = '✓ Saved - use this new PIN next time you open the owner panel.'; statusEl.style.color = '#059669';
+    // This session was opened with the old one; carry on with the new one.
+    currentPin = val;
+    document.getElementById('setOwnerPin').value = '';
+    statusEl.textContent = '✓ Saved - use it next time you open the Owner part.'; statusEl.style.color = '#059669';
   });
 }
 
@@ -4086,9 +4423,10 @@ async function openSchedule(pin) {
   const windowP = loadWindow(pin, todayStr(), addDays(todayStr(), computeDaysAhead()))
     .catch(() => {});
 
+  // Signing in with the owner PIN opens the owner's sections straight away;
+  // with the team PIN they wait behind the Owner lock.
   ownerP.then(({ data, error }) => {
-    isOwnerMode = error ? pin === FALLBACK_OWNER_PIN : data === true;
-    btnOwnerPanel.style.display = isOwnerMode ? '' : 'none';
+    setOwnerMode(error ? pin === FALLBACK_OWNER_PIN : data === true);
   });
   hoursP.then(renderDayStrip);
 
@@ -4228,8 +4566,8 @@ btnSwitchPin.addEventListener('click', () => {
   localStorage.removeItem(IDENTITY_KEY);
   currentPin = null;
   currentActorStaffId = null;
-  isOwnerMode = false;
-  btnOwnerPanel.style.display = 'none';
+  setOwnerMode(false);
+  closeOwnerPanel();
   showGate();
 });
 
