@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=52">
+    <link rel="stylesheet" href="/css/schedule.css?v=53">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -360,36 +360,41 @@
          the days and hours opened here. Tap days, set the hours, save. A day
          with appointments on it cannot be removed or shortened past them. -->
     <div id="workDaysModal" class="appt-popup-overlay" style="display:none;">
-        <div class="appt-popup ext-panel">
+        <div class="appt-popup workdays-popup">
             <button type="button" class="appt-popup-close" id="workDaysClose" aria-label="Close">&times;</button>
             <h3 class="block-modal-title" id="workDaysTitle">Working days</h3>
             <!-- Only for a stylist who works on chosen days (Hadi). Everyone
                  else has fixed weekly hours and closes time with Block time. -->
-            <div class="workdays-only-wrap"><div class="workdays-only" id="workDaysOnly">
-                <p><i class="fa-solid fa-circle-info"></i> <span id="workDaysOnlyText">Only for Hadi. Clients can book Hadi only on the days opened here.</span></p>
-                <button type="button" class="owner-action-btn" id="workDaysToBlock"><i class="fa-solid fa-ban"></i> Kani, Taniya or someone else? Use Block time</button>
-            </div></div>
-            <div class="block-field" id="workDaysWhoField">
-                <label for="workDaysWho">Stylist</label>
-                <select id="workDaysWho"></select>
+            <div class="workdays-body">
+                <p class="workdays-only" id="workDaysOnly"><span id="workDaysOnlyText">Clients can book Hadi only on the days opened here.</span>
+                    <button type="button" class="workdays-to-block" id="workDaysToBlock">Someone else? Use Block time <i class="fa-solid fa-arrow-right"></i></button></p>
+                <div class="block-field" id="workDaysWhoField">
+                    <label for="workDaysWho">Stylist</label>
+                    <select id="workDaysWho"></select>
+                </div>
+                <div class="hano-daynav workdays-nav">
+                    <button type="button" class="day-strip-nav-btn" id="workDaysPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
+                    <div class="hano-daylabel" id="workDaysMonth"></div>
+                    <button type="button" class="day-strip-nav-btn" id="workDaysNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+                <div class="calendar-weekdays workdays-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+                <div id="workDaysGrid" class="workdays-grid"></div>
+                <p class="workdays-key"><span class="workdays-key-open"></span> Open for clients <span class="workdays-key-dot">&bull;</span> Has appointments</p>
             </div>
-            <div class="hano-daynav">
-                <button type="button" class="day-strip-nav-btn" id="workDaysPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
-                <div class="hano-daylabel" id="workDaysMonth"></div>
-                <button type="button" class="day-strip-nav-btn" id="workDaysNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+            <!-- Pinned to the bottom, so the hours and Save are always in
+                 reach while days are being tapped. -->
+            <div class="workdays-footer">
+                <p class="workdays-hint" id="workDaysHint">Tap the days to open. Tap an open day to change its hours or remove it.</p>
+                <div class="workdays-times" id="workDaysTimes">
+                    <div class="block-field"><label for="workDaysFrom">From</label><input type="time" id="workDaysFrom" value="11:00" step="900" /></div>
+                    <div class="block-field"><label for="workDaysTo">To</label><input type="time" id="workDaysTo" value="17:30" step="900" /></div>
+                </div>
+                <div class="workdays-actions">
+                    <button type="button" id="workDaysSave" class="owner-action-btn confirm"><i class="fa-solid fa-check"></i> <span id="workDaysSaveLabel">Save</span></button>
+                    <button type="button" id="workDaysClear" class="owner-action-btn" hidden><i class="fa-regular fa-trash-can"></i> <span id="workDaysClearLabel">Remove</span></button>
+                </div>
+                <div id="workDaysStatus" class="block-status" aria-live="polite"></div>
             </div>
-            <p class="block-modal-sub">Tap the days you will work, set your hours, then save. Tap a day again to unselect it.</p>
-            <div class="calendar-weekdays workdays-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
-            <div id="workDaysGrid" class="workdays-grid"></div>
-            <div class="workdays-times">
-                <div class="block-field"><label for="workDaysFrom">From</label><input type="time" id="workDaysFrom" value="11:00" step="900" /></div>
-                <div class="block-field"><label for="workDaysTo">To</label><input type="time" id="workDaysTo" value="17:30" step="900" /></div>
-            </div>
-            <div class="noshow-actions">
-                <button type="button" id="workDaysSave" class="owner-action-btn confirm"><i class="fa-solid fa-check"></i> <span id="workDaysSaveLabel">Save for the selected days</span></button>
-                <button type="button" id="workDaysClear" class="owner-action-btn">Remove the selected days</button>
-            </div>
-            <div id="workDaysStatus" class="block-status"></div>
         </div>
     </div>
 
@@ -658,7 +663,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=42"></script>
+    <script type="module" src="/js/schedule.js?v=43"></script>
 </body>
 
 </html>

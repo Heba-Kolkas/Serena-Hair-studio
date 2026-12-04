@@ -586,7 +586,7 @@ btnMoreMenu.addEventListener('click', (e) => {
   e.stopPropagation();
   const open = moreMenu.style.display === 'block';
   if (open) closeMoreMenu();
-  else { moreMenu.style.display = 'block'; btnMoreMenu.classList.add('active'); btnMoreMenu.setAttribute('aria-expanded', 'true'); }
+  else { moreMenu.style.display = 'block'; btnMoreMenu.classList.add('active'); btnMoreMenu.setAttribute('aria-expanded', 'true'); prefetchWorkMonth(); }
 });
 moreMenu.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -1737,6 +1737,56 @@ historyCalendarPopover.addEventListener('click', (e) => e.stopPropagation());
 document.addEventListener('click', closeHistCalPopover);
 histCalPrev.addEventListener('click', () => { histCalViewMonth--; if (histCalViewMonth < 0) { histCalViewMonth = 11; histCalViewYear--; } renderHistCalPopover(); });
 histCalNext.addEventListener('click', () => { histCalViewMonth++; if (histCalViewMonth > 11) { histCalViewMonth = 0; histCalViewYear++; } renderHistCalPopover(); });
+
+// ── DATE AND TIME BOXES THAT LOOK THE SAME ON EVERY PHONE ── (4 December 2026)
+// An iPhone draws date and time fields its own way - grey capsules, the text
+// in the middle, a width of its choosing - and Block time and Hadi's working
+// days kept looking broken however they were styled. The real field now lies
+// invisibly over a plain box of our own showing the value ("13:00",
+// "Fri 4 Dec"); a tap still opens the phone's own wheel or calendar.
+const INPUT_VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function prettyPicker(input) {
+  if (!input || input.dataset.pretty) return;
+  input.dataset.pretty = '1';
+  const isTime = input.type === 'time';
+  const box = document.createElement('div');
+  box.className = 'picker-field';
+  const face = document.createElement('span');
+  face.className = 'picker-face';
+  face.setAttribute('aria-hidden', 'true');
+  const icon = document.createElement('i');
+  icon.className = isTime ? 'fa-regular fa-clock' : 'fa-regular fa-calendar';
+  icon.setAttribute('aria-hidden', 'true');
+  input.parentNode.insertBefore(box, input);
+  box.append(face, icon, input);
+  const draw = () => {
+    const v = INPUT_VALUE.get.call(input);
+    box.classList.toggle('empty', !v);
+    if (!v) { face.textContent = isTime ? 'Pick a time' : 'Pick a date'; return; }
+    if (isTime) { face.textContent = v.slice(0, 5); return; }
+    const d = new Date(v + 'T00:00:00');
+    face.textContent = d.toLocaleDateString('en-GB', d.getFullYear() === new Date().getFullYear()
+      ? { weekday: 'short', day: 'numeric', month: 'short' }
+      : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  // A value set from code (the times filled in, a day's hours) redraws too.
+  Object.defineProperty(input, 'value', {
+    configurable: true,
+    get() { return INPUT_VALUE.get.call(this); },
+    set(v) { INPUT_VALUE.set.call(this, v); draw(); },
+  });
+  input.addEventListener('input', draw);
+  input.addEventListener('change', draw);
+  // With a mouse a click opens the picker at once, as a tap does on a phone.
+  input.addEventListener('click', () => {
+    if (window.matchMedia('(pointer: fine)').matches && typeof input.showPicker === 'function') {
+      try { input.showPicker(); } catch (e) { /* not allowed here; typing still works */ }
+    }
+  });
+  draw();
+}
+['blockDate', 'blockDateTo', 'blockStart', 'blockEnd', 'workDaysFrom', 'workDaysTo']
+  .forEach((id) => prettyPicker(document.getElementById(id)));
 
 // ── BLOCK TIME MODAL ── (one modal for everyone; since 0077 anyone with the
 // team PIN can also close the whole salon)
@@ -4321,6 +4371,11 @@ async function renderOwnerBookingsTab() {
   function cancellationFeeHtml(b) {
     if (!b.late_cancellation && b.status !== 'no_show') return '';
     const why = b.status === 'no_show' ? 'Did not turn up' : 'Cancelled late';
+    // A test never costs anyone anything (0081), so no warning and no buttons.
+    if (isTestBooking(b)) {
+      return '<div class="owner-fee-box none"><span><i class="fa-solid fa-circle-info"></i> ' + why
+        + ' &middot; test booking, so no fee</span></div>';
+    }
     const notice = (b.hours_notice != null && b.status !== 'no_show')
       ? ' &middot; ' + Math.max(0, Math.round(b.hours_notice)) + 'h notice' : '';
 
@@ -6375,24 +6430,71 @@ function wdStatus(text, color) {
   el.style.color = color || 'var(--sched-text-muted)';
 }
 
+// FASTER, WITH EDIT AND UNDO (4 December 2026). It felt slow: every open and
+// every month showed "Loading…" until the server answered, and Save waited
+// for the whole schedule to reload before saying anything. Now a month seen
+// before shows at once and is checked again quietly behind; the next month is
+// fetched ahead; a save shows straight away and the schedule catches up on its
+// own. Tapping an open day edits it, and every save or removal can be undone.
+const wdCache = new Map();   // "staff|year-month" -> { days, booked }
+let wdLoadSeq = 0;
+const wdKey = (staffId, y, m) => `${staffId}|${y}-${m}`;
+
+async function fetchWorkMonth(staffId, y, m) {
+  const from = toDateStr(new Date(y, m, 1));
+  const to = toDateStr(new Date(y, m + 1, 0));
+  const [wd, bk] = await Promise.all([
+    fetchWorkingDays({ staffId, from, to }),
+    fetchStaffSchedule({ pin: currentPin, dateFrom: from, dateTo: to, staffId }),
+  ]);
+  if (wd.error) throw wd.error;
+  const days = {};
+  (wd.data || []).forEach((r) => { days[r.date] = { start: fmtTime(r.start_time), end: fmtTime(r.end_time) }; });
+  const booked = {};
+  (bk.data || []).forEach((b) => { if (b.status !== 'cancelled') booked[b.date] = (booked[b.date] || 0) + 1; });
+  const entry = { days, booked };
+  wdCache.set(wdKey(staffId, y, m), entry);
+  return entry;
+}
+// Fetched when the menu opens, so the window is ready by the time it is tapped.
+function prefetchWorkMonth() {
+  const staff = byDateStaff();
+  if (!staff.length || !currentPin) return;
+  const id = staff.some((st) => st.id === currentActorStaffId) ? currentActorStaffId : staff[0].id;
+  const now = new Date();
+  if (!wdCache.has(wdKey(id, now.getFullYear(), now.getMonth()))) fetchWorkMonth(id, now.getFullYear(), now.getMonth()).catch(() => {});
+}
+
 async function loadWorkDays() {
   const first = new Date(wdYear, wdMonth, 1);
-  const last = new Date(wdYear, wdMonth + 1, 0);
-  const from = toDateStr(first);
-  const to = toDateStr(last);
   document.getElementById('workDaysMonth').textContent =
     first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  document.getElementById('workDaysGrid').innerHTML = '<p class="owner-booking-meta">Loading…</p>';
-  const [wd, bk] = await Promise.all([
-    fetchWorkingDays({ staffId: wdStaffId, from, to }),
-    fetchStaffSchedule({ pin: currentPin, dateFrom: from, dateTo: to, staffId: wdStaffId }),
-  ]);
-  wdDays = {};
-  (wd.data || []).forEach((r) => { wdDays[r.date] = { start: fmtTime(r.start_time), end: fmtTime(r.end_time) }; });
-  wdBooked = {};
-  (bk.data || []).forEach((b) => { if (b.status !== 'cancelled') wdBooked[b.date] = (wdBooked[b.date] || 0) + 1; });
-  if (wd.error) wdStatus('Could not load the days: ' + wd.error.message, '#dc2626');
+  const grid = document.getElementById('workDaysGrid');
+  const cached = wdCache.get(wdKey(wdStaffId, wdYear, wdMonth));
+  wdDays = cached ? { ...cached.days } : {};
+  wdBooked = cached ? cached.booked : {};
+  // Never blank: the month is drawn at once, faded only until its days are known.
+  grid.classList.toggle('loading', !cached);
   renderWorkDays();
+  const seq = ++wdLoadSeq;
+  const staffId = wdStaffId;
+  const y = wdYear;
+  const m = wdMonth;
+  try {
+    const fresh = await fetchWorkMonth(staffId, y, m);
+    if (seq !== wdLoadSeq) return;
+    wdDays = { ...fresh.days };
+    wdBooked = fresh.booked;
+    renderWorkDays();
+  } catch (e) {
+    if (seq === wdLoadSeq) wdStatus('Could not load the days: ' + (e.message || e), '#dc2626');
+  } finally {
+    if (seq === wdLoadSeq) grid.classList.remove('loading');
+  }
+  // The month after, so "next" opens at once too.
+  const ny = m === 11 ? y + 1 : y;
+  const nm = m === 11 ? 0 : m + 1;
+  if (!wdCache.has(wdKey(staffId, ny, nm))) fetchWorkMonth(staffId, ny, nm).catch(() => {});
 }
 
 function renderWorkDays() {
@@ -6409,39 +6511,50 @@ function renderWorkDays() {
       hours ? 'has-hours' : '',
       wdBooked[iso] ? 'has-bookings' : '',
       wdSelected.has(iso) ? 'selected' : '',
+      iso === today ? 'today' : '',
       iso < today ? 'past' : ''].filter(Boolean).join(' ');
-    html += `<button type="button" class="${cls}" data-wd="${iso}" ${iso < today ? 'disabled' : ''}
+    html += `<button type="button" class="${cls}" data-wd="${iso}" ${iso < today ? 'disabled' : ''} aria-pressed="${wdSelected.has(iso)}"
       title="${wdBooked[iso] ? wdBooked[iso] + ' appointment(s) booked' : ''}">
-      <span>${d}</span>${hours ? `<span class="workdays-hours">${hours.start}–${hours.end}</span>` : ''}</button>`;
+      <span class="workdays-num">${d}</span>${hours ? `<span class="workdays-hours">${hours.start}<br>${hours.end}</span>` : ''}</button>`;
   }
-  const grid = document.getElementById('workDaysGrid');
-  grid.innerHTML = html;
-  grid.querySelectorAll('[data-wd]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const iso = btn.dataset.wd;
-      if (wdSelected.has(iso)) wdSelected.delete(iso);
-      else {
-        wdSelected.add(iso);
-        // Picking a day that already has hours shows them, ready to change.
-        if (wdSelected.size === 1 && wdDays[iso]) {
-          document.getElementById('workDaysFrom').value = wdDays[iso].start;
-          document.getElementById('workDaysTo').value = wdDays[iso].end;
-        }
-      }
-      syncWorkDaysButtons();
-      renderWorkDays();
-    });
-  });
+  document.getElementById('workDaysGrid').innerHTML = html;
   syncWorkDaysButtons();
 }
+// One listener for the whole grid rather than one per day, added once.
+document.getElementById('workDaysGrid').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-wd]');
+  if (!btn || btn.disabled) return;
+  const iso = btn.dataset.wd;
+  if (wdSelected.has(iso)) wdSelected.delete(iso);
+  else {
+    wdSelected.add(iso);
+    // Tapping an open day is editing it: its hours come up, ready to change.
+    if (wdDays[iso] && [...wdSelected].every((d) => wdDays[d])) {
+      document.getElementById('workDaysFrom').value = wdDays[iso].start;
+      document.getElementById('workDaysTo').value = wdDays[iso].end;
+    }
+  }
+  renderWorkDays();
+});
 
 function syncWorkDaysButtons() {
-  const n = wdSelected.size;
-  document.getElementById('workDaysSave').disabled = !n;
-  document.getElementById('workDaysClear').disabled = !n || ![...wdSelected].some((iso) => wdDays[iso]);
-  document.getElementById('workDaysSaveLabel').textContent = n
-    ? `Save for ${n} selected day${n === 1 ? '' : 's'}`
-    : 'Save for the selected days';
+  const sel = [...wdSelected];
+  const n = sel.length;
+  const open = sel.filter((d) => wdDays[d]).length;
+  const plural = (k) => `${k} day${k === 1 ? '' : 's'}`;
+  const save = document.getElementById('workDaysSave');
+  const clear = document.getElementById('workDaysClear');
+  save.disabled = !n;
+  document.getElementById('workDaysSaveLabel').textContent = !n ? 'Save'
+    : open === n ? `Change hours (${plural(n)})`
+    : `Open ${plural(n)}`;
+  clear.hidden = !open;
+  clear.disabled = !open;
+  document.getElementById('workDaysClearLabel').textContent = `Remove ${open === 1 ? 'day' : plural(open)}`;
+  const hint = document.getElementById('workDaysHint');
+  hint.textContent = !n ? 'Tap the days to open. Tap an open day to change its hours or remove it.'
+    : open === n ? (n === 1 ? 'Change the hours, or remove the day.' : 'Change the hours for these days, or remove them.')
+    : 'Set the hours, then save.';
 }
 
 function openWorkDaysModal() {
@@ -6457,8 +6570,8 @@ function openWorkDaysModal() {
   const names = byDateNames();
   document.getElementById('workDaysTitle').textContent = staff.length === 1 ? `${names}'s working days` : 'Working days';
   document.getElementById('workDaysOnlyText').textContent = staff.length === 1
-    ? `Only for ${names}. Clients can book ${names} only on the days opened here.`
-    : `Only for ${names}. Clients can book them only on the days opened here.`;
+    ? `Clients can book ${names} only on the days opened here.`
+    : `Clients can book ${names} only on the days opened here.`;
   const now = new Date();
   wdYear = now.getFullYear();
   wdMonth = now.getMonth();
@@ -6469,8 +6582,14 @@ function openWorkDaysModal() {
 }
 function closeWorkDaysModal() { document.getElementById('workDaysModal').style.display = 'none'; }
 
+// The schedule behind the window catches up on its own; nothing waits for it.
+function refreshScheduleQuietly() {
+  loadWindow(currentPin, windowFrom, windowTo).then(() => renderGrid()).catch(() => {});
+}
+
 async function saveOrClearWorkDays(clear) {
-  const dates = [...wdSelected].sort();
+  const sel = [...wdSelected].sort();
+  const dates = clear ? sel.filter((d) => wdDays[d]) : sel;
   if (!dates.length) return;
   const start = document.getElementById('workDaysFrom').value;
   const end = document.getElementById('workDaysTo').value;
@@ -6478,24 +6597,72 @@ async function saveOrClearWorkDays(clear) {
     wdStatus('The end time has to be after the start time.', '#dc2626');
     return;
   }
+  const staffId = wdStaffId;
+  // How each day was before, so Undo can put it back exactly.
+  const before = {};
+  dates.forEach((d) => { before[d] = wdDays[d] ? { ...wdDays[d] } : null; });
   wdStatus('Saving…');
   document.getElementById('workDaysSave').disabled = true;
   document.getElementById('workDaysClear').disabled = true;
   const res = clear
-    ? await clearWorkingDays({ pin: currentPin, staffId: wdStaffId, dates, actorStaffId: currentActorStaffId })
-    : await setWorkingDays({ pin: currentPin, staffId: wdStaffId, dates, start, end, actorStaffId: currentActorStaffId });
+    ? await clearWorkingDays({ pin: currentPin, staffId, dates, actorStaffId: currentActorStaffId })
+    : await setWorkingDays({ pin: currentPin, staffId, dates, start, end, actorStaffId: currentActorStaffId });
   if (res.error) {
     wdStatus(res.error.message, '#dc2626');
     syncWorkDaysButtons();
     return;
   }
-  wdStatus(clear
-    ? `✓ Removed ${dates.length} day${dates.length === 1 ? '' : 's'}.`
-    : `✓ Saved ${start}–${end} for ${dates.length} day${dates.length === 1 ? '' : 's'}.`, '#059669');
+  // Shown straight away, from what was just saved.
+  dates.forEach((d) => { if (clear) delete wdDays[d]; else wdDays[d] = { start, end }; });
+  const cached = wdCache.get(wdKey(staffId, wdYear, wdMonth));
+  wdCache.set(wdKey(staffId, wdYear, wdMonth), { days: { ...wdDays }, booked: cached ? cached.booked : wdBooked });
   wdSelected.clear();
-  // The list and the grid's hatching follow straight away, fetched together.
-  await Promise.all([loadWorkDays(), loadWindow(currentPin, windowFrom, windowTo)]);
-  renderGrid();
+  renderWorkDays();
+  const k = dates.length;
+  showWorkDaysDone(clear
+    ? `Removed ${k} day${k === 1 ? '' : 's'}.`
+    : `${start}-${end} saved for ${k} day${k === 1 ? '' : 's'}.`, before, staffId);
+  refreshScheduleQuietly();
+}
+
+function showWorkDaysDone(text, before, staffId) {
+  const el = document.getElementById('workDaysStatus');
+  el.style.color = '#059669';
+  el.innerHTML = `<span><i class="fa-solid fa-check"></i> ${escHtml(text)}</span>
+    <button type="button" class="workdays-undo" id="workDaysUndo"><i class="fa-solid fa-rotate-left"></i> Undo</button>`;
+  document.getElementById('workDaysUndo').addEventListener('click', () => undoWorkDays(before, staffId), { once: true });
+}
+
+// Puts every day back as it was: a day that was not open is removed again,
+// the rest get their old hours back (one call per set of hours).
+async function undoWorkDays(before, staffId) {
+  wdStatus('Undoing…');
+  const toClear = Object.keys(before).filter((d) => !before[d]);
+  const byHours = {};
+  Object.keys(before).filter((d) => before[d]).forEach((d) => {
+    const k = `${before[d].start}|${before[d].end}`;
+    (byHours[k] = byHours[k] || []).push(d);
+  });
+  const calls = [];
+  if (toClear.length) calls.push(clearWorkingDays({ pin: currentPin, staffId, dates: toClear, actorStaffId: currentActorStaffId }));
+  Object.entries(byHours).forEach(([k, dates]) => {
+    const [start, end] = k.split('|');
+    calls.push(setWorkingDays({ pin: currentPin, staffId, dates, start, end, actorStaffId: currentActorStaffId }));
+  });
+  const results = await Promise.all(calls);
+  const failed = results.find((r) => r && r.error);
+  if (failed) wdStatus('Could not undo all of it: ' + failed.error.message, '#dc2626');
+  else {
+    if (staffId === wdStaffId) {
+      Object.keys(before).forEach((d) => { if (before[d]) wdDays[d] = before[d]; else delete wdDays[d]; });
+      renderWorkDays();
+    }
+    wdStatus('✓ Undone - back as it was.', '#059669');
+  }
+  // What is really there now, read back quietly.
+  wdCache.clear();
+  if (staffId === wdStaffId && document.getElementById('workDaysModal').style.display !== 'none') loadWorkDays();
+  refreshScheduleQuietly();
 }
 
 document.getElementById('btnWorkDays').addEventListener('click', () => { closeMoreMenu(); openWorkDaysModal(); });
@@ -6513,11 +6680,11 @@ document.getElementById('workDaysWho').addEventListener('change', (e) => {
 });
 document.getElementById('workDaysPrev').addEventListener('click', () => {
   if (wdMonth === 0) { wdMonth = 11; wdYear -= 1; } else wdMonth -= 1;
-  wdSelected.clear(); loadWorkDays();
+  wdSelected.clear(); wdStatus(''); loadWorkDays();
 });
 document.getElementById('workDaysNext').addEventListener('click', () => {
   if (wdMonth === 11) { wdMonth = 0; wdYear += 1; } else wdMonth += 1;
-  wdSelected.clear(); loadWorkDays();
+  wdSelected.clear(); wdStatus(''); loadWorkDays();
 });
 document.getElementById('workDaysSave').addEventListener('click', () => saveOrClearWorkDays(false));
 document.getElementById('workDaysClear').addEventListener('click', () => saveOrClearWorkDays(true));

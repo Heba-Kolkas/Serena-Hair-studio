@@ -3383,3 +3383,164 @@ input.field-bad { border-color: #d92d20 !important; }
 }
 .topbar-menu-why-text { flex: 1; min-width: 0; }
 .topbar-menu-why-line .fa-chevron-right { flex: none; margin-top: 0.2rem; font-size: 0.62rem; color: var(--sched-text-muted); }
+
+/* ── HIDDEN MEANS HIDDEN ──
+   .topbar-menu-badge sets display:inline-block, which beat the browser's own
+   rule for [hidden]: the "!" beside Owner showed with no failed emails at all,
+   and a zero count showed as an empty red dot. */
+.topbar-menu-badge[hidden] { display: none; }
+
+/* ── DATE AND TIME BOXES (4 December 2026) ──
+   Our own box shows the value; the real field lies over it, invisible, so a
+   tap opens the phone's own picker. Looks the same on every phone. */
+.picker-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 2.6rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 10px;
+  background: var(--sched-bg);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.picker-face {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.picker-field.empty .picker-face { color: var(--sched-text-muted); }
+.picker-field > i { flex: none; font-size: 0.85rem; color: var(--sched-text-muted); pointer-events: none; }
+.picker-field:focus-within { border-color: var(--sched-text); box-shadow: 0 0 0 3px var(--sched-accent-light); }
+.block-field .picker-field input[type],
+.picker-field input[type] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  opacity: 0;
+  font-size: 16px;
+  line-height: normal;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ── HADI'S WORKING DAYS, laid out for a phone (4 December 2026) ──
+   Its own narrow window (it borrowed the 1080px extensions size), short text,
+   a compact month, and the hours with Save and Remove pinned to the bottom. */
+.appt-popup.workdays-popup { width: 100%; max-width: 440px; }
+.workdays-body { padding-top: 1rem; }
+.workdays-only {
+  display: block;
+  margin: 0 0 0.85rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--sched-accent-light);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--sched-text);
+}
+.workdays-to-block {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--sched-text-muted);
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.workdays-to-block i { font-size: 0.65rem; }
+.workdays-nav { margin: 0 0 0.35rem; }
+.workdays-grid { gap: 4px; margin-bottom: 0.45rem; transition: opacity 0.15s; }
+.workdays-grid.loading { opacity: 0.45; pointer-events: none; }
+.workdays-day {
+  position: relative;
+  min-height: 2.9rem;
+  padding: 0.3rem 0.1rem 0.25rem;
+  border-radius: 9px;
+  gap: 1px;
+  -webkit-tap-highlight-color: transparent;
+}
+.workdays-blank { min-height: 2.9rem; }
+.workdays-num { font-size: 0.82rem; font-weight: 500; }
+.workdays-day .workdays-hours { font-size: 0.56rem; line-height: 1.15; letter-spacing: -0.01em; }
+.workdays-day.today .workdays-num { text-decoration: underline; text-underline-offset: 2px; }
+.workdays-day.has-bookings::after { position: absolute; top: 0.1rem; right: 0.3rem; }
+.workdays-day.selected { outline: 2px solid var(--sched-accent-strong); outline-offset: -2px; background: var(--sched-accent-light); }
+.workdays-key {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.2rem;
+  font-size: 0.7rem;
+  color: var(--sched-text-muted);
+}
+.workdays-key-open {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+  background: rgba(5, 150, 105, 0.12);
+  border: 1px solid rgba(5, 150, 105, 0.45);
+}
+.workdays-key-dot { margin-left: 0.5rem; color: var(--sched-accent); font-size: 1rem; line-height: 0.5; }
+/* The pinned bottom: the hours, then Save (and Remove for an open day). */
+.workdays-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 0.6rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--sched-border);
+  background: var(--sched-surface);
+  box-shadow: 0 -8px 16px -12px rgba(20, 20, 30, 0.18);
+}
+.workdays-hint { margin: 0 0 0.55rem; font-size: 0.74rem; color: var(--sched-text-muted); }
+.workdays-times { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.workdays-times .block-field { margin-bottom: 0; min-width: 0; }
+.workdays-actions { display: flex; gap: 0.5rem; margin-top: 0.65rem; }
+.workdays-actions .owner-action-btn { flex: 1; justify-content: center; min-height: 2.6rem; font-size: 0.8rem; }
+.workdays-actions .owner-action-btn[hidden] { display: none; }
+.workdays-actions #workDaysClear { flex: 0 1 auto; color: #b42318; }
+.workdays-footer .block-status { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; }
+.workdays-footer .block-status:empty { display: none; }
+.workdays-undo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 999px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
