@@ -61,28 +61,36 @@
   flex: 1 1 45%;
   overflow: hidden;
 }
+/* The photo is tall (2:3) and the card is wide. Laid out normally, the
+   picture's own height would stretch the card to its shape, so it is taken
+   out of the flow: the copy sets the card's height and the photo fills
+   whatever that is. Cropped from just under the top, so her face and the
+   start of the waves stay in view at every size. */
 .hero-card-photo img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 18%;
   display: block;
 }
 /* Dissolves the photo's left edge into the card background. Must be built
    from --linen-rgb, not a hardcoded near-white - a fixed rgb(255,247,247)
    lays a pink haze over the photo in light mode and fades to *white*
-   against the near-black card in dark mode. */
+   against the near-black card in dark mode. Kept to the outer edge: the
+   hair runs down the left half of the picture, and a longer fade turned the
+   balayage grey. */
 .hero-card-photo::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg,
-    var(--linen) 0%,
-    rgba(var(--linen-rgb),0.95) 12%,
-    rgba(var(--linen-rgb),0.8) 24%,
-    rgba(var(--linen-rgb),0.55) 38%,
-    rgba(var(--linen-rgb),0.3) 52%,
-    rgba(var(--linen-rgb),0.12) 68%,
-    rgba(var(--linen-rgb),0) 85%);
+    rgba(var(--linen-rgb),1) 0%,
+    rgba(var(--linen-rgb),0.75) 10%,
+    rgba(var(--linen-rgb),0.4) 22%,
+    rgba(var(--linen-rgb),0.15) 36%,
+    rgba(var(--linen-rgb),0) 50%);
 }
 /* Phone tuning for the side-by-side hero. The copy column is only ~55% of a
    390px screen, so the desktop type sizes have to come down or the headline,
@@ -126,20 +134,16 @@
   .hero-card-sub { max-width: 380px; font-size: 0.92rem; }
   .hero-card-photo {
     position: absolute;
-    inset: 0;
-    width: 100%;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 50%;
     height: 100%;
   }
-  .hero-card-photo::after {
-    background: linear-gradient(90deg,
-      var(--linen) 0%,
-      rgba(var(--linen-rgb),0.95) 18%,
-      rgba(var(--linen-rgb),0.75) 32%,
-      rgba(var(--linen-rgb),0.4) 48%,
-      rgba(var(--linen-rgb),0.15) 65%,
-      rgba(var(--linen-rgb),0) 80%);
-  }
 }
+/* A tall photo across the whole of a wide card would show only a band from
+   its middle - a shoulder and some hair. As a panel on the right it keeps her
+   face and the waves, and the copy sits on the plain card to its left. */
 
 /* ── QUICK-ACTION TILES ── */
 .quick-tiles-section {
@@ -957,19 +961,3 @@
   .info-strip { grid-template-columns: repeat(4, 1fr); padding: 2.25rem 0.5rem 0; }
 }
 
-/* ── LESS VEIL OVER THE PHONE HERO ──
-   The fade exists to dissolve the photo's left edge into the card so the two
-   read as one surface. On a phone the photo column is only about 40% of the
-   width, so the same curve was washing nearly all of it out - the salon was
-   barely visible behind it. It now starts softer and clears sooner, leaving
-   the photo readable while its edge still melts into the copy beside it. */
-@media (max-width: 599px) {
-  .hero-card-photo::after {
-    background: linear-gradient(90deg,
-      rgba(var(--linen-rgb),0.98) 0%,
-      rgba(var(--linen-rgb),0.72) 14%,
-      rgba(var(--linen-rgb),0.38) 30%,
-      rgba(var(--linen-rgb),0.14) 48%,
-      rgba(var(--linen-rgb),0) 66%);
-  }
-}
