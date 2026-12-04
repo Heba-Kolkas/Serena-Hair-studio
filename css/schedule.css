@@ -109,6 +109,13 @@ body { background: var(--sched-bg); }
   padding: 2rem 1.25rem;
   background: var(--sched-bg);
 }
+/* On a phone the card sits near the top rather than in the middle: the number
+   pad covers the lower half of the screen, and centred, the boxes ended up
+   under it. */
+@media (max-width: 600px) {
+  .pin-screen { align-items: flex-start; padding-top: 1.75rem; min-height: calc(100svh - 56px); }
+  .pin-screen .pin-card { padding: 2rem 1.5rem; }
+}
 .pin-card {
   background: var(--sched-surface);
   border: 1px solid var(--sched-border);
@@ -3259,3 +3266,16 @@ input.field-bad { border-color: #d92d20 !important; }
 .block-popup .block-existing-row-remove { width: 2.6rem; height: 2.6rem; border-radius: 50%; }
 .block-popup .block-existing-row-remove:active { background: #fef2f2; }
 .ext-field-msg { color: #b42318; }
+
+/* "Email a reminder" in the appointment details (0080): the same shape as
+   Move and Edit, on its own row, with a line under it that says it went. */
+.popup-remind-btn { margin-top: 0.55rem; }
+.popup-remind-btn:disabled { opacity: 0.65; cursor: default; }
+.popup-remind-status {
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--sched-text-muted);
+}
+.popup-remind-status:empty { display: none; }

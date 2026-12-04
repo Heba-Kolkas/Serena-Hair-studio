@@ -14,7 +14,7 @@
 // None of this proves the number or address belongs to her - only a code
 // sent to it could. It does stop "12", "ab", "x@x" and "ada@gmial.con".
 
-import { checkEmailDomain } from '/js/supabase-client.js';
+import { checkEmailDomain } from '/js/supabase-client.js?v=80';
 
 const PHONE_LIB = '/js/vendor/libphonenumber-mobile-1.13.17.esm.js';
 let phoneLib = null;

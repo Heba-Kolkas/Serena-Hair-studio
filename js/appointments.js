@@ -16,7 +16,7 @@
 import {
   getMyAppointments, cancelMyAppointment,
   getBookingByLink, cancelBookingByLink, requestBookingLinks,
-} from '/js/supabase-client.js';
+} from '/js/supabase-client.js?v=80';
 
 const PHONE = '+47 45 39 76 31';
 const PHONE_HREF = 'tel:+4745397631';

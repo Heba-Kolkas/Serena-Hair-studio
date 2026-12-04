@@ -8,7 +8,7 @@
 // Mail clients and security scanners fetch every link in an email to check
 // it, and a page that removes on GET would take people off the list who
 // never touched it.
-import { supabase } from '/js/supabase-client.js';
+import { supabase } from '/js/supabase-client.js?v=80';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

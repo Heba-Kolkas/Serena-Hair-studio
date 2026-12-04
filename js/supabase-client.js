@@ -322,6 +322,14 @@ export async function resolveEmailProblem({ pin, id, retry }) {
   return supabase.rpc('owner_resolve_email', { p_pin: pin, p_id: id, p_retry: !!retry });
 }
 
+// "Email a reminder" in the appointment details (0080): checks the booking can
+// have one and returns the address, the language and the email's content,
+// with her own "View or cancel" link. Sent with sendMessage, key
+// 'reminder_manual'.
+export async function fetchReminderEmail({ pin, bookingId }) {
+  return supabase.rpc('staff_reminder_email', { p_pin: pin, p_booking_id: bookingId });
+}
+
 export async function verifyStaffPin(pin) {
   return supabase.rpc('verify_staff_pin', { p_pin: pin });
 }

@@ -1,6 +1,6 @@
 // The database client is loaded without holding this file up: the popular
 // services from the last visit are drawn first, before it has even arrived.
-const client = import('/js/supabase-client.js');
+const client = import('/js/supabase-client.js?v=80');
 
 // Static fallback mirrors the real pricing on /pricelist.html so the homepage
 // still looks complete (and accurate) while the database is paused/unreachable,

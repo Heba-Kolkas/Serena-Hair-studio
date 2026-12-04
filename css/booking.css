@@ -149,6 +149,10 @@ button.wizard-step-dot.active { background: var(--taupe); }
   box-shadow: 0 10px 28px rgba(181,168,154,0.3);
 }
 .option-card-img {
+  /* A span: without this, inside .option-card-img-wrap it is an inline box
+     that ignores its size and corners, and the photo showed full size and
+     square. */
+  display: block;
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -871,7 +875,7 @@ button.wizard-step-dot.active { background: var(--taupe); }
   .wizard-sticky-name { font-size: 0.8rem; }
 }
 
-/* #back-top is fixed bottom-left at z-index 9500 — the same corner the bar
+/* #back-top is fixed at the bottom at z-index 9500 — the edge the bar
    occupies. Raise it above the bar while the bar is up, rather than hiding a
    control the client may still want on a long list. The selector is scoped to
    the body class so it only applies while the bar is actually showing. */

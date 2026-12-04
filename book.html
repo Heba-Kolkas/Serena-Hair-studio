@@ -5,6 +5,7 @@
     <meta charset="UTF-8" />
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="format-detection" content="telephone=no, address=no, email=no" />
     <title>Book an Appointment | Studio Serena</title>
     <meta name="description" content="Book your appointment online at Studio Serena, Oslo - choose your service, stylist and time." />
     <meta name="robots" content="index, follow" />
@@ -16,14 +17,14 @@
          has loaded. Asking for all three here starts them with the page, so the
          first data call is not held up by that chain. -->
     <link rel="preconnect" href="https://drejwxijygwwhnfpgxvl.supabase.co" crossorigin />
-    <link rel="modulepreload" href="/js/supabase-client.js" />
+    <link rel="modulepreload" href="/js/supabase-client.js?v=80" />
     <link rel="modulepreload" href="/js/vendor/supabase-js-2.39.3.esm.js" />
     <link rel="modulepreload" href="/supabase-config.js" />
     <!-- Starts the list of services the moment the database code is in, before the
          page has finished its first layout (js/booking.js runs only after that).
          No version in the address: js/booking.js imports this same file, and a
          different address would load a second copy. -->
-    <script type="module" async src="/js/booking-start.js"></script>
+    <script type="module" async src="/js/booking-start.js?v=2"></script>
     <link rel="stylesheet" href="/css/fonts.css?v=1" />
     <!-- The nav, footer and cookie banner are shared snippets that js/include.js
          fetches into the page. Preloading starts those requests while the head is
@@ -33,8 +34,8 @@
     <link rel="preload" href="/partials/footer" as="fetch" crossorigin />
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
-    <link rel="stylesheet" href="/style.css?v=18">
-    <link rel="stylesheet" href="/css/booking.css?v=20">
+    <link rel="stylesheet" href="/style.css?v=21">
+    <link rel="stylesheet" href="/css/booking.css?v=21">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -212,7 +213,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
-    <script type="module" src="/js/booking.js?v=35"></script>
+    <script type="module" src="/js/booking.js?v=36"></script>
 </body>
 
 </html>

@@ -2483,28 +2483,34 @@ section {
     grid-template-columns: repeat(2, 1fr);
   }
 }
-/* ───── BACK TO TOP ───── */
+/* ───── BACK TO TOP ───── (4 December 2026)
+   Bottom right, frosted beige with a brown arrow like the footer. It used to
+   sit bottom left, where on an iPhone Safari's own floating back button
+   covers it, so on a phone it now stands above Safari's bar. */
 #back-top {
   position: fixed;
   bottom: 1.5rem;
-  left: 1rem;
-  width: 40px;
-  height: 40px;
-  background: var(--espresso);
-  color: var(--cream);
-  border: none;
+  right: 1.25rem;
+  width: 44px;
+  height: 44px;
+  background: rgba(241,234,224,0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+  color: #3f3632;
+  border: 1px solid rgba(255,255,255,0.85);
   border-radius: 50%;
-  font-size: 1rem;
+  font-size: 0.95rem;
   cursor: pointer;
   z-index: 9500;
   opacity: 0;
   visibility: hidden;
   transform: translateY(10px);
-  transition: opacity 0.4s ease, visibility 0.4s ease, transform 0.4s ease, background 0.3s;
-  box-shadow: 0 4px 16px rgba(44,36,32,0.25);
+  transition: opacity 0.35s ease, visibility 0.35s ease, transform 0.35s ease, background 0.25s;
+  box-shadow: 0 6px 22px rgba(63,54,50,0.18);
   display: flex;
   align-items: center;
   justify-content: center;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #back-top.visible {
@@ -2513,17 +2519,19 @@ section {
   transform: translateY(0);
 }
 
-#back-top:hover {
-  background: var(--taupe);
+#back-top:hover,
+#back-top:focus-visible {
+  background: rgba(231,221,207,0.96);
 }
+#back-top:active { transform: scale(0.94); }
 
 @media (max-width: 599px) {
   #back-top {
-    left: 1rem;
-    bottom: 1.5rem;
-    width: 36px;
-    height: 36px;
-    font-size: 0.85rem;
+    right: 1rem;
+    bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    width: 42px;
+    height: 42px;
+    font-size: 0.9rem;
   }
 }
 
@@ -2630,30 +2638,45 @@ section {
   }
 }
 
-/* ───── FOOTER ───── (partials/footer.html; redesigned 4 December 2026)
-   Same espresso, cream and gold as the rest of the site. Contact is a list of
-   rows with an icon and a small label; on a phone they sit in a card and the
-   information links become four buttons, so every tap target is a good size.
-   Text is cream at 72% rather than greige: greige on espresso was too faint
-   to read comfortably. */
+/* ───── FOOTER ───── (partials/footer.html; plainer and more classic, 4 December 2026)
+   Type only: the wordmark, four short columns of text links under small
+   headings, and a thin line above the copyright. No icons, cards or buttons.
+   Frosted beige with brown writing, the colours of the rest of the site.
+   Every link and button sets its own colour, and iPhones are told not to turn
+   the org number or the phone number into blue links of their own. */
 .site-footer {
+  --sf-ink: #3f3632;
+  --sf-brown: #7a6253;
+  --sf-soft: rgba(63,54,50,0.82);
+  --sf-line: rgba(63,54,50,0.12);
   position: relative;
-  background: linear-gradient(180deg, #3f3632 0%, #352d29 100%);
-  color: var(--cream);
-  padding: 4rem 2.5rem 1.5rem;
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(255,255,255,0.6), rgba(255,255,255,0) 60%),
+    linear-gradient(180deg, rgba(241,234,224,0.82) 0%, rgba(231,221,207,0.94) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+  color: var(--sf-ink);
+  padding: 4.5rem 2.5rem 1.75rem;
+  border-top: 1px solid rgba(255,255,255,0.75);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 -12px 32px rgba(63,54,50,0.05);
 }
-.site-footer::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(201,169,110,0.7) 50%, transparent);
+.site-footer a,
+.site-footer button {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.site-footer a[x-apple-data-detectors],
+.site-footer [x-apple-data-detectors] {
+  color: inherit !important;
+  text-decoration: none !important;
+  font: inherit !important;
 }
 .sf-inner {
-  max-width: 1200px;
+  max-width: 1160px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1.3fr 1fr 0.8fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 3fr);
   gap: 3rem;
   align-items: start;
 }
@@ -2662,236 +2685,147 @@ section {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  color: var(--cream);
-  text-decoration: none;
 }
 .sf-logo-name {
   font-family: var(--font-display);
-  font-size: 1.85rem;
+  font-size: 1.7rem;
   font-weight: 300;
-  letter-spacing: 0.1em;
-  line-height: 1.1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.15;
 }
 .sf-logo-sub {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  margin-top: 0.35rem;
-  font-size: 0.62rem;
-  letter-spacing: 0.42em;
+  margin-top: 0.4rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.45em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--sf-brown);
 }
 .sf-logo-sub::before,
 .sf-logo-sub::after {
   content: '';
-  width: 1.4rem;
+  width: 1.3rem;
   height: 1px;
   background: currentColor;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 .sf-tagline {
-  margin-top: 1rem;
-  max-width: 22rem;
-  font-size: 0.88rem;
-  line-height: 1.7;
-  color: rgba(250,246,239,0.72);
-}
-.sf-social {
-  display: flex;
-  gap: 0.6rem;
-  margin-top: 1.4rem;
-}
-.sf-social a {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid rgba(250,246,239,0.22);
-  color: var(--cream);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1rem;
-  text-decoration: none;
-  transition: background 0.25s, border-color 0.25s, color 0.25s, transform 0.25s;
-}
-.sf-social a:hover,
-.sf-social a:focus-visible {
-  background: var(--cream);
-  border-color: var(--cream);
-  color: var(--espresso);
-  transform: translateY(-2px);
+  margin-top: 1.1rem;
+  max-width: 19rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.02rem;
+  line-height: 1.55;
+  color: var(--sf-soft);
 }
 
+.sf-cols {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem;
+}
+.sf-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
 .sf-title {
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--gold);
-  margin-bottom: 1.1rem;
-}
-
-.sf-contact { list-style: none; display: flex; flex-direction: column; gap: 0.35rem; }
-.sf-contact a {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.45rem 0;
-  color: var(--cream);
-  text-decoration: none;
-}
-.sf-ic {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: rgba(250,246,239,0.07);
-  color: var(--gold);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  transition: background 0.25s, color 0.25s;
-}
-.sf-txt { display: flex; flex-direction: column; min-width: 0; font-size: 0.92rem; line-height: 1.35; overflow-wrap: anywhere; }
-.sf-txt small {
   font-size: 0.64rem;
-  letter-spacing: 0.16em;
+  font-weight: 600;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
-  color: rgba(250,246,239,0.55);
-  margin-bottom: 0.1rem;
+  color: var(--sf-brown);
+  margin-bottom: 0.45rem;
 }
-.sf-go { display: none; }
-.sf-contact a:hover .sf-ic,
-.sf-contact a:focus-visible .sf-ic { background: var(--gold); color: var(--espresso); }
-
-.sf-links { list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }
-.sf-links a,
-.sf-links button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0;
+.sf-col a,
+.sf-col button {
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--sf-soft);
   background: none;
   border: none;
-  font-family: var(--font-body);
-  font-size: 0.92rem;
-  font-weight: 300;
-  color: rgba(250,246,239,0.78);
-  text-decoration: none;
+  padding: 0;
   cursor: pointer;
   text-align: left;
-  transition: color 0.25s;
+  overflow-wrap: anywhere;
+  background-image: linear-gradient(var(--sf-brown), var(--sf-brown));
+  background-size: 0 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: color 0.25s, background-size 0.3s;
 }
-.sf-links i { font-size: 0.7rem; color: var(--gold); opacity: 0; transform: translateX(-6px); transition: opacity 0.25s, transform 0.25s; }
-.sf-links a:hover, .sf-links button:hover,
-.sf-links a:focus-visible, .sf-links button:focus-visible { color: var(--cream); }
-.sf-links a:hover i, .sf-links button:hover i,
-.sf-links a:focus-visible i, .sf-links button:focus-visible i { opacity: 1; transform: translateX(0); }
+.sf-col a:hover, .sf-col button:hover,
+.sf-col a:focus-visible, .sf-col button:focus-visible {
+  color: var(--sf-ink);
+  background-size: 100% 1px;
+}
 
 .sf-bottom {
-  max-width: 1200px;
-  margin: 3rem auto 0;
-  padding-top: 1.25rem;
-  border-top: 1px solid rgba(250,246,239,0.12);
+  max-width: 1160px;
+  margin: 3.5rem auto 0;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--sf-line);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  font-size: 0.74rem;
-  letter-spacing: 0.04em;
-  color: rgba(250,246,239,0.55);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: rgba(63,54,50,0.58);
 }
 .sf-top {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
   background: none;
   border: none;
-  padding: 0.35rem 0;
+  padding: 0.3rem 0;
   font-family: var(--font-body);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
+  font-size: 0.66rem;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgba(250,246,239,0.78);
+  color: var(--sf-brown);
   cursor: pointer;
+  transition: color 0.25s;
 }
-.sf-top i {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid rgba(250,246,239,0.3);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.7rem;
-  transition: background 0.25s, color 0.25s, transform 0.25s;
-}
-.sf-top:hover i, .sf-top:focus-visible i { background: var(--cream); color: var(--espresso); transform: translateY(-2px); }
+.sf-top:hover, .sf-top:focus-visible { color: var(--sf-ink); }
 
 /* The footer has its own way up, so the floating button steps aside when the
    end of the page is on screen instead of sitting on top of it. */
 body.footer-in-view #back-top.visible { opacity: 0; visibility: hidden; transform: translateY(10px); }
 
-/* Tablet: the name across the top, contact and information side by side. */
+/* Tablet: the name across the top, the four columns under it. */
 @media (max-width: 900px) {
-  .site-footer { padding: 3.25rem 2rem 1.5rem; }
-  .sf-inner { grid-template-columns: 1fr 1fr; gap: 2.5rem 2rem; }
-  .sf-brand { grid-column: 1 / -1; }
+  .site-footer { padding: 3.5rem 2rem 1.5rem; }
+  .sf-inner { grid-template-columns: 1fr; gap: 2.5rem; }
 }
 
-/* Phone: centred name, a contact card with full-width rows, and the
-   information links as four buttons in two columns. */
+/* Phone: centred, the columns two by two. */
 @media (max-width: 599px) {
-  .site-footer { padding: 2.5rem 1.25rem 1.25rem; }
-  .sf-inner { grid-template-columns: 1fr; gap: 1.9rem; }
-  .sf-brand { text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .site-footer { padding: 3rem 1.5rem 1.5rem; text-align: center; }
+  .sf-brand { display: flex; flex-direction: column; align-items: center; }
   .sf-logo { align-items: center; }
-  .sf-logo-name { font-size: 1.9rem; }
-  .sf-tagline { margin-left: auto; margin-right: auto; font-size: 0.92rem; }
-  .sf-social { justify-content: center; gap: 0.75rem; }
-  .sf-social a { width: 46px; height: 46px; font-size: 1.1rem; }
-  .sf-title { text-align: center; margin-bottom: 0.8rem; }
-
-  .sf-contact {
-    gap: 0;
-    background: rgba(250,246,239,0.05);
-    border: 1px solid rgba(250,246,239,0.1);
-    border-radius: 18px;
-    overflow: hidden;
+  .sf-logo-name { font-size: 1.45rem; }
+  .sf-tagline { margin-left: auto; margin-right: auto; font-size: 0.98rem; }
+  .sf-inner { gap: 2.25rem; }
+  .sf-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.1rem 1rem;
+    padding-top: 2.25rem;
+    border-top: 1px solid var(--sf-line);
   }
-  .sf-contact li + li { border-top: 1px solid rgba(250,246,239,0.08); }
-  .sf-contact a { padding: 0.7rem 1rem; min-height: 58px; }
-  .sf-contact a:active { background: rgba(250,246,239,0.06); }
-  .sf-txt { flex: 1; font-size: 1rem; }
-  .sf-go { display: inline; margin-left: auto; font-size: 0.75rem; color: rgba(250,246,239,0.4); }
-
-  .sf-links { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-  .sf-links li { display: flex; }
-  .sf-links a,
-  .sf-links button {
-    flex: 1;
-    justify-content: center;
-    text-align: center;
-    min-height: 48px;
-    padding: 0.55rem 0.75rem;
-    border-radius: 14px;
-    border: 1px solid rgba(250,246,239,0.14);
-    background: rgba(250,246,239,0.04);
-    font-size: 0.9rem;
-    color: var(--cream);
-    line-height: 1.25;
-  }
-  .sf-links a:active, .sf-links button:active { background: rgba(250,246,239,0.1); }
-  .sf-links i { display: none; }
-
+  .sf-col { align-items: center; gap: 0.5rem; }
+  .sf-col a, .sf-col button { text-align: center; font-size: 0.9rem; padding: 0.1rem 0; }
   .sf-bottom {
-    margin-top: 2rem;
+    margin-top: 2.5rem;
     flex-direction: column-reverse;
-    gap: 1rem;
+    gap: 0.9rem;
     text-align: center;
-    font-size: 0.72rem;
+    font-size: 0.66rem;
+    line-height: 1.6;
   }
 }
 

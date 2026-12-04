@@ -13,7 +13,7 @@ import {
   fetchStaffDayPolicies,
   fetchBookableStaff,
   verifyTestPass,
-} from '/js/supabase-client.js';
+} from '/js/supabase-client.js?v=80';
 
 // Online booking paused (1 October 2026): clients are sent to Instagram or the
 // phone instead. This only hides the wizard - the database refuses the bookings

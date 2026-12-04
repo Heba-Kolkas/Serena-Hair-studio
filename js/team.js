@@ -1,4 +1,4 @@
-import { fetchBookableStaff } from '/js/supabase-client.js';
+import { fetchBookableStaff } from '/js/supabase-client.js?v=80';
 
 // Static fallback mirrors supabase/migrations/0002_seed_data.sql so the page
 // still looks complete while the database is paused/unreachable.

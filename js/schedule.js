@@ -21,9 +21,9 @@ import {
   settleCancellationFee, fetchHanoList, setHano, fetchHanoStatus, completeBookingStaff,
   fetchWorkingDays, setWorkingDays, clearWorkingDays,
   fetchBookingChanges, forgetClient, warmRpc,
-  fetchEmailProblemCount, fetchEmailProblems, resolveEmailProblem,
-} from '/js/supabase-client.js';
-import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js';
+  fetchEmailProblemCount, fetchEmailProblems, resolveEmailProblem, fetchReminderEmail,
+} from '/js/supabase-client.js?v=80';
+import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js?v=2';
 import {
   faceWord, faceUnlockSupported, hasFaceUnlock, faceUnlockStaffId, forgetFaceUnlock,
   setUpFaceUnlock, finishFaceUnlock, readFaceUnlock,
@@ -1310,6 +1310,63 @@ function paidBox(b) {
     </div>`;
 }
 
+// ── A REMINDER BY HAND (0080) ──
+// For a confirmed appointment that has not started yet. The database checks
+// the same and adds her private link; the email goes at once through
+// send-message, so the popup can say it went - or why not.
+function canRemind(b) {
+  if (b.status !== 'confirmed' || String(b.id).startsWith('demo-')) return false;
+  const today = todayStr();
+  if (b.date > today) return true;
+  return b.date === today && fmtTime(String(b.start_time)) > fmtTime(new Date().toTimeString());
+}
+const REMIND_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const REMIND_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function remindDay(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return `${REMIND_DAYS[d.getDay()]} ${d.getDate()} ${REMIND_MONTHS[d.getMonth()]}`;
+}
+function remindWhen(ts) {
+  const d = new Date(ts);
+  const day = toDateStr(d) === todayStr() ? 'today' : remindDay(toDateStr(d));
+  return `${day} at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+async function emailReminderNow(b, btn) {
+  const status = document.getElementById('popupRemindStatus');
+  const say = (text, colour) => { if (status) { status.textContent = text; status.style.color = colour || ''; } };
+  const label = btn.innerHTML;
+  btn.disabled = true;
+  say('Getting it ready…');
+  const { data, error } = await fetchReminderEmail({ pin: currentPin, bookingId: b.id }).catch((e) => ({ error: e }));
+  if (error || !data) {
+    btn.disabled = false;
+    const msg = (error && error.message) || 'no answer';
+    say(/staff_reminder_email|function/i.test(msg) ? 'Not ready yet - the database needs update 0080.' : 'Not sent: ' + msg, '#b45309');
+    return;
+  }
+  const when = `${b.date === todayStr() ? 'today' : remindDay(b.date)} at ${fmtTime(String(b.start_time))}`;
+  const last = data.last_sent ? `\n\nThe last reminder went out ${remindWhen(data.last_sent)}.` : '';
+  if (!confirm(`Email ${b.customer_name} a reminder about the appointment ${when}?\n\nIt goes to ${data.email}.${last}`)) {
+    btn.disabled = false;
+    say('');
+    return;
+  }
+  say('Sending…');
+  const res = await sendMessage({
+    pin: currentPin, bookingId: b.id, key: 'reminder_manual',
+    lang: data.lang, email: data.email, context: data.context,
+  });
+  if (res && res.sent) {
+    say('✓ Reminder emailed to ' + data.email, '#059669');
+    btn.innerHTML = '<i class="fa-solid fa-check"></i> Reminder sent';
+    setTimeout(() => { if (btn.isConnected) { btn.innerHTML = label; btn.disabled = false; } }, 5000);
+  } else {
+    btn.disabled = false;
+    const why = (res && (res.reason || res.error || (res.results && res.results.email && res.results.email.reason))) || 'unknown error';
+    say('Not sent: ' + why, '#b45309');
+  }
+}
+
 // ── DETAIL POPUP ──
 function openPopup(id) {
   const b = currentBookings.find((x) => x.id === id) || (historyBookings || []).find((x) => x.id === id) || (searchResults || []).find((x) => x.id === id);
@@ -1361,6 +1418,14 @@ function openPopup(id) {
            <button type="button" class="popup-move-btn" id="popupEdit"><i class="fa-solid fa-pen"></i> Edit</button>
          </div>`
       : ''}
+    ${canRemind(b)
+      // One more reminder, whenever the salon wants - the automatic one still
+      // goes the day before. Same email, in her language, with her link.
+      ? (String(b.customer_email || '').trim()
+        ? `<button type="button" class="popup-move-btn popup-remind-btn" id="popupRemind"><i class="fa-regular fa-envelope"></i> Email a reminder</button>
+           <div class="popup-remind-status" id="popupRemindStatus" role="status"></div>`
+        : '<div class="popup-remind-status">No email address on this booking, so no reminder can be emailed.</div>')
+      : ''}
     ${b.status !== 'cancelled' && b.status !== 'completed'
       ? `<button type="button" class="popup-cancel-btn" id="popupCancel"><i class="fa-solid fa-ban"></i> Cancel this appointment</button>`
       : ''}
@@ -1371,6 +1436,8 @@ function openPopup(id) {
   if (cancelBtn) cancelBtn.addEventListener('click', () => { closePopup(); openCancelModal(b); });
   const editBtn = document.getElementById('popupEdit');
   if (editBtn) editBtn.addEventListener('click', () => { closePopup(); openEditModal(b); });
+  const remindBtn = document.getElementById('popupRemind');
+  if (remindBtn) remindBtn.addEventListener('click', () => emailReminderNow(b, remindBtn));
 
   const refBtn = document.getElementById('popupRef');
   if (refBtn) {
@@ -4711,7 +4778,7 @@ async function renderOwnerActivityTab() {
 // Each one tried five times and failed. "Try again" sends it again now with
 // five fresh tries; "Hide" sets it aside. Both take away the red mark.
 const EMAIL_KIND = {
-  booking_confirmed: 'Booking confirmation', request_received: 'Request received', reminder: 'Reminder',
+  booking_confirmed: 'Booking confirmation', request_received: 'Request received', reminder: 'Reminder', reminder_manual: 'Reminder (sent by hand)',
   cancelled_by_client: 'Cancellation', cancelled_by_salon: 'Cancellation by the salon', booking_links: 'Appointment link',
   booking_moved: 'Appointment moved', no_show: 'No-show', waitlist_joined: 'Waiting list',
 };

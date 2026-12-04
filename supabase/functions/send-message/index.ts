@@ -483,12 +483,15 @@ serve(async (req) => {
   const ctx = { ...(context ?? {}) } as MessageContext;
   if (fromBooking?.serviceNameNo && !ctx.serviceNameNo) ctx.serviceNameNo = fromBooking.serviceNameNo;
   const results: Record<string, unknown> = { email: null, sms: null };
+  // A reminder sent by hand from the panel (0080) is the reminder email itself;
+  // it is only recorded under its own name, since it may go more than once.
+  const template = (key === 'reminder_manual' ? 'reminder' : key) as MessageKey;
   const rendered = isArrival
     ? renderExtensionsArrivedEmail(ctx as any, language)
-    : renderEmail(key as MessageKey, ctx, language);
+    : renderEmail(template, ctx, language);
   const smsText = isArrival
     ? renderExtensionsArrivedSms(ctx as any, language)
-    : renderSms(key as MessageKey, ctx, language);
+    : renderSms(template, ctx, language);
 
   // ── EMAIL ──
   if (email) {

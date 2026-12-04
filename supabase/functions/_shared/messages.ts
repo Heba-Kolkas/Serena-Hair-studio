@@ -179,6 +179,21 @@ export function shortDate(ctx: MessageContext, lang: Lang): string {
     : `${DAYS_EN[d.getDay()].slice(0, 3)} ${day} ${mEn} ${ctx.startTime}`;
 }
 
+/** When the appointment is, from the day the email goes out, in Oslo: "i dag" /
+ *  "today", "i morgen" / "tomorrow", otherwise the day and date. The automatic
+ *  reminder goes the day before, but one sent from the panel can go any day -
+ *  and one for a same-day booking used to say "tomorrow" too. */
+export function dayFromNow(ctx: MessageContext, lang: Lang): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Oslo' }).format(new Date());
+  const diff = Math.round((Date.parse(`${ctx.date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+  if (diff === 0) return lang === 'no' ? 'i dag' : 'today';
+  if (diff === 1) return lang === 'no' ? 'i morgen' : 'tomorrow';
+  const d = new Date(`${ctx.date}T12:00:00Z`);
+  return lang === 'no'
+    ? `${DAYS_NO[d.getUTCDay()]} ${d.getUTCDate()}. ${MONTHS_NO[d.getUTCMonth()]}`
+    : `on ${DAYS_EN[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_EN[d.getUTCMonth()]}`;
+}
+
 /** First name only. An SMS has no room for "Ingrid Marie Solberg-Hansen". */
 export function firstName(full: string): string {
   return String(full || '').trim().split(/\s+/)[0] || '';
@@ -715,11 +730,11 @@ const EMAILS: Record<MessageKey, Builder> = {
   // Email exists for the record; the reminder that actually gets read is the SMS.
   reminder: (ctx, lang) => ({
     subject: lang === 'no'
-      ? `Påminnelse: timen din i morgen ${ctx.startTime}`
-      : `Reminder: your appointment tomorrow at ${ctx.startTime}`,
+      ? `Påminnelse: timen din ${dayFromNow(ctx, lang)} kl. ${ctx.startTime}`
+      : `Reminder: your appointment ${dayFromNow(ctx, lang)} at ${ctx.startTime}`,
     html: shell(
       greeting(ctx.customerName, lang)
-      + p(lang === 'no' ? 'En liten påminnelse om timen din i morgen:' : 'A quick reminder about your appointment tomorrow:')
+      + p(lang === 'no' ? `En liten påminnelse om timen din ${dayFromNow(ctx, lang)}:` : `A quick reminder about your appointment ${dayFromNow(ctx, lang)}:`)
       + detailBox(ctx, lang)
       + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no'

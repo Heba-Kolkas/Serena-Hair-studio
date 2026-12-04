@@ -17,8 +17,8 @@ import {
   requestBookingLinks,
   recordEmailOffersConsent,
   setBookingLanguage,
-} from '/js/supabase-client.js';
-import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js';
+} from '/js/supabase-client.js?v=80';
+import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js?v=2';
 // The first data and the pause switch: started from book.html before this
 // file runs (see js/booking-start.js).
 import {
@@ -27,7 +27,7 @@ import {
   cachedCatalogue,
   catalogueChangedSince,
   requestTestCheck,
-} from '/js/booking-start.js';
+} from '/js/booking-start.js?v=2';
 
 // ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
 // Hadi does not work the salon's opening hours: he is bookable only on the
@@ -610,9 +610,20 @@ function showPanel(name) {
   clearError();
   renderBridalTimeNote();
   if (typeof updateStickyBar === 'function') updateStickyBar();
-  // A jump, not a smooth scroll: gliding up the page on every step made each
-  // one feel slow, and the new step fades in anyway.
-  window.scrollTo({ top: wizard.offsetTop - 90, behavior: 'auto' });
+  // A jump to the top of the new step, not a smooth scroll. "auto" alone was
+  // not a jump: the site sets smooth scrolling on the whole page, so it glided,
+  // and the step's content arriving mid-glide (the stylists) stopped it part
+  // way - a client who chose a service far down the list landed near the end
+  // of the next step. Done again on the next frames, once the step is drawn.
+  jumpToWizardTop();
+  requestAnimationFrame(() => requestAnimationFrame(jumpToWizardTop));
+}
+function jumpToWizardTop() {
+  const root = document.documentElement;
+  const before = root.style.scrollBehavior;
+  root.style.scrollBehavior = 'auto';
+  window.scrollTo(0, Math.max(0, Math.round(wizard.getBoundingClientRect().top + window.scrollY - 90)));
+  root.style.scrollBehavior = before;
 }
 
 // ── STEP 1: SERVICES ──

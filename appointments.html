@@ -6,6 +6,7 @@
     <!-- A private link is /appointments/<code>, one folder deeper. -->
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="format-detection" content="telephone=no, address=no, email=no" />
     <title>My Appointments | Studio Serena</title>
     <meta name="description" content="View or cancel your Studio Serena appointment from the link in your email." />
     <meta name="robots" content="noindex, follow" />
@@ -19,7 +20,7 @@
          has loaded. Asking for all three here starts them with the page, so the
          first data call is not held up by that chain. -->
     <link rel="preconnect" href="https://drejwxijygwwhnfpgxvl.supabase.co" crossorigin />
-    <link rel="modulepreload" href="/js/supabase-client.js" />
+    <link rel="modulepreload" href="/js/supabase-client.js?v=80" />
     <link rel="modulepreload" href="/js/vendor/supabase-js-2.39.3.esm.js" />
     <link rel="modulepreload" href="/supabase-config.js" />
     <link rel="stylesheet" href="/css/fonts.css?v=1" />
@@ -31,7 +32,7 @@
     <link rel="preload" href="/partials/footer" as="fetch" crossorigin />
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
-    <link rel="stylesheet" href="/style.css?v=18">
+    <link rel="stylesheet" href="/style.css?v=21">
     <link rel="stylesheet" href="/css/booking.css?v=20">
     <link rel="stylesheet" href="/css/appointments.css?v=5">
     <link rel="manifest" href="/manifest.json" />
@@ -81,7 +82,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
-    <script type="module" src="/js/appointments.js?v=3"></script>
+    <script type="module" src="/js/appointments.js?v=4"></script>
 </body>
 
 </html>
