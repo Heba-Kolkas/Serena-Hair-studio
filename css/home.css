@@ -596,6 +596,7 @@
   background: var(--linen);
   border-radius: 20px;
   padding: 1.5rem;
+  overflow-x: clip; /* swiped cards stay inside the panel */
 }
 .mini-reviews-track {
   display: flex;
@@ -956,3 +957,12 @@
   .info-strip { grid-template-columns: repeat(4, 1fr); padding: 2.25rem 0.5rem 0; }
 }
 
+/* Reviews can be swiped sideways (js/reviews-widget.js). pan-y keeps the
+   page's own up-and-down scrolling with the browser. */
+.mini-reviews-track { touch-action: pan-y; }
+.mini-reviews-track.sliding { transition: transform 0.22s ease, opacity 0.22s ease; }
+.mini-reviews-track.dragging { transition: none; user-select: none; -webkit-user-select: none; }
+@media (hover: hover) and (pointer: fine) {
+  .mini-reviews-track { cursor: grab; }
+  .mini-reviews-track.dragging { cursor: grabbing; }
+}

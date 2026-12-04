@@ -207,6 +207,10 @@ h2 {
   letter-spacing: 0.01em;
 }
 
+.notes span { display: block; }
+/* Phone-only pieces (see ON A PHONE). */
+.panel-kicker, .jump, .contact svg { display: none; }
+
 .notes {
   margin-top: 0.9rem;
   font-style: italic;
@@ -289,33 +293,16 @@ h2 {
 }
 .book-cta:hover { background: var(--gold); }
 
-/* ── ON A PHONE ──
-   The sheet keeps its shape: photo strip down the left with the title still
-   set vertically, list to the right. Turning it into a banner made it a
-   different document; narrowing the strip keeps it the same one.
-
-   Everything else tightens rather than shrinks. A price list is scanned, not
-   read, so the win is fitting more sections in view at once - smaller gaps
-   between rows and sections, not smaller type, which would only make it
-   harder to read while still scrolling as far. */
-@media (max-width: 800px) {
-  .sheet { grid-template-columns: 104px 1fr; min-height: 100vh; }
-  .panel img { object-position: 55% center; }
-  .panel::after {
-    background: linear-gradient(180deg, rgba(30,24,21,0.6) 0%, rgba(30,24,21,0.25) 30%, rgba(30,24,21,0.1) 100%);
-  }
-  /* The panel runs the whole height of the sheet, so a title anchored to its
-     bottom lands below the fold on a phone. Anchored near the top instead, it
-     is the first thing seen - which is what it is for. */
-  .panel-title {
-    left: 50%;
-    translate: -50% 0;
-    bottom: auto;
-    top: 2.5rem;
-    font-size: 1.5rem;
-    letter-spacing: 0.2em;
-  }
-  .list { padding: 1.5rem 1rem 1.75rem; }
+/* ── ON A TABLET ──
+   An iPad in portrait is 744-820px wide. The poster keeps its shape: the
+   photo down the left (a percentage, so it grows with the screen the way it
+   does on desktop) with the title set vertically, and the list tightened -
+   smaller gaps between rows and sections rather than smaller type. */
+@media (min-width: 601px) and (max-width: 800px) {
+  .sheet { grid-template-columns: 32% 1fr; }
+  .panel img { object-position: 58% center; }
+  .panel-title { left: 0.75rem; font-size: 2.4rem; }
+  .list { padding: 2rem 1.75rem 2.25rem; }
 
   .masthead { margin-bottom: 1.3rem; }
   .masthead h1 { font-size: 1.5rem; letter-spacing: 0.1em; }
@@ -327,9 +314,6 @@ h2 {
 
   .row { font-size: 0.86rem; padding: 0.26rem 0; gap: 0.35rem; }
   .row .name { max-width: 68%; }
-  /* The parenthetical qualifiers are the first thing to go: they are the
-     longest part of the row and the least needed at a glance. */
-  .row .name small { display: none; }
 
   .notes { margin-top: 0.6rem; font-size: 0.78rem; line-height: 1.6; }
   .bridal { margin: 1.1rem 0 1rem; padding: 0.85rem 1rem 0.95rem; }
@@ -340,48 +324,269 @@ h2 {
   .contact { margin-top: 1.3rem; padding-top: 1rem; gap: 0.4rem 1.1rem; font-size: 0.68rem; }
 }
 
-/* ── ON A TABLET ──
-   An iPad in portrait is 744-820px wide, so it was being caught by the phone
-   rule above and given a 76px spine - on a screen with more room for the
-   photo than a laptop devotes to it proportionally. A percentage rather than
-   a pixel width, because at this size the panel is a photo again rather than
-   a coloured edge, and it should grow with the screen the way it does on
-   desktop.
+/* ── ON A PHONE ── (redesigned 4 December 2026)
+   The poster's photo strip took a quarter of a phone's width and squeezed the
+   list into the rest, so the notes in brackets had to be hidden and the Back
+   button sat on the title. On a phone the photo is now a banner with the title
+   on it, each group is a card, and every row shows its whole name, its note
+   and its price, with "from" above the price. A bar of shortcuts to each group
+   stays at the top while scrolling. The words and prices are the printed
+   list's; only the shape changes. */
+@media (max-width: 600px) {
+  html { scroll-behavior: smooth; }
+  body { background: var(--paper); }
+  .sheet { display: block; min-height: 0; box-shadow: none; }
 
-   Sits after the phone block deliberately: same specificity, so the later
-   rule wins for the overlapping 601-800px range. */
-@media (min-width: 601px) and (max-width: 800px) {
-  .sheet { grid-template-columns: 32% 1fr; }
-  .panel img { object-position: 58% center; }
+  /* Over the photo, not over the list: it scrolls away with the banner, and
+     the shortcut bar has its own way home. */
+  .back-btn {
+    position: absolute;
+    top: 0.9rem;
+    left: 0.9rem;
+    padding: 0.5rem 0.9rem;
+    background: rgba(30,24,21,0.32);
+    border-color: rgba(255,255,255,0.35);
+    color: #fff;
+    box-shadow: none;
+  }
+
+  .panel { height: clamp(250px, 44vh, 340px); }
+  .panel img { object-position: 50% 35%; }
   .panel::after {
-    background: linear-gradient(90deg, rgba(30,24,21,0.55) 0%, rgba(30,24,21,0.18) 45%, rgba(30,24,21,0.05) 100%);
+    background: linear-gradient(180deg, rgba(30,24,21,0.38) 0%, rgba(30,24,21,0) 28%, rgba(30,24,21,0.12) 55%, rgba(30,24,21,0.74) 100%);
   }
-  /* Room for the title to go back down the side, as on desktop. The phone
-     rule moves it to the top because a 76px spine has nowhere else to put
-     it; a panel this wide does. */
   .panel-title {
-    left: 0.75rem;
-    translate: none;
-    top: auto;
-    bottom: 2.5rem;
-    font-size: 2.4rem;
-    letter-spacing: 0.22em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    writing-mode: horizontal-tb;
+    transform: none;
+    left: 1.35rem;
+    right: 1.35rem;
+    bottom: calc(22px + 1.4rem);
+    font-size: 2.6rem;
+    line-height: 1;
+    letter-spacing: 0.14em;
   }
-  .list { padding: 2rem 1.75rem 2.25rem; }
-  .row .name small { display: inline; }
-}
+  .panel-kicker {
+    display: block;
+    font-family: var(--f-sans);
+    font-size: 0.64rem;
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.86);
+  }
 
-@media (max-width: 400px) {
-  .sheet { grid-template-columns: 82px 1fr; }
-  .panel-title { font-size: 1.2rem; letter-spacing: 0.16em; }
-  .list { padding: 1.25rem 0.8rem 1.5rem; }
-  .row { font-size: 0.82rem; }
-  .row .name { max-width: 64%; }
+  /* The list comes up over the bottom of the photo like a sheet of paper. */
+  .list {
+    position: relative;
+    z-index: 2;
+    margin-top: -22px;
+    padding: 0 1rem 2rem;
+    border-radius: 22px 22px 0 0;
+    background: var(--paper);
+  }
+  /* Its name and disciplines are on the photo now; kept for screen readers. */
+  .masthead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .jump {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    gap: 0.45rem;
+    margin: 0 -1rem 0.85rem;
+    padding: 0.9rem 1rem 0.75rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: rgba(244,241,234,0.95);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border-radius: 22px 22px 0 0;
+    transition: box-shadow 0.2s ease;
+  }
+  .jump::-webkit-scrollbar { display: none; }
+  .jump.stuck { border-radius: 0; box-shadow: 0 8px 18px -14px rgba(63,54,50,0.55); }
+  .jump a {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: #fbf9f4;
+    font-family: var(--f-sans);
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+  }
+  .jump a.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .jump .jump-home { width: 38px; padding: 0; }
+  .jump .jump-home svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  section,
+  .bridal {
+    margin: 0 0 0.85rem;
+    border-radius: 18px;
+    scroll-margin-top: 4.75rem;
+  }
+  section {
+    padding: 1.15rem 1.1rem 0.3rem;
+    background: #fbf9f4;
+    border: 1px solid rgba(207,197,180,0.55);
+    box-shadow: 0 12px 26px -20px rgba(63,54,50,0.4);
+  }
+  h2 {
+    font-family: var(--f-serif);
+    font-size: 1.55rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: var(--ink);
+    border: none;
+    padding: 0;
+    margin: 0 0 0.2rem;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1rem;
+    padding: 0.8rem 0;
+    font-size: 1.14rem;
+    line-height: 1.3;
+  }
+  .row + .row { border-top: 1px solid rgba(207,197,180,0.5); }
+  .row .name { max-width: none; }
+  .row .name small {
+    display: block;
+    margin-top: 0.2rem;
+    font-family: var(--f-sans);
+    font-size: 0.74rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+  }
+  .row .leader { display: none; }
+  .row .price {
+    text-align: right;
+    font-family: var(--f-sans);
+    font-size: 0.98rem;
+    font-weight: 400;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: 0;
+  }
+  .row .from {
+    display: block;
+    margin-bottom: 0.1rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin: 0.15rem 0 0.85rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: 12px;
+    background: rgba(139,111,71,0.08);
+    font-family: var(--f-sans);
+    font-style: normal;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  .notes span { display: flex; gap: 0.6rem; }
+  .notes span::before {
+    content: '+';
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+    margin-top: 0.05rem;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #fff;
+    font-size: 0.85rem;
+    line-height: 1.3rem;
+    text-align: center;
+  }
+
+  .bridal {
+    padding: 1.5rem 1.3rem 1.6rem;
+    border: none;
+    background: var(--ink);
+  }
+  .bridal h2 {
+    font-family: var(--f-sans);
+    font-size: 0.72rem;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: #d9c18f;
+    margin-bottom: 0.6rem;
+  }
+  .bridal p { font-size: 1.18rem; line-height: 1.45; color: rgba(244,241,234,0.9); }
+
+  .smallprint {
+    margin: 1.4rem 0.4rem 0;
+    font-size: 0.8rem;
+    letter-spacing: 0.01em;
+    line-height: 1.6;
+    text-transform: none;
+  }
+  .smallprint br { display: none; }
+  .end-diamond { margin: 1.2rem auto 0.3rem; }
+
+  .book-cta {
+    width: 100%;
+    margin-top: 1.1rem;
+    padding: 1.05rem 1rem;
+    text-align: center;
+    font-size: 0.8rem;
+  }
+
+  .contact {
+    display: block;
+    margin-top: 1.1rem;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid rgba(207,197,180,0.55);
+    border-radius: 16px;
+    background: #fbf9f4;
+    font-size: 0.92rem;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+  }
+  .contact > * { display: flex; align-items: center; gap: 0.85rem; min-height: 54px; padding: 0.8rem 1rem; }
+  .contact > * + * { border-top: 1px solid rgba(207,197,180,0.45); }
+  .contact a { border-bottom: 0; }
+  .contact svg { display: block; flex: none; width: 19px; height: 19px; stroke: var(--gold); fill: none; stroke-width: 1.7; }
+}
+@media (max-width: 380px) {
+  .panel-title { font-size: 2.2rem; }
+  .panel-kicker { font-size: 0.58rem; letter-spacing: 0.2em; }
 }
 
 /* ?sign=1: the dated, signed copy for the salon (js/pricelist-sign.js) */
 .sign-bar, .sign-block { display: none; }
-body.sign-mode .back-btn, body.sign-mode .book-cta { display: none; }
+body.sign-mode .back-btn, body.sign-mode .book-cta, body.sign-mode .jump { display: none; }
 body.sign-mode .sign-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; justify-content: center;
   padding: 0.7rem 1rem; background: #27272a; color: #fff; font-family: var(--f-sans); font-size: 0.8rem;
@@ -401,7 +606,7 @@ body.sign-mode .sign-block {
 .sign-line { display: block; border-bottom: 1px solid #333; height: 2.2rem; margin-bottom: 0.25rem; }
 
 @media print {
-  .back-btn, .book-cta, .contact, .sign-bar { display: none !important; }
+  .back-btn, .book-cta, .contact, .sign-bar, .jump { display: none !important; }
   body, .sheet { background: #fff; box-shadow: none; }
 }
 </style>
@@ -417,7 +622,7 @@ body.sign-mode .sign-block {
 
   <div class="panel">
     <img src="/html/Pics/pricelist.jpeg" alt="Long blonde balayage waves at Studio Serena" />
-    <div class="panel-title">PRICE LIST</div>
+    <div class="panel-title"><span class="panel-kicker">Studio Serena &middot; Hair &middot; Color &middot; Styling</span>PRICE LIST</div>
   </div>
 
   <div class="list">
@@ -428,26 +633,38 @@ body.sign-mode .sign-block {
       <div class="diamond-rule"><i></i></div>
     </div>
 
-    <section>
+    <!-- Phone only: shortcuts to each group, kept at the top while scrolling
+         (js/pricelist-jump.js marks the one on screen). -->
+    <nav class="jump" aria-label="Price list sections">
+      <a href="/" class="jump-home" aria-label="Back to Studio Serena"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></a>
+      <a href="#balayage">Balayage</a>
+      <a href="#color">Color</a>
+      <a href="#haircuts">Haircuts</a>
+      <a href="#styling">Styling</a>
+      <a href="#occasions">Occasions</a>
+      <a href="#bridal">Bridal</a>
+    </nav>
+
+    <section id="balayage">
       <h2>Balayage / Highlights</h2>
-      <div class="row"><span class="name">Balayage / Highlights</span><span class="leader"></span><span class="price">from 3,750 NOK</span></div>
-      <div class="row"><span class="name">Half head foil</span><span class="leader"></span><span class="price">from 3,000 NOK</span></div>
-      <div class="row"><span class="name">Full head foil</span><span class="leader"></span><span class="price">from 3,750 NOK</span></div>
+      <div class="row"><span class="name">Balayage / Highlights</span><span class="leader"></span><span class="price"><span class="from">from</span> 3,750 NOK</span></div>
+      <div class="row"><span class="name">Half head foil</span><span class="leader"></span><span class="price"><span class="from">from</span> 3,000 NOK</span></div>
+      <div class="row"><span class="name">Full head foil</span><span class="leader"></span><span class="price"><span class="from">from</span> 3,750 NOK</span></div>
       <p class="notes">
-        A haircut added to a color service is an additional 500 NOK.<br />
-        Covering grey hair in addition to balayage is an additional 1,000 NOK.
+        <span>A haircut added to a color service is an additional 500 NOK.</span>
+        <span>Covering grey hair in addition to balayage is an additional 1,000 NOK.</span>
       </p>
     </section>
 
-    <section>
+    <section id="color">
       <h2>Color</h2>
-      <div class="row"><span class="name">Root touch-up <small>(does not apply to bleach / highlights)</small></span><span class="leader"></span><span class="price">from 1,600 NOK</span></div>
-      <div class="row"><span class="name">All-over color <small>(does not apply to bleach / highlights)</small></span><span class="leader"></span><span class="price">from 2,100 NOK</span></div>
+      <div class="row"><span class="name">Root touch-up <small>(does not apply to bleach / highlights)</small></span><span class="leader"></span><span class="price"><span class="from">from</span> 1,600 NOK</span></div>
+      <div class="row"><span class="name">All-over color <small>(does not apply to bleach / highlights)</small></span><span class="leader"></span><span class="price"><span class="from">from</span> 2,100 NOK</span></div>
       <div class="row"><span class="name">Reverse balayage <small>(from light to more natural)</small></span><span class="leader"></span><span class="price">3,000 NOK</span></div>
-      <div class="row"><span class="name">Toner</span><span class="leader"></span><span class="price">from 1,250 NOK</span></div>
+      <div class="row"><span class="name">Toner</span><span class="leader"></span><span class="price"><span class="from">from</span> 1,250 NOK</span></div>
     </section>
 
-    <section>
+    <section id="haircuts">
       <h2>Haircuts &amp; Styling</h2>
       <div class="row"><span class="name">Haircut + blowdry <small>(without wash)</small></span><span class="leader"></span><span class="price">950 NOK</span></div>
       <div class="row"><span class="name">Haircut + wash + blowdry</span><span class="leader"></span><span class="price">1,150 NOK</span></div>
@@ -455,20 +672,20 @@ body.sign-mode .sign-block {
       <div class="row"><span class="name">Haircut + wash + mask + blowdry</span><span class="leader"></span><span class="price">1,350 NOK</span></div>
     </section>
 
-    <section>
+    <section id="styling">
       <h2>Styling</h2>
       <div class="row"><span class="name">Blowdry / light styling</span><span class="leader"></span><span class="price">680 NOK</span></div>
       <div class="row"><span class="name">Wash + blowdry</span><span class="leader"></span><span class="price">750 NOK</span></div>
       <div class="row"><span class="name">Wash + blowdry + wavy styling</span><span class="leader"></span><span class="price">890 NOK</span></div>
     </section>
 
-    <section>
+    <section id="occasions">
       <h2>Special Occasions</h2>
-      <div class="row"><span class="name">Half updo</span><span class="leader"></span><span class="price">from 1,500 NOK</span></div>
-      <div class="row"><span class="name">Full updo</span><span class="leader"></span><span class="price">from 2,500 NOK</span></div>
+      <div class="row"><span class="name">Half updo</span><span class="leader"></span><span class="price"><span class="from">from</span> 1,500 NOK</span></div>
+      <div class="row"><span class="name">Full updo</span><span class="leader"></span><span class="price"><span class="from">from</span> 2,500 NOK</span></div>
     </section>
 
-    <div class="bridal">
+    <div class="bridal" id="bridal">
       <h2>Bridal</h2>
       <p>Book a consultation for a quote tailored to your wedding day.</p>
     </div>
@@ -483,15 +700,16 @@ body.sign-mode .sign-block {
     <a href="/book" class="book-cta">Book an appointment</a>
 
     <div class="contact">
-      <span>Torshovgata 5H, 0476 Oslo</span>
-      <a href="tel:+4745397631">+47 45 39 76 31</a>
-      <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>
-      <span>Mon &ndash; Fri, 11:00 &ndash; 17:30</span>
+      <span><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Torshovgata 5H, 0476 Oslo</span>
+      <a href="tel:+4745397631"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>+47 45 39 76 31</a>
+      <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.6"/></svg>@studioserena.hair</a>
+      <span><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Mon &ndash; Fri, 11:00 &ndash; 17:30</span>
     </div>
 
   </div>
 </div>
 
 <script src="/js/pricelist-sign.js?v=1" defer></script>
+<script src="/js/pricelist-jump.js?v=1" defer></script>
 </body>
 </html>

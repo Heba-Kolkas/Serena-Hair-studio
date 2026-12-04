@@ -286,6 +286,42 @@ export async function fetchProductImages() {
 }
 
 // ── STAFF SCHEDULE (schedule.html) ──
+
+// ── OPENING THE LINE BEFORE A PIN IS CHECKED ──
+// The database answers a PIN check in well under a millisecond, but the first
+// call to each address costs the browser an extra trip first: it asks the
+// server for permission (a "preflight"), and on a phone it keeps that answer
+// for ten minutes at most. The PIN check happens once per sign-in, so it
+// nearly always paid for that trip, plus a new connection if the phone had let
+// the old one drop: three or four trips before "right" or "wrong" could show.
+//
+// An empty call to the same address does both of those in advance. The
+// database turns it away before the function runs (there is no version of it
+// without a PIN), so it is never counted as a wrong try and changes nothing.
+// Measured: a 404 PGRST202 reply, and no auth_failures row added.
+const warmedAt = new Map();
+export function warmRpc(...names) {
+  const now = Date.now();
+  names.forEach((name) => {
+    if (now - (warmedAt.get(name) || 0) < 30 * 1000) return;
+    warmedAt.set(name, now);
+    supabase.rpc(name, {}).then(() => {}, () => {});
+  });
+}
+
+// Emails that still failed after five tries (migration 0079). Before 0079 is
+// in the database the count answers 0, so the panel simply shows no mark.
+export async function fetchEmailProblemCount({ pin }) {
+  const res = await supabase.rpc('staff_email_problem_count', { p_pin: pin });
+  return isMissingFunction(res.error) ? { data: 0, error: null } : res;
+}
+export async function fetchEmailProblems({ pin }) {
+  return supabase.rpc('owner_email_problems', { p_pin: pin });
+}
+export async function resolveEmailProblem({ pin, id, retry }) {
+  return supabase.rpc('owner_resolve_email', { p_pin: pin, p_id: id, p_retry: !!retry });
+}
+
 export async function verifyStaffPin(pin) {
   return supabase.rpc('verify_staff_pin', { p_pin: pin });
 }

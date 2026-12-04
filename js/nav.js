@@ -141,6 +141,18 @@ function initChrome() {
   schedule();
   if (backTop) backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
+  // The footer has its own "Back to top". While the footer is on screen the
+  // floating button steps aside (style.css, body.footer-in-view) instead of
+  // sitting on top of it.
+  const footerTop = document.getElementById('footerTop');
+  if (footerTop) footerTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  const footerEnd = document.querySelector('.site-footer');
+  if (footerEnd && 'IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      document.body.classList.toggle('footer-in-view', entries[0].isIntersecting);
+    }).observe(footerEnd);
+  }
+
   const hamburger = document.getElementById('hamburger');
   const mobileMenu = document.getElementById('mobileMenu');
   const closeMenu = document.getElementById('closeMenu');

@@ -20,7 +20,8 @@ import {
   fetchAddonsAdmin, upsertAddonAdmin, deleteAddonAdmin, fetchServiceAddonsAdmin, setAddonServicesAdmin,
   settleCancellationFee, fetchHanoList, setHano, fetchHanoStatus, completeBookingStaff,
   fetchWorkingDays, setWorkingDays, clearWorkingDays,
-  fetchBookingChanges, forgetClient,
+  fetchBookingChanges, forgetClient, warmRpc,
+  fetchEmailProblemCount, fetchEmailProblems, resolveEmailProblem,
 } from '/js/supabase-client.js';
 import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js';
 import {
@@ -425,27 +426,39 @@ function daysBetween(fromIso, toIso) {
 //
 // Now the loaded range grows at whichever end you reach and the strip keeps
 // its scroll position, so the days simply continue one after another.
-const STRIP_PAGE_DAYS = 7;
-const STRIP_MAX_DAYS = 84; // twelve weeks; past that, use the calendar
+//
+// And it has no end (asked for 4 December 2026 - it used to stop at twelve
+// weeks). Each new stretch fetches only its own days and adds them to what is
+// already held, so going months ahead costs the same per swipe as the first
+// week did.
+const STRIP_PAGE_DAYS = 14;
+let stripGrowing = null;
 
 async function extendStripForward() {
-  if (daysBetween(windowFrom, windowTo) >= STRIP_MAX_DAYS) return false;
-  const keep = dayStripEl.scrollLeft;
-  await loadWindow(currentPin, windowFrom, addDays(windowTo, STRIP_PAGE_DAYS));
-  renderDayStrip();
-  dayStripEl.scrollLeft = keep;
-  return true;
+  if (stripGrowing) return stripGrowing;
+  stripGrowing = (async () => {
+    const keep = dayStripEl.scrollLeft;
+    await loadRange(currentPin, addDays(windowTo, 1), addDays(windowTo, STRIP_PAGE_DAYS));
+    renderDayStrip();
+    dayStripEl.scrollLeft = keep;
+    return true;
+  })();
+  try { return await stripGrowing; } finally { stripGrowing = null; }
 }
 
 async function extendStripBackward() {
-  if (daysBetween(windowFrom, windowTo) >= STRIP_MAX_DAYS) return false;
-  const widthBefore = dayStripEl.scrollWidth;
-  await loadWindow(currentPin, addDays(windowFrom, -STRIP_PAGE_DAYS), windowTo);
-  renderDayStrip();
-  // Days added on the left push everything right, so the scroll position has
-  // to move with them or the view jumps to a different week.
-  dayStripEl.scrollLeft += dayStripEl.scrollWidth - widthBefore;
-  return true;
+  if (stripGrowing) return stripGrowing;
+  stripGrowing = (async () => {
+    const widthBefore = dayStripEl.scrollWidth;
+    const leftBefore = dayStripEl.scrollLeft;
+    await loadRange(currentPin, addDays(windowFrom, -STRIP_PAGE_DAYS), addDays(windowFrom, -1));
+    renderDayStrip();
+    // Days added on the left push everything right, so the scroll position has
+    // to move with them or the view jumps to a different week.
+    dayStripEl.scrollLeft = leftBefore + dayStripEl.scrollWidth - widthBefore;
+    return true;
+  })();
+  try { return await stripGrowing; } finally { stripGrowing = null; }
 }
 
 function renderDayStrip() {
@@ -582,6 +595,37 @@ moreMenu.addEventListener('click', (e) => {
 document.addEventListener('click', closeMoreMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMoreMenu(); });
 
+// ── SOMETHING IS WAITING ── (asked for 4 December 2026)
+// The counts sat inside the menu, so nobody saw them until they happened to
+// open it. The menu button now carries a red "!" whenever any of them shows,
+// and Owner carries one of its own when emails could not be sent. Watching
+// the badges themselves means every place that updates a count is covered.
+const menuAlert = document.getElementById('menuAlert');
+const ownerAlert = document.getElementById('ownerAlert');
+let emailProblemCount = 0;
+function syncMenuAlert() {
+  // Written only when it changes: setting "hidden" inside the menu, even to
+  // the value it already has, wakes the watcher below again - forever.
+  const ownerOff = !(emailProblemCount > 0);
+  if (ownerAlert.hidden !== ownerOff) ownerAlert.hidden = ownerOff;
+  // And on the Settings tab inside the Owner part, where they are listed.
+  const settingsTab = document.querySelector('#ownerTabs .owner-tab[data-tab="settings"]');
+  if (settingsTab) settingsTab.classList.toggle('has-alert', emailProblemCount > 0);
+  ownerAlert.title = emailProblemCount === 1 ? '1 email could not be sent' : `${emailProblemCount} emails could not be sent`;
+  const waiting = [...moreMenu.querySelectorAll('.topbar-menu-badge')].some((b) => !b.hidden);
+  menuAlert.hidden = !waiting;
+  btnMoreMenu.classList.toggle('has-alert', waiting);
+  btnMoreMenu.setAttribute('aria-label', waiting ? 'More actions - something is waiting' : 'More actions');
+}
+new MutationObserver(syncMenuAlert).observe(moreMenu, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+async function refreshEmailProblems() {
+  if (!currentPin) return;
+  const { data, error } = await fetchEmailProblemCount({ pin: currentPin }).catch(() => ({ error: true }));
+  if (error) return;
+  emailProblemCount = Number(data) || 0;
+  syncMenuAlert();
+}
+
 // Scrolls the visible strip; if already at the end of the loaded window,
 // pages forward to the next window so "next" always reveals more days.
 // Both arrows only ever scroll the ribbon. They used to change which day was
@@ -601,21 +645,22 @@ btnDayStripPrev.addEventListener('click', async () => {
   if (dayStripEl.scrollLeft <= STRIP_PREFETCH_PX()) await extendStripBackward();
   dayStripEl.scrollBy({ left: -dayStripEl.clientWidth * 0.6, behavior: 'smooth' });
 });
-// Same prefetch when the ribbon is swiped rather than tapped. Forward only:
-// extending backward on its own would walk into the past the moment the strip
-// rendered at scrollLeft 0, spending the 12-week budget on days nobody asked
-// for. Going back stays on the arrow, where it is a deliberate press.
+// Same prefetch when the ribbon is swiped rather than tapped, both ways. Back
+// only on a swipe that is actually going back, so the strip sitting at its
+// start when it is drawn does not walk into the past on its own.
 let stripScrollTimer = null;
-let stripExtending = false;
+let stripLastLeft = 0;
 dayStripEl.addEventListener('scroll', () => {
   clearTimeout(stripScrollTimer);
   stripScrollTimer = setTimeout(async () => {
-    if (stripExtending) return;
-    const remaining = dayStripEl.scrollWidth - (dayStripEl.scrollLeft + dayStripEl.clientWidth);
-    if (remaining > STRIP_PREFETCH_PX()) return;
-    stripExtending = true;
-    try { await extendStripForward(); } finally { stripExtending = false; }
-  }, 160);
+    const left = dayStripEl.scrollLeft;
+    const goingBack = left < stripLastLeft;
+    stripLastLeft = left;
+    const remaining = dayStripEl.scrollWidth - (left + dayStripEl.clientWidth);
+    if (remaining <= STRIP_PREFETCH_PX() * 2) await extendStripForward();
+    else if (goingBack && left <= STRIP_PREFETCH_PX()) await extendStripBackward();
+    stripLastLeft = dayStripEl.scrollLeft;
+  }, 140);
 }, { passive: true });
 
 // ── SWIPE THE GRID TO CHANGE DAY ──
@@ -1587,45 +1632,103 @@ histCalNext.addEventListener('click', () => { histCalViewMonth++; if (histCalVie
 
 // ── BLOCK TIME MODAL ── (one modal for everyone; since 0077 anyone with the
 // team PIN can also close the whole salon)
+// On a phone (asked for 4 December 2026): who is a row of buttons rather than
+// a dropdown, "one day / several days" and "part of the day / all day" are
+// two-way switches, and the times are hidden - not greyed out - for a whole
+// day. The hidden select and checkbox underneath are what the saving code
+// reads, so it is unchanged.
+const blockWho = document.getElementById('blockWho');
+const blockDaysSeg = document.getElementById('blockDaysSeg');
+const blockTimeSeg = document.getElementById('blockTimeSeg');
+const blockDateToField = document.getElementById('blockDateToField');
+const blockDateLabel = document.getElementById('blockDateLabel');
+
+function setSeg(seg, btn) {
+  seg.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', b === btn);
+    b.setAttribute('aria-checked', String(b === btn));
+  });
+}
+function setBlockWho(value) {
+  blockStaffSelect.value = value;
+  blockWho.querySelectorAll('button').forEach((b) => {
+    const on = b.dataset.who === value;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+  renderExistingBlocks();
+}
+function setBlockDays(many) {
+  setSeg(blockDaysSeg, blockDaysSeg.querySelector(`[data-days="${many ? 'many' : 'one'}"]`));
+  blockDateToField.hidden = !many;
+  blockDateLabel.textContent = many ? 'First day' : 'Date';
+  if (!many) blockDateTo.value = '';
+  else if (!blockDateTo.value || blockDateTo.value < blockDate.value) blockDateTo.value = blockDate.value;
+}
+function setBlockAllDay(all) {
+  setSeg(blockTimeSeg, blockTimeSeg.querySelector(`[data-allday="${all ? 1 : 0}"]`));
+  blockAllDay.checked = all;
+  blockTimeFields.hidden = all;
+}
+
 function openBlockModal() {
   blockStaffSelect.innerHTML = '<option value="">Whole salon</option>'
     + currentStaff.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
-  blockStaffField.style.display = '';
-  // "Whole salon" was the first option and so the default, which made
-  // blocking one person's afternoon one missed tap away from closing the
-  // salon. It starts on the column in view, or on whoever is signed in.
+  // Whole salon last and marked: it closes everyone, so it is never the
+  // default and never the button next to the thumb by accident.
+  blockWho.innerHTML = currentStaff.map((st) => `<button type="button" role="radio" data-who="${escHtml(st.id)}">${escHtml(st.name)}</button>`).join('')
+    + '<button type="button" role="radio" data-who="" class="block-who-salon"><i class="fa-solid fa-store"></i> Whole salon</button>';
+  // It starts on the column in view, or on whoever is signed in.
   const who = staffFilter !== 'all' ? staffFilter : currentActorStaffId;
-  if (currentStaff.some((st) => st.id === who)) blockStaffSelect.value = who;
-  else if (currentStaff.length) blockStaffSelect.value = currentStaff[0].id;
+  const start = currentStaff.some((st) => st.id === who) ? who : (currentStaff[0] ? currentStaff[0].id : '');
   blockDate.value = selectedDate;
-  blockAllDay.checked = false;
-  blockTimeFields.classList.remove('disabled');
+  blockDateTo.value = '';
+  setBlockDays(false);
+  setBlockAllDay(false);
   blockStart.value = ''; blockEnd.value = ''; blockReason.value = '';
   blockStatus.textContent = '';
-  renderExistingBlocks();
+  setBlockWho(start);
   blockTimeModal.style.display = 'flex';
 }
 function closeBlockModal() { blockTimeModal.style.display = 'none'; }
 btnBlockTime.addEventListener('click', openBlockModal);
 blockTimeClose.addEventListener('click', closeBlockModal);
 blockTimeModal.addEventListener('click', (e) => { if (e.target === blockTimeModal) closeBlockModal(); });
-blockAllDay.addEventListener('change', () => {
-  blockTimeFields.classList.toggle('disabled', blockAllDay.checked);
+blockWho.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-who]');
+  if (b) setBlockWho(b.dataset.who);
+});
+blockDaysSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-days]');
+  if (b) setBlockDays(b.dataset.days === 'many');
+});
+blockTimeSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-allday]');
+  if (b) setBlockAllDay(b.dataset.allday === '1');
+});
+// The last day never sits before the first.
+blockDate.addEventListener('change', () => {
+  if (!blockDateToField.hidden && blockDateTo.value && blockDateTo.value < blockDate.value) blockDateTo.value = blockDate.value;
 });
 
 function renderExistingBlocks() {
   const staffId = blockStaffSelect.value || null; // '' option value = Whole Salon
   // Closed times that come from the opening hours are changed there, not here.
-  const rows = currentBlocked.filter((s) => s.staff_id === staffId && !s.from_hours);
+  // Only from today on, soonest first: the past cannot be unblocked anyway.
+  const today = todayStr();
+  const rows = currentBlocked
+    .filter((s) => s.staff_id === staffId && !s.from_hours && s.date >= today)
+    .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
   if (!rows.length) { blockExistingList.innerHTML = ''; return; }
-  blockExistingList.innerHTML = '<div class="block-existing-title">Already blocked</div>' +
+  const whoName = staffId ? ((currentStaff.find((st) => st.id === staffId) || {}).name || '') : 'the whole salon';
+  blockExistingList.innerHTML = `<div class="block-existing-title">Already blocked${whoName ? ' - ' + escHtml(whoName) : ''}</div>` +
     rows.map((s) => {
       const isAllDay = s.start_time.slice(0, 5) === '00:00' && s.end_time.slice(0, 5) === '23:59';
       const timeLabel = isAllDay ? 'All day' : `${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`;
       return `
       <div class="block-existing-row" data-id="${s.id}">
         <span>${new Date(s.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeLabel}${s.reason ? ' · ' + escHtml(s.reason) : ''}</span>
-        <button type="button" class="block-existing-row-remove" data-id="${s.id}"><i class="fa-solid fa-trash"></i></button>
+        <button type="button" class="block-existing-row-remove" data-id="${s.id}" aria-label="Remove this block"><i class="fa-solid fa-trash"></i></button>
       </div>
     `;
     }).join('');
@@ -1652,7 +1755,9 @@ btnSaveBlock.addEventListener('click', async () => {
   const dateTo = (blockDateTo && blockDateTo.value) || '';
   const start = blockAllDay.checked ? '00:00' : blockStart.value;
   const end = blockAllDay.checked ? '23:59' : blockEnd.value;
-  if (!date || !start || !end) { blockStatus.textContent = 'Fill in date, start, and end time.'; blockStatus.style.color = '#dc2626'; return; }
+  if (!date) { blockStatus.textContent = 'Pick the date.'; blockStatus.style.color = '#dc2626'; return; }
+  if (!blockDateToField.hidden && !dateTo) { blockStatus.textContent = 'Pick the last day.'; blockStatus.style.color = '#dc2626'; return; }
+  if (!start || !end) { blockStatus.textContent = 'Fill in the time from and to - or choose All day.'; blockStatus.style.color = '#dc2626'; return; }
   if (end <= start) { blockStatus.textContent = 'End time must be after start time.'; blockStatus.style.color = '#dc2626'; return; }
   if (dateTo && dateTo < date) { blockStatus.textContent = 'The end date is before the start date.'; blockStatus.style.color = '#dc2626'; return; }
   blockStatus.textContent = 'Saving…'; blockStatus.style.color = 'var(--sched-text-muted)';
@@ -2842,6 +2947,7 @@ function openOwnerUnlock(tab) {
   ownerUnlockInput.value = '';
   ownerUnlockError.textContent = '';
   ownerUnlockModal.style.display = 'flex';
+  warmRpc('is_owner_pin');
   // With Face ID on for the Owner part it starts by itself - the tap on
   // Owner is the tap it needs - and the password box is the way round it.
   refreshOwnerFace().then((on) => { if (on && ownerUnlockModal.style.display !== 'none') ownerFaceOpen(); });
@@ -3071,6 +3177,7 @@ async function faceSignIn() {
   if (faceAttempt) { faceAttempt.ctrl.abort(); await faceAttempt.done.catch(() => {}); }
   if (currentPin) return;
   pinError.classList.remove('visible');
+  warmSignIn();
   const ctrl = new AbortController();
   const attempt = { ctrl, done: readFaceUnlock('signin', { signal: ctrl.signal }) };
   faceAttempt = attempt;
@@ -3167,8 +3274,9 @@ function showOwnerMenu() {
 ownerBack.addEventListener('click', showOwnerMenu);
 btnOwnerPanel.addEventListener('click', () => {
   closeMoreMenu();
-  if (isOwnerMode) openOwnerPanel(SHARED_TABS.has(ownerActiveTab) ? 'services' : ownerActiveTab);
-  else openOwnerUnlock(null);
+  const tab = emailProblemCount > 0 ? 'settings' : null;
+  if (isOwnerMode) openOwnerPanel(tab || (SHARED_TABS.has(ownerActiveTab) ? 'services' : ownerActiveTab));
+  else openOwnerUnlock(tab);
 });
 document.getElementById('btnAllBookings').addEventListener('click', () => { closeMoreMenu(); openOwnerPanel('bookings'); });
 document.getElementById('btnOpeningHours').addEventListener('click', () => { closeMoreMenu(); openOwnerPanel('hours'); });
@@ -4599,6 +4707,51 @@ async function renderOwnerActivityTab() {
   load();
 }
 
+// ── EMAILS THAT COULD NOT BE SENT ── (0079)
+// Each one tried five times and failed. "Try again" sends it again now with
+// five fresh tries; "Hide" sets it aside. Both take away the red mark.
+const EMAIL_KIND = {
+  booking_confirmed: 'Booking confirmation', request_received: 'Request received', reminder: 'Reminder',
+  cancelled_by_client: 'Cancellation', cancelled_by_salon: 'Cancellation by the salon', booking_links: 'Appointment link',
+  booking_moved: 'Appointment moved', no_show: 'No-show', waitlist_joined: 'Waiting list',
+};
+async function renderEmailProblems() {
+  const box = document.getElementById('emailProblems');
+  if (!box) return;
+  const { data, error } = await fetchEmailProblems({ pin: currentPin }).catch(() => ({ error: true }));
+  const rows = !error && Array.isArray(data) ? data : [];
+  emailProblemCount = rows.length;
+  syncMenuAlert();
+  box.hidden = !rows.length;
+  if (!rows.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `
+    <h4 class="owner-section-title"><i class="fa-solid fa-triangle-exclamation"></i> ${rows.length === 1 ? 'An email could not be sent' : rows.length + ' emails could not be sent'}</h4>
+    <p class="email-problems-lead">Tried five times each. Try again once the reason below is fixed, or hide it if it is no longer needed.</p>
+    ${rows.map((r) => `
+      <div class="email-problem" data-id="${escHtml(String(r.id))}">
+        <div class="email-problem-main">
+          <strong>${escHtml(EMAIL_KIND[r.message_key] || r.message_key)}</strong> to ${escHtml(r.email || '-')}
+          <div class="owner-booking-meta">${r.customer_name ? escHtml(r.customer_name) + ' · ' : ''}${r.booking_date
+            ? new Date(r.booking_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + (r.booking_time ? ' ' + fmtTime(String(r.booking_time)) : '') + ' · ' : ''}made ${new Date(r.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+          ${r.last_error ? `<div class="email-problem-why">${escHtml(String(r.last_error).slice(0, 200))}</div>` : ''}
+        </div>
+        <div class="email-problem-actions">
+          <button type="button" class="owner-action-btn confirm" data-email-retry="${escHtml(String(r.id))}">Try again</button>
+          <button type="button" class="owner-action-btn" data-email-hide="${escHtml(String(r.id))}">Hide</button>
+        </div>
+      </div>`).join('')}`;
+  box.querySelectorAll('[data-email-retry], [data-email-hide]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const retry = !!btn.dataset.emailRetry;
+      const id = Number(btn.dataset.emailRetry || btn.dataset.emailHide);
+      box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      const { error: err } = await resolveEmailProblem({ pin: currentPin, id, retry });
+      if (err) { alert('Could not save: ' + err.message); }
+      renderEmailProblems();
+    });
+  });
+}
+
 async function renderOwnerSettingsTab() {
   // Read the live value first so the field shows what's actually in force,
   // not a placeholder the owner might save back unchanged.
@@ -4609,6 +4762,7 @@ async function renderOwnerSettingsTab() {
   } catch (e) { /* keep the default */ }
 
   ownerTabContent.innerHTML = `
+    <div id="emailProblems" class="email-problems" hidden></div>
     <h4 class="owner-section-title">Booking window</h4>
     <p style="font-size:0.78rem;color:var(--sched-text-muted);margin-bottom:0.8rem;">
       How far ahead clients can book. It rolls forward on its own every day, so there's nothing to renew.
@@ -4664,6 +4818,8 @@ async function renderOwnerSettingsTab() {
     localStorage.removeItem(FACE_OWNER_AUTO_OFF_KEY);
     turnOnFace('owner', currentPin, { label: 'Studio Serena - Owner' }, drawOwnerFace);
   });
+
+  renderEmailProblems();
 
   document.getElementById('btnSaveHorizon').addEventListener('click', async () => {
     const statusEl = document.getElementById('setHorizonStatus');
@@ -4771,11 +4927,38 @@ async function loadHours() {
 let publicData = null;
 function preloadPublic() {
   publicData = { at: Date.now(), staff: loadStaff(), hours: loadHours(), services: loadServices() };
+  warmSignIn();
+}
+// The PIN check and the calls that follow a right PIN, opened in advance so
+// the answer comes back in one trip (see warmRpc in supabase-client.js).
+function warmSignIn() {
+  warmRpc('verify_staff_pin', 'is_owner_pin', 'get_staff_schedule', 'get_blocked_slots');
 }
 function takePublic(key, load) {
   const pre = publicData && Date.now() - publicData.at < 10 * 60 * 1000 ? publicData[key] : null;
   if (!pre) return load();
   return pre.then((real) => (real ? real : load())).catch(() => load());
+}
+
+// Days [from, to] fetched and put in place of what was held for them; the rest
+// of the window is kept and the window widened to include them. Used to grow
+// the strip a stretch at a time and for the half-minute refresh of a long
+// window, so neither fetches months it already has. A part that fails keeps
+// what was there rather than emptying the day.
+async function loadRange(pin, from, to) {
+  const [scheduleRes, blockedRes, workRes] = await Promise.all([
+    fetchStaffSchedule({ pin, dateFrom: from, dateTo: to }).catch(() => ({ error: true })),
+    fetchBlockedSlotsRange(from, to).catch(() => ({ error: true })),
+    fetchWorkingDays({ from, to }).catch(() => ({ error: true })),
+  ]);
+  const outside = (r) => !r.date || r.date < from || r.date > to;
+  const byTime = (a, b) => String(a.date + (a.start_time || '')).localeCompare(String(b.date + (b.start_time || '')));
+  if (!scheduleRes.error && scheduleRes.data) currentBookings = currentBookings.filter(outside).concat(scheduleRes.data).sort(byTime);
+  if (!blockedRes.error && blockedRes.data) currentBlocked = currentBlocked.filter(outside).concat(blockedRes.data).sort(byTime);
+  if (!workRes.error && workRes.data) currentWorkingDays = currentWorkingDays.filter(outside).concat(workRes.data).sort(byTime);
+  if (from < windowFrom) windowFrom = from;
+  if (to > windowTo) windowTo = to;
+  renderPills();
 }
 
 async function loadWindow(pin, dateFrom, dateTo) {
@@ -4887,6 +5070,7 @@ function enterApp(pin, pendingWindow) {
     refreshFeesBadge();
     refreshHanoBadge();
     refreshExtBadge();
+    refreshEmailProblems();
     syncWorkDaysButton();
     startAutoRefresh();
   });
@@ -4914,13 +5098,33 @@ async function refreshNow() {
     // Redrawn only when something actually changed. Rebuilding the whole day
     // every half minute for nothing is what made scrolling it stutter.
     const before = windowSignature();
-    await loadWindow(currentPin, windowFrom, windowTo);
+    if (daysBetween(windowFrom, windowTo) <= 45) {
+      await loadWindow(currentPin, windowFrom, windowTo);
+    } else {
+      // Swiped a long way: refreshing months every half minute would be most
+      // of the phone's data. The day on screen and the weeks around it are
+      // what anyone is looking at; the rest refreshes when it is reached.
+      const from = addDays(selectedDate, -3) < windowFrom ? windowFrom : addDays(selectedDate, -3);
+      const end = addDays(selectedDate, Math.max(DAYS_AHEAD, 14));
+      await loadRange(currentPin, from, end > windowTo ? windowTo : end);
+    }
     if (windowSignature() !== before) renderGrid();
     refreshHanoBadge();
+    // The other counts change less often; every five minutes keeps the red
+    // mark on the menu honest without a request every half minute.
+    if (Date.now() - countsAt > 5 * 60 * 1000) {
+      countsAt = Date.now();
+      refreshFeesBadge();
+      refreshExtBadge();
+      refreshEmailProblems();
+    }
   } catch (e) { /* a failed poll is not worth interrupting anyone over */ }
 }
+let countsAt = Date.now();
 function windowSignature() {
-  return JSON.stringify([currentBookings, currentBlocked, currentWorkingDays]);
+  const key = (r) => String(r.id || '') + r.date + (r.staff_id || '') + (r.start_time || '');
+  const sorted = (rows) => [...rows].sort((a, b) => key(a).localeCompare(key(b)));
+  return JSON.stringify([sorted(currentBookings), sorted(currentBlocked), sorted(currentWorkingDays)]);
 }
 
 // The line is drawn at the minute the grid was built, so on a quiet afternoon
@@ -4970,6 +5174,7 @@ function showGate() {
 // requests.
 const PIN_LEN = 4;
 let pinBusy = false;
+let wrongTimer = null;
 let pinHeld = '';
 function drawPinBoxes() {
   const n = pinInput.value.length;
@@ -4979,6 +5184,7 @@ function drawPinBoxes() {
   });
 }
 function resetPinBoxes() {
+  clearTimeout(wrongTimer);
   pinBusy = false;
   pinHeld = '';
   pinInput.value = '';
@@ -4991,7 +5197,10 @@ pinInput.addEventListener('input', () => {
   const clean = pinInput.value.replace(/\D/g, '').slice(0, PIN_LEN);
   if (clean !== pinInput.value) pinInput.value = clean;
   pinError.classList.remove('visible');
+  // Typing over the red shake of a wrong try starts the next one at once.
+  if (pinBoxes.classList.contains('wrong')) endWrongShake();
   drawPinBoxes();
+  if (clean.length === 1) warmSignIn();
   if (clean.length === PIN_LEN) trySignIn(clean);
 });
 // Backspace on a box that is already empty does nothing, which is right; the
@@ -5025,14 +5234,20 @@ async function trySignIn(pin) {
     : 'Wrong PIN - try again.');
   pinBoxes.classList.add('wrong');
   if (navigator.vibrate) navigator.vibrate(120);
-  setTimeout(() => {
-    pinBoxes.classList.remove('wrong');
-    pinBusy = false;
-    pinHeld = '';
-    pinInput.value = '';
-    drawPinBoxes();
-    pinInput.focus();
-  }, 450);
+  // Ready for the next try straight away. The boxes keep their red dots for
+  // the length of the shake, but the first digit typed clears them and counts
+  // - it used to be swallowed until the shake had finished.
+  pinBusy = false;
+  pinHeld = '';
+  pinInput.value = '';
+  pinInput.focus();
+  clearTimeout(wrongTimer);
+  wrongTimer = setTimeout(endWrongShake, 420);
+}
+function endWrongShake() {
+  clearTimeout(wrongTimer);
+  pinBoxes.classList.remove('wrong');
+  drawPinBoxes();
 }
 
 pinForm.addEventListener('submit', (e) => {
@@ -5413,6 +5628,70 @@ Message ${name} on Instagram${ig} instead.`);
 }
 
 // ── NEW ORDER ──
+// What an order needs (asked for 4 December 2026): the client's name, phone
+// and email, and the colour, length and quantity of the hair - all there, and
+// all making sense. Length is whole centimetres and quantity whole grams, so
+// the boxes take digits only. Who did the consultation, the price and the
+// deposit can be filled in when known.
+const EXT_NUMBERS = {
+  extLength: { label: 'length', unit: 'cm', min: 10, max: 120, example: 50 },
+  extQty: { label: 'quantity', unit: 'g', min: 10, max: 1000, example: 100 },
+};
+Object.keys(EXT_NUMBERS).forEach((id) => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    const clean = el.value.replace(/\D/g, '').slice(0, el.maxLength > 0 ? el.maxLength : 4);
+    if (clean !== el.value) el.value = clean;
+  });
+});
+function extProblem(id, text) {
+  const el = document.getElementById(id);
+  el.classList.add('is-invalid');
+  el.setAttribute('aria-invalid', 'true');
+  // Said under the field itself too: the line by Save can be off screen
+  // while the keyboard is up on the field at fault.
+  const field = el.closest('.block-field');
+  let msg = field && field.querySelector('.ext-field-msg');
+  if (field && !msg) { msg = document.createElement('span'); msg.className = 'block-field-hint ext-field-msg'; field.appendChild(msg); }
+  if (msg) msg.textContent = text;
+  const clear = () => {
+    el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid');
+    if (msg) msg.remove();
+  };
+  el.addEventListener('input', clear, { once: true });
+  el.addEventListener('change', clear, { once: true });
+  return { id, text };
+}
+/** The first thing wrong with the order as typed, or null. */
+function extOrderProblem() {
+  const v = (id) => document.getElementById(id).value.trim();
+  const name = v('extName');
+  if (!name) return extProblem('extName', "Fill in the client's name.");
+  if (/\d/.test(name) || (name.match(/\p{L}/gu) || []).length < 2) {
+    return extProblem('extName', 'The name should be written in letters - check it.');
+  }
+  if (!v('extPhone')) return extProblem('extPhone', 'Fill in a phone number.');
+  if (!v('extEmail')) return extProblem('extEmail', 'Fill in an email address - the client is emailed when the hair arrives.');
+  const colour = v('extColour');
+  if (!colour) return extProblem('extColour', 'Fill in the colour.');
+  if (!/[\p{L}\d]/u.test(colour)) return extProblem('extColour', 'Write the colour as a number or a name, e.g. 6/613.');
+  for (const [id, f] of Object.entries(EXT_NUMBERS)) {
+    const raw = v(id);
+    if (!raw) return extProblem(id, `Fill in the ${f.label} in ${f.unit === 'cm' ? 'centimetres' : 'grams'}, e.g. ${f.example}.`);
+    if (!/^\d+$/.test(raw)) return extProblem(id, `The ${f.label} is a number of ${f.unit}, e.g. ${f.example} - no letters.`);
+    const n = Number(raw);
+    if (n < f.min || n > f.max) return extProblem(id, `${n} ${f.unit} cannot be right - the ${f.label} is between ${f.min} and ${f.max} ${f.unit}.`);
+  }
+  const total = v('extTotal');
+  const deposit = v('extDeposit');
+  if (total !== '' && !(Number(total) >= 0)) return extProblem('extTotal', 'The total is a number of kroner.');
+  if (deposit !== '' && !(Number(deposit) >= 0)) return extProblem('extDeposit', 'The deposit is a number of kroner.');
+  if (total !== '' && deposit !== '' && Number(deposit) > Number(total)) {
+    return extProblem('extDeposit', 'The deposit is more than the total agreed - check both.');
+  }
+  return null;
+}
+
 document.getElementById('btnExtNew').addEventListener('click', () => {
   extForm.hidden = !extForm.hidden;
   if (!extForm.hidden) document.getElementById('extName').focus();
@@ -5425,23 +5704,11 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
     const v = document.getElementById(id).value;
     return v === '' ? null : Number(v);
   };
-  // Email, Instagram, Supplier and Notes are optional; the rest is what the
-  // salon needs to recognise the order later.
-  const REQUIRED_FIELDS = [
-    ['extName', 'a client name'],
-    ['extPhone', 'a phone number'],
-    ['extStaff', 'who did the consultation'],
-    ['extColour', 'the colour'],
-    ['extLength', 'the length'],
-    ['extQty', 'the quantity'],
-    ['extTotal', 'the total agreed'],
-    ['extDeposit', 'the deposit amount'],
-  ];
-  const missing = REQUIRED_FIELDS.find(([id]) => document.getElementById(id).value.trim() === '');
-  if (missing) {
-    status.textContent = `Please fill in ${missing[1]} before saving.`;
+  const problem = extOrderProblem();
+  if (problem) {
+    status.textContent = problem.text;
     status.style.color = '#dc2626';
-    document.getElementById(missing[0]).focus();
+    document.getElementById(problem.id).focus();
     return;
   }
   status.textContent = 'Checking the phone number and email…';
@@ -5449,7 +5716,7 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
   const contact = await checkContactFields({
     phoneInput: document.getElementById('extPhone'),
     emailInput: document.getElementById('extEmail'),
-    emailRequired: false,
+    emailRequired: true,
     lang: 'en', confirmed: keptContactEmails,
   });
   if (!contact) {
@@ -5466,7 +5733,7 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
     customerInstagram: val('extInstagram'),
     staffId: document.getElementById('extStaff').value || null,
     colour: val('extColour'), lengthCm: val('extLength'),
-    quantity: val('extQty'), supplier: val('extSupplier'),
+    quantity: val('extQty') + ' g', supplier: val('extSupplier'),
     totalAgreed: num('extTotal'), depositAmount: num('extDeposit'),
     depositPaid: document.getElementById('extDepositPaid').checked,
     notes: val('extNotes'),
@@ -5477,7 +5744,7 @@ document.getElementById('btnExtSave').addEventListener('click', async () => {
   const order = {
     id: newOrderId, customer_name: val('extName'), customer_phone: contact.phone,
     customer_email: contact.email, staff_id: document.getElementById('extStaff').value || null,
-    colour: val('extColour'), length_cm: val('extLength'), quantity: val('extQty'),
+    colour: val('extColour'), length_cm: val('extLength'), quantity: val('extQty') + ' g',
   };
   ['extName', 'extPhone', 'extEmail', 'extInstagram', 'extColour', 'extLength', 'extQty', 'extSupplier', 'extTotal', 'extDeposit', 'extNotes']
     .forEach((id) => { document.getElementById(id).value = ''; });
@@ -5871,9 +6138,20 @@ let wdBooked = {};     // iso -> number of appointments
 const wdSelected = new Set();
 
 function byDateStaff() { return (currentStaff || []).filter((s) => s.works_by_date); }
+// "Hadi's working days", so nobody else opens it expecting their own hours
+// there (4 December 2026: Working days is for Hadi only; Kani, Taniya and the
+// rest close time with Block time).
+function byDateNames() {
+  const names = byDateStaff().map((s) => String(s.name || '').split(' ')[0]).filter(Boolean);
+  return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || '');
+}
 function syncWorkDaysButton() {
   const btn = document.getElementById('btnWorkDays');
-  if (btn) btn.hidden = !byDateStaff().length;
+  if (!btn) return;
+  btn.hidden = !byDateStaff().length;
+  const label = document.getElementById('workDaysMenuLabel');
+  if (label && byDateStaff().length === 1) label.textContent = `${byDateNames()}'s working days`;
+  else if (label) label.textContent = `Working days (${byDateNames()})`;
 }
 
 function wdStatus(text, color) {
@@ -5961,6 +6239,11 @@ function openWorkDaysModal() {
   wdStaffId = staff.some((s) => s.id === currentActorStaffId) ? currentActorStaffId : staff[0].id;
   who.value = wdStaffId;
   document.getElementById('workDaysWhoField').hidden = staff.length < 2;
+  const names = byDateNames();
+  document.getElementById('workDaysTitle').textContent = staff.length === 1 ? `${names}'s working days` : 'Working days';
+  document.getElementById('workDaysOnlyText').textContent = staff.length === 1
+    ? `Only for ${names}. Clients can book ${names} only on the days opened here.`
+    : `Only for ${names}. Clients can book them only on the days opened here.`;
   const now = new Date();
   wdYear = now.getFullYear();
   wdMonth = now.getMonth();
@@ -6002,6 +6285,8 @@ async function saveOrClearWorkDays(clear) {
 
 document.getElementById('btnWorkDays').addEventListener('click', () => { closeMoreMenu(); openWorkDaysModal(); });
 document.getElementById('workDaysClose').addEventListener('click', closeWorkDaysModal);
+// Anyone else wanting time off: straight to Block time.
+document.getElementById('workDaysToBlock').addEventListener('click', () => { closeWorkDaysModal(); openBlockModal(); });
 document.getElementById('workDaysModal').addEventListener('click', (e) => {
   if (e.target === document.getElementById('workDaysModal')) closeWorkDaysModal();
 });

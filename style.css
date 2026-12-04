@@ -991,13 +991,16 @@ section {
   transform: scale(1.04);
 }
 
-/* Phones and tablets have no hover to clear the blur with, so the covers are
-   simply shown sharp there. A blur filter is also costly for a phone to keep
-   redrawing while the page scrolls. */
+/* Phones and tablets: blurred too (asked for 4 December 2026), but not with
+   a blur filter - a phone redraws that while the page scrolls. The <picture>
+   in index.html gives them copies with the blur already in the image
+   (html/Pics/Covers/tile-blur/, about 5 KB each) with the darkening in them
+   as well, so no filter at all runs on a phone. */
+.gallery-cat-img-wrap picture { display: block; width: 100%; height: 100%; }
 @media (hover: none), (pointer: coarse) {
   .gallery-cat-img-wrap img {
-    filter: brightness(0.88);
-    transform: scale(1.04);
+    filter: none;
+    transform: scale(1.07);
     transition: none;
   }
 }
@@ -2160,10 +2163,6 @@ section {
     padding: 4rem 3rem;
     grid-template-columns: repeat(4, 1fr);
   }
-
-  .footer-top {
-    gap: 2rem;
-  }
 }
 
 /* ── TABLET PORTRAIT (600px–899px) ── */
@@ -2235,12 +2234,6 @@ section {
   /* Testimonials */
   .reviews-grid {
     grid-template-columns: repeat(2, 1fr);
-  }
-
-  /* Footer */
-  .footer-top {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 2.5rem;
   }
 }
 
@@ -2422,23 +2415,6 @@ section {
 
   .faq-q {
     font-size: 1rem;
-  }
-
-  /* Footer */
-  .footer-top {
-    grid-template-columns: 1fr;
-    gap: 2rem;
-  }
-
-  footer {
-    padding: 3rem 1.5rem 1.5rem;
-  }
-
-  .footer-bottom {
-    flex-direction: column;
-    gap: 0.5rem;
-    text-align: center;
-    font-size: 0.65rem;
   }
 
   /* Chatbot — compact on phones */
@@ -2654,103 +2630,268 @@ section {
   }
 }
 
-/* ───── FOOTER RESPONSIVE ───── */
-footer {
-  background: var(--espresso);
-  padding: 2.5rem 2.5rem 1.25rem;
+/* ───── FOOTER ───── (partials/footer.html; redesigned 4 December 2026)
+   Same espresso, cream and gold as the rest of the site. Contact is a list of
+   rows with an icon and a small label; on a phone they sit in a card and the
+   information links become four buttons, so every tap target is a good size.
+   Text is cream at 72% rather than greige: greige on espresso was too faint
+   to read comfortably. */
+.site-footer {
+  position: relative;
+  background: linear-gradient(180deg, #3f3632 0%, #352d29 100%);
+  color: var(--cream);
+  padding: 4rem 2.5rem 1.5rem;
 }
-
-.footer-top {
-  max-width: 1400px;
-  margin: 0 auto 1.25rem;
+.site-footer::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,169,110,0.7) 50%, transparent);
+}
+.sf-inner {
+  max-width: 1200px;
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 1.5rem;
+  grid-template-columns: 1.3fr 1fr 0.8fr;
+  gap: 3rem;
   align-items: start;
 }
 
-.footer-brand {
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-  font-weight: 300;
-  color: var(--cream);
-  letter-spacing: 0.08em;
-  margin-bottom: 0.5rem;
-}
-
-.footer-tagline {
-  font-size: 0.74rem;
-  color: var(--greige);
-  line-height: 1.5;
-}
-
-.footer-col-title {
-  font-size: 0.58rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  color: var(--taupe);
-  margin-bottom: 0.6rem;
-}
-
-.footer-links {
-  list-style: none;
-  display: flex;
+.sf-logo {
+  display: inline-flex;
   flex-direction: column;
-  gap: 0.4rem;
-}
-
-.footer-links a {
-  font-size: 0.74rem;
-  color: var(--greige);
+  align-items: flex-start;
+  color: var(--cream);
   text-decoration: none;
-  transition: color 0.3s;
 }
-
-.footer-links a:hover {
-  color: var(--taupe);
+.sf-logo-name {
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 300;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
 }
-
-.footer-bottom {
-  max-width: 1400px;
-  margin: 0 auto;
-  border-top: 1px solid var(--warmgrey);
-  padding-top: 1rem;
+.sf-logo-sub {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 0.65rem;
-  color: var(--greige);
-  letter-spacing: 0.06em;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.sf-logo-sub::before,
+.sf-logo-sub::after {
+  content: '';
+  width: 1.4rem;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+.sf-tagline {
+  margin-top: 1rem;
+  max-width: 22rem;
+  font-size: 0.88rem;
+  line-height: 1.7;
+  color: rgba(250,246,239,0.72);
+}
+.sf-social {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 1.4rem;
+}
+.sf-social a {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(250,246,239,0.22);
+  color: var(--cream);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  text-decoration: none;
+  transition: background 0.25s, border-color 0.25s, color 0.25s, transform 0.25s;
+}
+.sf-social a:hover,
+.sf-social a:focus-visible {
+  background: var(--cream);
+  border-color: var(--cream);
+  color: var(--espresso);
+  transform: translateY(-2px);
 }
 
+.sf-title {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 1.1rem;
+}
+
+.sf-contact { list-style: none; display: flex; flex-direction: column; gap: 0.35rem; }
+.sf-contact a {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.45rem 0;
+  color: var(--cream);
+  text-decoration: none;
+}
+.sf-ic {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(250,246,239,0.07);
+  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  transition: background 0.25s, color 0.25s;
+}
+.sf-txt { display: flex; flex-direction: column; min-width: 0; font-size: 0.92rem; line-height: 1.35; overflow-wrap: anywhere; }
+.sf-txt small {
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(250,246,239,0.55);
+  margin-bottom: 0.1rem;
+}
+.sf-go { display: none; }
+.sf-contact a:hover .sf-ic,
+.sf-contact a:focus-visible .sf-ic { background: var(--gold); color: var(--espresso); }
+
+.sf-links { list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }
+.sf-links a,
+.sf-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 300;
+  color: rgba(250,246,239,0.78);
+  text-decoration: none;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.25s;
+}
+.sf-links i { font-size: 0.7rem; color: var(--gold); opacity: 0; transform: translateX(-6px); transition: opacity 0.25s, transform 0.25s; }
+.sf-links a:hover, .sf-links button:hover,
+.sf-links a:focus-visible, .sf-links button:focus-visible { color: var(--cream); }
+.sf-links a:hover i, .sf-links button:hover i,
+.sf-links a:focus-visible i, .sf-links button:focus-visible i { opacity: 1; transform: translateX(0); }
+
+.sf-bottom {
+  max-width: 1200px;
+  margin: 3rem auto 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(250,246,239,0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  color: rgba(250,246,239,0.55);
+}
+.sf-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: none;
+  border: none;
+  padding: 0.35rem 0;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(250,246,239,0.78);
+  cursor: pointer;
+}
+.sf-top i {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(250,246,239,0.3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  transition: background 0.25s, color 0.25s, transform 0.25s;
+}
+.sf-top:hover i, .sf-top:focus-visible i { background: var(--cream); color: var(--espresso); transform: translateY(-2px); }
+
+/* The footer has its own way up, so the floating button steps aside when the
+   end of the page is on screen instead of sitting on top of it. */
+body.footer-in-view #back-top.visible { opacity: 0; visibility: hidden; transform: translateY(10px); }
+
+/* Tablet: the name across the top, contact and information side by side. */
 @media (max-width: 900px) {
-  .footer-top {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 1.5rem;
-  }
-  .footer-top > div:first-child {
-    grid-column: 1 / -1;
-  }
-  footer {
-    padding: 2rem 1.5rem 1rem;
-  }
+  .site-footer { padding: 3.25rem 2rem 1.5rem; }
+  .sf-inner { grid-template-columns: 1fr 1fr; gap: 2.5rem 2rem; }
+  .sf-brand { grid-column: 1 / -1; }
 }
 
+/* Phone: centred name, a contact card with full-width rows, and the
+   information links as four buttons in two columns. */
 @media (max-width: 599px) {
-  .footer-top {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 1.25rem;
+  .site-footer { padding: 2.5rem 1.25rem 1.25rem; }
+  .sf-inner { grid-template-columns: 1fr; gap: 1.9rem; }
+  .sf-brand { text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .sf-logo { align-items: center; }
+  .sf-logo-name { font-size: 1.9rem; }
+  .sf-tagline { margin-left: auto; margin-right: auto; font-size: 0.92rem; }
+  .sf-social { justify-content: center; gap: 0.75rem; }
+  .sf-social a { width: 46px; height: 46px; font-size: 1.1rem; }
+  .sf-title { text-align: center; margin-bottom: 0.8rem; }
+
+  .sf-contact {
+    gap: 0;
+    background: rgba(250,246,239,0.05);
+    border: 1px solid rgba(250,246,239,0.1);
+    border-radius: 18px;
+    overflow: hidden;
   }
-  .footer-top > div:first-child {
-    grid-column: 1 / -1;
+  .sf-contact li + li { border-top: 1px solid rgba(250,246,239,0.08); }
+  .sf-contact a { padding: 0.7rem 1rem; min-height: 58px; }
+  .sf-contact a:active { background: rgba(250,246,239,0.06); }
+  .sf-txt { flex: 1; font-size: 1rem; }
+  .sf-go { display: inline; margin-left: auto; font-size: 0.75rem; color: rgba(250,246,239,0.4); }
+
+  .sf-links { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .sf-links li { display: flex; }
+  .sf-links a,
+  .sf-links button {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    min-height: 48px;
+    padding: 0.55rem 0.75rem;
+    border-radius: 14px;
+    border: 1px solid rgba(250,246,239,0.14);
+    background: rgba(250,246,239,0.04);
+    font-size: 0.9rem;
+    color: var(--cream);
+    line-height: 1.25;
   }
-  footer {
-    padding: 1.75rem 1.25rem 1rem;
-  }
-  .footer-bottom {
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    font-size: 0.6rem;
+  .sf-links a:active, .sf-links button:active { background: rgba(250,246,239,0.1); }
+  .sf-links i { display: none; }
+
+  .sf-bottom {
+    margin-top: 2rem;
+    flex-direction: column-reverse;
+    gap: 1rem;
+    text-align: center;
+    font-size: 0.72rem;
   }
 }
 
@@ -3614,12 +3755,6 @@ body.cookie-banner-open .wizard-sticky-bar {
   border: 1px solid rgba(255,255,255,0.55);
 }
 .cookie-btn-accept:hover, .cookie-btn-decline:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.35); background: rgba(255,255,255,0.08); }
-#manageCookiesFooter {
-  background: none; border: none; font-family: var(--font-body);
-  font-size: inherit; color: inherit; cursor: pointer; text-decoration: underline;
-  text-underline-offset: 2px; padding: 0;
-}
-#manageCookiesFooter:hover { color: var(--taupe); }
 .map-blocked {
   width: 100%; min-height: 340px; background: rgba(44,36,32,0.06); border-radius: 16px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;

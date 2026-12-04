@@ -1,6 +1,7 @@
 // ── CLIENT REVIEWS SLIDESHOW ──
 // Shows 3 reviews at a time beside the Team section; auto-advances to the
-// next 3 every 3 minutes. Visitors can also jump to any page via the dots.
+// next 3 every 3 minutes. Visitors can also jump to any page via the dots,
+// the arrows, or by swiping the cards sideways.
 const REVIEWS = [
   { author: 'Sofia L.', en: 'Hassan transformed my hair completely. The balayage looks so natural - I get compliments every single day.', no: 'Hassan forvandlet håret mitt helt. Balayagen ser så naturlig ut - jeg får komplimenter hver eneste dag.' },
   { author: 'Marta R.', en: 'Best keratin treatment I have ever had. My hair is silky, smooth, and the results lasted 6 months.', no: 'Den beste keratinbehandlingen jeg noensinne har hatt. Håret er silkemykt og jevnt, og resultatet varte i 6 måneder.' },
@@ -69,6 +70,85 @@ function goToPage(page) {
   }, 250);
 }
 
+// Next or previous three with a slide in that direction: out one way, in
+// from the other, the way a swipe looks on a phone. dir 1 = next, -1 = back.
+let sliding = false;
+function slidePage(dir) {
+  const track = document.getElementById('reviewsTrack');
+  if (!track || sliding) return;
+  sliding = true;
+  currentPage = (currentPage + dir + PAGE_COUNT) % PAGE_COUNT;
+  track.classList.add('sliding');
+  track.style.transform = `translateX(${-dir * 48}px)`;
+  track.style.opacity = '0';
+  setTimeout(() => {
+    renderPage(currentPage);
+    track.classList.remove('sliding');
+    track.style.transform = `translateX(${dir * 48}px)`;
+    void track.offsetWidth; // start the way back from the far side
+    track.classList.add('sliding');
+    track.style.transform = '';
+    track.style.opacity = '';
+    setTimeout(() => { track.classList.remove('sliding'); sliding = false; }, 230);
+  }, 200);
+}
+
+// ── SWIPE ── (asked for 4 December 2026: not only the arrows)
+// A finger, a mouse drag or a sideways trackpad scroll moves to the next or
+// previous three. The cards follow the finger while it moves, so it is clear
+// something is happening. Up-and-down stays with the page: touch-action
+// pan-y leaves vertical scrolling to the browser, which cancels the swipe.
+function addSwipe(track, onTurn) {
+  let startX = null;
+  let startY = 0;
+  let dx = 0;
+  let sideways = null;
+  let pointer = null;
+  track.addEventListener('pointerdown', (e) => {
+    if (sliding || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    startX = e.clientX; startY = e.clientY; dx = 0; sideways = null; pointer = e.pointerId;
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (startX === null || e.pointerId !== pointer) return;
+    const mx = e.clientX - startX;
+    const my = e.clientY - startY;
+    if (sideways === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) {
+      sideways = Math.abs(mx) > Math.abs(my);
+      if (sideways) {
+        try { track.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
+        track.classList.add('dragging');
+      }
+    }
+    if (!sideways) return;
+    dx = mx;
+    track.style.transform = `translateX(${dx * 0.6}px)`;
+    track.style.opacity = String(Math.max(0.3, 1 - Math.abs(dx) / 360));
+  });
+  const end = () => {
+    if (startX === null) return;
+    const turn = sideways && Math.abs(dx) > 45 ? (dx < 0 ? 1 : -1) : 0;
+    startX = null; sideways = null;
+    track.classList.remove('dragging');
+    if (turn) { onTurn(turn); return; }
+    track.classList.add('sliding');
+    track.style.transform = '';
+    track.style.opacity = '';
+    setTimeout(() => track.classList.remove('sliding'), 230);
+  };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+  // A drag that went sideways is not a click on a card.
+  track.addEventListener('click', (e) => { if (Math.abs(dx) > 8) { e.preventDefault(); e.stopPropagation(); } }, true);
+  let wheelUntil = 0;
+  track.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) < 25 || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.5) return;
+    e.preventDefault();
+    if (Date.now() < wheelUntil) return;
+    wheelUntil = Date.now() + 700;
+    onTurn(e.deltaX > 0 ? 1 : -1);
+  }, { passive: false });
+}
+
 function initReviewsWidget() {
   const track = document.getElementById('reviewsTrack');
   const sidebar = document.getElementById('reviews');
@@ -84,7 +164,7 @@ function initReviewsWidget() {
   prevBtn.setAttribute('aria-label', 'Previous reviews');
   prevBtn.innerHTML = '<i class="fa-solid fa-chevron-left"></i>';
   prevBtn.addEventListener('click', () => {
-    goToPage(currentPage - 1);
+    slidePage(-1);
     resetAutoTimer();
   });
 
@@ -105,7 +185,7 @@ function initReviewsWidget() {
   nextBtn.setAttribute('aria-label', 'Next reviews');
   nextBtn.innerHTML = '<i class="fa-solid fa-chevron-right"></i>';
   nextBtn.addEventListener('click', () => {
-    goToPage(currentPage + 1);
+    slidePage(1);
     resetAutoTimer();
   });
 
@@ -115,6 +195,8 @@ function initReviewsWidget() {
   sidebar.appendChild(nav);
 
   document.addEventListener('lang:changed', () => renderPage(currentPage));
+
+  addSwipe(track, (dir) => { slidePage(dir); resetAutoTimer(); });
 
   function resetAutoTimer() {
     if (autoTimer) clearInterval(autoTimer);

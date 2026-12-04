@@ -1,36 +1,50 @@
-<footer>
-    <div class="footer-top">
-        <div>
-            <div class="footer-brand">Studio Serena</div>
-            <p class="footer-tagline" data-en="Oslo's premier destination for exceptional hair artistry." data-no="Oslos fremste destinasjon for eksepsjonell hårstil.">
-                Oslo's premier destination for exceptional hair artistry.
-            </p>
-            <div style="margin-top:0.9rem;display:flex;gap:0.9rem;">
-                <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer" style="color:var(--taupe);font-size:1.1rem;"><i class="fa-brands fa-instagram"></i></a>
-                <a href="https://www.facebook.com/share/18R2DrppcX/" target="_blank" rel="noopener noreferrer" style="color:var(--taupe);font-size:1.1rem;"><i class="fa-brands fa-facebook-f"></i></a>
-                <a href="https://www.tiktok.com/@studioserena.hair" target="_blank" rel="noopener noreferrer" style="color:var(--taupe);font-size:1.1rem;"><i class="fa-brands fa-tiktok"></i></a>
+<footer class="site-footer">
+    <div class="sf-inner">
+        <div class="sf-brand">
+            <a href="/" class="sf-logo" aria-label="Studio Serena Hair">
+                <span class="sf-logo-name">Studio Serena</span>
+                <span class="sf-logo-sub">Hair</span>
+            </a>
+            <p class="sf-tagline" data-en="Oslo's premier destination for exceptional hair artistry." data-no="Oslos fremste destinasjon for eksepsjonell hårstil.">Oslo's premier destination for exceptional hair artistry.</p>
+            <div class="sf-social">
+                <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a>
+                <a href="https://www.facebook.com/share/18R2DrppcX/" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
+                <a href="https://www.tiktok.com/@studioserena.hair" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><i class="fa-brands fa-tiktok"></i></a>
             </div>
         </div>
-        <div>
-            <p class="footer-col-title" data-en="Contact" data-no="Kontakt">Contact</p>
-            <ul class="footer-links">
-                <li><a href="mailto:info@studioserena.no" style="color:var(--taupe);text-decoration:none;">info@studioserena.no</a></li>
-                <li><a href="tel:+4745397631" style="color:var(--taupe);text-decoration:none;">+47 45 39 76 31</a></li>
-                <li><a href="/location">Torshovgata 5H, Oslo</a></li>
+        <div class="sf-col">
+            <p class="sf-title" data-en="Contact" data-no="Kontakt">Contact</p>
+            <ul class="sf-contact">
+                <li><a href="mailto:info@studioserena.no">
+                    <span class="sf-ic"><i class="fa-regular fa-envelope"></i></span>
+                    <span class="sf-txt"><small data-en="Email" data-no="E-post">Email</small>info@studioserena.no</span>
+                    <i class="fa-solid fa-chevron-right sf-go" aria-hidden="true"></i>
+                </a></li>
+                <li><a href="tel:+4745397631">
+                    <span class="sf-ic"><i class="fa-solid fa-phone"></i></span>
+                    <span class="sf-txt"><small data-en="Phone" data-no="Telefon">Phone</small>+47 45 39 76 31</span>
+                    <i class="fa-solid fa-chevron-right sf-go" aria-hidden="true"></i>
+                </a></li>
+                <li><a href="/location">
+                    <span class="sf-ic"><i class="fa-solid fa-location-dot"></i></span>
+                    <span class="sf-txt"><small data-en="Visit us" data-no="Besøk oss">Visit us</small>Torshovgata 5H, Oslo</span>
+                    <i class="fa-solid fa-chevron-right sf-go" aria-hidden="true"></i>
+                </a></li>
             </ul>
         </div>
-        <div>
-            <p class="footer-col-title" data-en="Information" data-no="Informasjon">Information</p>
-            <ul class="footer-links">
-                <li><a href="/pricelist" data-en="Price List" data-no="Prisliste">Price List</a></li>
-                <li><a href="/faq" data-en="FAQ" data-no="Spørsmål">FAQ</a></li>
-                <li><a href="/privacy-policy" data-en="Privacy Policy" data-no="Personvernerklæring">Privacy Policy</a></li>
-                <li><button id="manageCookiesFooter" data-en="Manage Cookies" data-no="Administrer informasjonskapsler">Manage Cookies</button></li>
+        <div class="sf-col">
+            <p class="sf-title" data-en="Information" data-no="Informasjon">Information</p>
+            <ul class="sf-links">
+                <li><a href="/pricelist"><span data-en="Price list" data-no="Prisliste">Price list</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></li>
+                <li><a href="/faq"><span data-en="FAQ" data-no="Spørsmål">FAQ</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></li>
+                <li><a href="/privacy-policy"><span data-en="Privacy policy" data-no="Personvern">Privacy policy</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></li>
+                <li><button type="button" id="manageCookiesFooter"><span data-en="Cookie settings" data-no="Informasjonskapsler">Cookie settings</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></li>
             </ul>
         </div>
     </div>
-    <div class="footer-bottom">
-        <span data-en="© 2026 Studio Serena Hair. Org. no. 929 908 678." data-no="© 2026 Studio Serena Hair. Org.nr. 929 908 678.">© 2026 Studio Serena Hair. Org. no. 929 908 678.</span>
+    <div class="sf-bottom">
+        <span data-en="© 2026 Studio Serena Hair · Org. no. 929 908 678" data-no="© 2026 Studio Serena Hair · Org.nr. 929 908 678">© 2026 Studio Serena Hair · Org. no. 929 908 678</span>
+        <button type="button" class="sf-top" id="footerTop"><span data-en="Back to top" data-no="Til toppen">Back to top</span><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
     </div>
 </footer>
 
