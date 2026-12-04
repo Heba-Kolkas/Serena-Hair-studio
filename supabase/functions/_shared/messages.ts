@@ -41,6 +41,10 @@ export type MessageKey =
 export interface MessageContext {
   customerName: string;
   serviceName: string;
+  /** The same service's Norwegian name (0078). Swapped in for serviceName by
+   *  inLanguage() when the email is Norwegian, so one email never mixes the two
+   *  languages. Older queued messages lack it and keep serviceName. */
+  serviceNameNo?: string;
   staffName: string;
   /** ISO date, e.g. "2026-09-04". */
   date: string;
@@ -53,9 +57,10 @@ export interface MessageContext {
   /** Where she manages the booking she already has: her own private link
    *  (0069), so nobody else who knows her email can open it. */
   manageUrl?: string;
-  /** booking_links: one private link per upcoming appointment, sent when she
-   *  asks My Appointments for them. */
-  links?: { date: string; startTime: string; serviceName: string; staffName: string; url: string }[];
+  /** booking_links: her upcoming appointments, named in the email. Since 0078
+   *  every entry carries the same url - the one link to the page that lists
+   *  them all - which is also in manageUrl. */
+  links?: { date: string; startTime: string; serviceName: string; serviceNameNo?: string; staffName: string; url: string }[];
   /** Where she makes a NEW one. The waitlist messages need this rather than
    *  manageUrl: "see available times" belongs on the booking page, not on a
    *  list of appointments she has not made yet. */
@@ -71,7 +76,7 @@ export interface MessageContext {
   /** What was actually rung up. Shown on the thank-you note. */
   amountCharged?: number;
   /** Add-ons as they were priced at the time of booking. */
-  addons?: { name: string; price: number }[];
+  addons?: { name: string; nameNo?: string; price: number }[];
   /** A PDF receipt, once invoicing is live. */
   invoiceUrl?: string;
   /** Invoice: number, amount, and how to pay it. */
@@ -873,11 +878,40 @@ const EMAILS: Record<MessageKey, Builder> = {
     ),
   }),
 
-  // She asked My Appointments for her links (0069): one private link for each
-  // upcoming appointment, sent only to the address on the booking. Whoever
-  // typed the address never sees anything on the page itself.
+  // She asked My Appointments for her link, sent only to the address on the
+  // booking; whoever typed the address never sees anything on the page itself.
+  // Since 0078 it is ONE link, to a page with every appointment she has coming
+  // up (each can be cancelled there) and the ones she has had. Her upcoming
+  // ones are named here so she can see them without opening it.
   booking_links: (ctx, lang) => {
     const links = ctx.links || [];
+    if (ctx.manageUrl && !/\/appointments\/?$/.test(ctx.manageUrl)) {
+      const none = links.length === 0;
+      return {
+        subject: lang === 'no' ? 'Timene dine hos Studio Serena' : 'Your appointments at Studio Serena',
+        html: shell(
+          greeting(ctx.customerName, lang)
+          + p(lang === 'no'
+            ? (none
+              ? 'Du har ingen timer fremover nå. Trykk på knappen for å se timene du har hatt.'
+              : 'Her er timene dine fremover. Trykk på knappen for å se alle timene dine, avbestille en av dem eller se timene du har hatt.')
+            : (none
+              ? 'You have no appointments coming up just now. Press the button to see the ones you have had.'
+              : 'Here are your upcoming appointments. Press the button to see all of them, cancel one, or look back at the ones you have had.'))
+          + links.map((l) =>
+            detailBox({
+              ...ctx, date: l.date, startTime: l.startTime,
+              serviceName: l.serviceName, staffName: l.staffName, bookingRef: undefined,
+            }, lang)).join('')
+          + button(ctx.manageUrl, lang === 'no' ? 'Se timene mine' : 'See my appointments')
+          + smallPrint(lang === 'no'
+            ? `Lenken er bare for deg, så ikke del den med andre. Ba du ikke om denne e-posten, kan du se bort fra den. Spørsmål? Send oss en melding på Instagram ${igLink()}.`
+            : `The link is just for you, so please do not share it. If you did not ask for this email, you can ignore it. Questions? Message us on Instagram ${igLink()}.`),
+          lang,
+        ),
+      };
+    }
+    // Before 0078: one link per appointment.
     const one = links.length === 1;
     return {
       subject: lang === 'no'
@@ -979,13 +1013,28 @@ const SMS: Record<MessageKey, (ctx: MessageContext, lang: Lang) => string | null
 
 // ── PUBLIC API ──
 
+/** The context with every name in the email's own language. The database
+ *  sends both the English and the Norwegian name of the service and add-ons
+ *  (0078); a Norwegian email used to name them in English. Where the
+ *  Norwegian one is missing (a message queued before 0078), the English one
+ *  stays rather than leaving a gap. */
+export function inLanguage(ctx: MessageContext, lang: Lang): MessageContext {
+  if (lang !== 'no') return ctx;
+  return {
+    ...ctx,
+    serviceName: ctx.serviceNameNo || ctx.serviceName,
+    addons: ctx.addons?.map((a) => ({ ...a, name: a.nameNo || a.name })),
+    links: ctx.links?.map((l) => ({ ...l, serviceName: l.serviceNameNo || l.serviceName })),
+  };
+}
+
 export function renderEmail(key: MessageKey, ctx: MessageContext, lang: Lang): Rendered {
-  return EMAILS[key](ctx, lang);
+  return EMAILS[key](inLanguage(ctx, lang), lang);
 }
 
 /** Null where the message deliberately has no SMS form. */
 export function renderSms(key: MessageKey, ctx: MessageContext, lang: Lang): string | null {
-  return SMS[key](ctx, lang);
+  return SMS[key](inLanguage(ctx, lang), lang);
 }
 
 // ── EXTENSIONS HAVE ARRIVED ──

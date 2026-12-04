@@ -1,43 +1,38 @@
 /* ── TEAM PAGE — app-style cards, replaces the old bare hover-overlay grid ──
    The founder gets a full-width featured card (.team-card-featured) above
    this grid; everyone else renders here.
-   Mobile: a fixed (non-scrolling) 2-column grid. Tablet+/Desktop: a wrapping
-   grid (3 cols, then 4 cols at 1200px+). */
+   Two cards to a row on a phone, three from 700px up.
+
+   Wrapping rows that centre, not a grid. A grid fills from the left, so a
+   short last row sat against the left edge beside empty cells - Heba alone
+   under four cards on a computer, two cards and a hole on a tablet. Centred
+   rows put the short row in the middle whatever the number of people, and a
+   flex row still stretches its cards to one height, so the Book buttons line
+   up. Three across rather than four on a computer: five people then read as
+   three and two, not four and one left over. */
 .team-col { min-width: 0; }
 
 .team-page-grid {
+  --team-cols: 2;
+  --team-gap: 0.85rem;
   max-width: 1300px;
   margin: 0 auto;
   padding: 0 1.25rem 3.5rem;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--team-gap);
+}
+.team-page-grid > .team-card-app {
+  flex: 0 0 auto;
+  width: calc((100% - (var(--team-cols) - 1) * var(--team-gap)) / var(--team-cols));
+  min-width: 0;
 }
 @media (min-width: 700px) {
   .team-page-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.5rem;
+    --team-cols: 3;
+    --team-gap: 1.5rem;
     padding: 0 1.5rem 5rem;
-  }
-}
-@media (min-width: 1200px) {
-  .team-page-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-/* A trailing card left alone in the last row spans full width and centers,
-   instead of stranding it against empty columns. Not needed at 4-wide
-   desktop (exactly 4 remaining members). */
-@media (max-width: 699px) {
-  .team-page-grid > .team-card-app:last-child:nth-child(2n+1) {
-    grid-column: 1 / -1;
-    max-width: calc(50% - 0.425rem);
-    justify-self: center;
-  }
-}
-@media (min-width: 700px) and (max-width: 1199px) {
-  .team-page-grid > .team-card-app:last-child:nth-child(3n+1) {
-    grid-column: 1 / -1;
-    max-width: calc(33.333% - 1rem);
-    justify-self: center;
   }
 }
 
@@ -404,18 +399,28 @@ body.bio-modal-open { overflow: hidden; }
 .bio-modal-photo img { object-position: center 18%; }
 
 /* On a phone the photo was a 210px-high strip across the top, which cut
-   through the face of every portrait. It becomes a circle like the cards,
-   framed on the face, with the name and text underneath. */
+   through the face of every portrait, and then a 140px circle, which was
+   hardly bigger than the one on the card that was tapped to see it. It is a
+   proper portrait now: most of the width, a 4:5 frame aimed at the face, with
+   the name and text underneath. Someone with no photo keeps the round
+   initial - a big empty frame around one letter says nothing. */
 @media (max-width: 700px) {
   .bio-modal-panel { padding-top: 1.6rem; }
   .bio-modal-photo {
-    width: 140px;
-    height: 140px;
+    width: min(78%, 300px);
+    height: auto;
+    aspect-ratio: 4 / 5;
     margin: 0 auto;
-    border-radius: 50%;
+    border-radius: 18px;
     overflow: hidden;
     border: 3px solid var(--linen, #fdfaf5);
     box-shadow: 0 6px 20px rgba(44, 36, 32, 0.15);
+  }
+  .bio-modal-photo.is-initial {
+    width: 140px;
+    height: 140px;
+    aspect-ratio: auto;
+    border-radius: 50%;
   }
   .bio-modal-photo .team-card-initial { font-size: 2.8rem; }
   .bio-modal-body { padding: 1rem 1.3rem 1.5rem; }
@@ -524,3 +529,7 @@ body.bio-modal-open { overflow: hidden; }
 .team-card-featured .team-card-role {
   align-self: flex-start;
 }
+
+/* The whole card opens the photo and bio (js/team.js), so it says so. */
+.team-card-app,
+.team-card-featured { cursor: pointer; }

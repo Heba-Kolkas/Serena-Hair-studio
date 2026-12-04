@@ -1,20 +1,27 @@
 // ── MY APPOINTMENTS ── (/appointments and /appointments/<code>)
 //
-// An appointment opens only from the private link in the client's own email
+// Her appointments open only from the private link in her own email
 // (migration 0069). Typing an email address and a phone number used to show
 // every booking for them and let whoever typed them cancel - so anyone who
 // knew both could. Now:
-// - /appointments/<code> shows that one appointment, with Cancel.
-// - /appointments asks for an email address and sends fresh links to it, and
-//   only to it. The page says the same thing whether or not that address has
-//   a booking, so it cannot be used to find out who is a client.
+// - /appointments/<code> shows every appointment booked with the same email
+//   address as the one the link was sent for (0078): the ones coming up, each
+//   with Cancel, and the ones she has already had. Any of her links does it,
+//   the ones already sitting in old emails included.
+// - /appointments asks for an email address and sends one fresh link to it,
+//   and only to it. The page says the same thing whether or not that address
+//   has a booking, so it cannot be used to find out who is a client.
 // Email only: the salon has no SMS. Anyone who cannot get into her email
 // messages the salon on Instagram.
-import { getBookingByLink, cancelBookingByLink, requestBookingLinks } from '/js/supabase-client.js';
+import {
+  getMyAppointments, cancelMyAppointment,
+  getBookingByLink, cancelBookingByLink, requestBookingLinks,
+} from '/js/supabase-client.js';
 
 const PHONE = '+47 45 39 76 31';
 const PHONE_HREF = 'tel:+4745397631';
 const IG_URL = 'https://www.instagram.com/studioserena.hair';
+const PAST_SHOWN = 5; // earlier appointments shown before "Show all"
 
 const view = document.getElementById('apptView');
 const lookup = document.getElementById('apptLookup');
@@ -59,17 +66,41 @@ const STATUS = {
 };
 const statusWord = (s) => (STATUS[s] ? t(STATUS[s][0], STATUS[s][1]) : s);
 
+// The service and add-ons in the page's language (0078 sends both).
+const serviceName = (b) => (lang() === 'no' ? b.service_name_no || b.service_name : b.service_name);
+const addonNames = (b) => (lang() === 'no' ? b.addons_no || b.addons : b.addons);
+
 // ── THE LINK ──
 // /appointments/<code>; ?b=<code> is accepted as well.
 const token = (location.pathname.match(/^\/appointments\/([a-f0-9]{32,128})\/?$/i) || [])[1]
   || new URLSearchParams(location.search).get('b') || '';
 
-let booking = null;      // what the link opened, once loaded
-let state = 'idle';      // idle | loading | shown | missing | failed
-let confirming = false;  // the "are you sure" step under Cancel
-let justCancelled = false;
-let cancelError = '';
-let sentTo = '';         // the address the last "email me my link" went to
+let rows = null;          // every appointment the link opens, once loaded
+let single = false;       // the database is older than 0078: only the link's own one
+let state = 'idle';       // idle | loading | shown | missing | failed
+let confirming = '';      // the booking_ref showing the "are you sure" step
+const cancelledNow = new Set(); // refs cancelled on this page, this visit
+const cancelErrors = {};  // ref -> message
+let showAllPast = false;
+let sentTo = '';          // the address the last "email me my link" went to
+
+const isActive = (b) => b.status === 'pending' || b.status === 'confirmed';
+
+function upcomingRows() {
+  return (rows || [])
+    .filter((b) => !b.is_past && (isActive(b)
+      // A cancellation stays on the list while she is here to see it went
+      // through, and while it carries a late-cancellation fee she should know of.
+      || (b.status === 'cancelled' && !b.was_declined
+        && (cancelledNow.has(b.booking_ref) || (b.late_cancellation && b.cancellation_fee != null)))))
+    .sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+}
+
+function pastRows() {
+  return (rows || [])
+    .filter((b) => b.is_past && ['confirmed', 'arrived', 'completed'].includes(b.status))
+    .sort((a, b) => `${b.date} ${b.start_time}`.localeCompare(`${a.date} ${a.start_time}`));
+}
 
 function render() {
   if (!token) {
@@ -81,7 +112,7 @@ function render() {
   }
   view.hidden = false;
   if (state === 'loading' || state === 'idle') {
-    view.innerHTML = `<p class="appt-loading">${t('Opening your appointment…', 'Åpner timen din…')}</p>`;
+    view.innerHTML = `<p class="appt-loading">${t('Opening your appointments…', 'Åpner timene dine…')}</p>`;
     lookup.hidden = true;
     return;
   }
@@ -90,21 +121,21 @@ function render() {
       <div class="appt-notice">
         <i class="fa-regular fa-calendar-xmark"></i>
         <h2>${state === 'failed'
-          ? t('We could not open your appointment', 'Vi fikk ikke åpnet timen din')
+          ? t('We could not open your appointments', 'Vi fikk ikke åpnet timene dine')
           : t('This link does not work any more', 'Denne lenken virker ikke lenger')}</h2>
         <p>${state === 'failed'
           ? t('Please try again in a moment.', 'Prøv igjen om litt.')
-          : t('A link works until 30 days after the appointment. For an appointment coming up, get a new link below.',
-              'En lenke virker til 30 dager etter timen. Gjelder det en time som kommer, kan du få en ny lenke under.')}</p>
+          : t('Get a new link below - it shows all your appointments.',
+              'Få en ny lenke under - den viser alle timene dine.')}</p>
       </div>`;
     lookup.hidden = false;
     lookupTitle.hidden = false;
     renderSent();
     return;
   }
-  view.innerHTML = cardHtml(booking);
+  view.innerHTML = listHtml();
   lookup.hidden = true;
-  wireCard();
+  wireList();
 }
 
 function priceTag(b) {
@@ -113,13 +144,45 @@ function priceTag(b) {
   return `<span class="appt-card-price">${b.expected_total_is_estimate ? t('From ', 'Fra ') : ''}${kr(b.expected_total)}</span>`;
 }
 
-function cardHtml(b) {
-  const upcoming = !b.is_past && (b.status === 'pending' || b.status === 'confirmed');
+function listHtml() {
+  const me = (rows || []).find((b) => b.from_link) || (rows || [])[0];
+  const up = upcomingRows();
+  const past = pastRows();
+  const pastShown = showAllPast ? past : past.slice(0, PAST_SHOWN);
+
+  let html = me && me.first_name ? `<p class="appt-hello">${t('Hi', 'Hei')} ${esc(me.first_name)}</p>` : '';
+
+  html += `<h2 class="appt-section-title">${t('Coming up', 'Kommende timer')}</h2>`;
+  html += up.length
+    ? `<div class="appt-list">${up.map(upcomingCardHtml).join('')}</div>`
+    : `<p class="appt-empty">${t('You have no appointments coming up.', 'Du har ingen timer fremover.')}
+        <a href="/book">${t('Book a time', 'Bestill en time')}</a></p>`;
+
+  if (past.length) {
+    html += `<h2 class="appt-section-title">${t('Your earlier appointments', 'Timene du har hatt')}</h2>
+      <div class="appt-list">${pastShown.map(pastCardHtml).join('')}</div>`;
+    if (past.length > pastShown.length) {
+      html += `<p class="appt-more"><button type="button" class="appt-linklike" data-act="more">${t(
+        `Show all ${past.length}`, `Vis alle ${past.length}`)}</button></p>`;
+    }
+  }
+
+  html += `<p class="appt-more"><a href="/book">${t('Book another appointment', 'Bestill en ny time')}</a></p>`;
+  if (single) {
+    // The database is older than 0078 and gave this one appointment only.
+    html += `<p class="appt-more"><button type="button" class="appt-linklike" data-act="other">${t(
+      'Links to my other appointments', 'Lenker til de andre timene mine')}</button></p>`;
+  }
+  return html;
+}
+
+function upcomingCardHtml(b) {
+  const ref = b.booking_ref;
   let footer = '';
-  if (justCancelled) {
+  if (cancelledNow.has(ref) && b.status === 'cancelled') {
     footer = `<p class="appt-done"><i class="fa-solid fa-check"></i> ${t(
-      'Your appointment is cancelled. We have emailed you a confirmation.',
-      'Timen din er avbestilt. Vi har sendt deg en bekreftelse på e-post.')}</p>`;
+      'This appointment is cancelled. We have emailed you a confirmation.',
+      'Timen er avbestilt. Vi har sendt deg en bekreftelse på e-post.')}</p>`;
   }
   if (b.status === 'cancelled' && b.late_cancellation && b.cancellation_fee != null) {
     footer += `<p class="appt-fee-note">${t(
@@ -127,39 +190,47 @@ function cardHtml(b) {
       `Avbestilt mindre enn ${b.notice_hours} timer før, så det gjelder et gebyr for sen avbestilling på ${kr(b.cancellation_fee)}.`)}</p>`;
   }
   if (b.can_cancel) {
-    footer += confirming ? confirmHtml(b) : `
+    footer += confirming === ref ? confirmHtml(b) : `
       <div class="appt-actions">
-        <button type="button" class="appt-cancel-btn" data-act="ask">${t('Cancel appointment', 'Avbestill timen')}</button>
+        <button type="button" class="appt-cancel-btn" data-act="ask" data-ref="${esc(ref)}">${t('Cancel appointment', 'Avbestill timen')}</button>
       </div>
       <p class="appt-change">${t(
         'Want a different time? Cancel this one and book a new time, or message us on Instagram.',
         'Vil du ha en annen tid? Avbestill denne og bestill en ny, eller send oss en melding på Instagram.')}</p>`;
-  } else if (upcoming) {
+  } else if (isActive(b)) {
     footer += `<p class="appt-change">${t(
       `To change or cancel it now, call us on <a href="${PHONE_HREF}">${PHONE}</a>.`,
       `For å endre eller avbestille nå, ring oss på <a href="${PHONE_HREF}">${PHONE}</a>.`)}</p>`;
   }
-  if (cancelError) footer += `<p class="appt-error" role="alert">${esc(cancelError)}</p>`;
+  if (cancelErrors[ref]) footer += `<p class="appt-error" role="alert">${esc(cancelErrors[ref])}</p>`;
 
   return `
-    ${b.first_name ? `<p class="appt-hello">${t('Hi', 'Hei')} ${esc(b.first_name)}</p>` : ''}
-    <article class="appt-card">
+    <article class="appt-card${b.status === 'cancelled' ? ' is-cancelled' : ''}" data-card="${esc(ref)}">
       <div class="appt-card-info">
-        <div class="appt-card-service">${esc(b.service_name || t('Appointment', 'Time'))}</div>
-        <div class="appt-card-meta">${esc(whenText(b.date, b.start_time))}${b.staff_name ? ` · ${t('with', 'med')} ${esc(b.staff_name)}` : ''}</div>
-        ${b.addons ? `<div class="appt-card-addons">+ ${esc(b.addons)}</div>` : ''}
+        <div class="appt-card-service">${esc(serviceName(b) || t('Appointment', 'Time'))}</div>
+        <div class="appt-card-meta">${esc(whenText(b.date, b.start_time))}${b.staff_name ? ` · ${t('with', 'hos')} ${esc(b.staff_name)}` : ''}</div>
+        ${addonNames(b) ? `<div class="appt-card-addons">+ ${esc(addonNames(b))}</div>` : ''}
         <div class="appt-card-tags">
           <span class="appt-card-status ${esc(b.status)}">${esc(statusWord(b.status))}</span>
-          ${priceTag(b)}
-          ${b.booking_ref ? `<span class="appt-card-ref">${t('Ref', 'Ref.')} ${esc(b.booking_ref)}</span>` : ''}
+          ${b.status === 'cancelled' ? '' : priceTag(b)}
+          ${ref ? `<span class="appt-card-ref">${t('Ref', 'Ref.')} ${esc(ref)}</span>` : ''}
         </div>
         <div class="appt-card-place"><i class="fa-solid fa-location-dot"></i> Torshovgata 5H, 0476 Oslo</div>
       </div>
       ${footer ? `<div class="appt-card-foot">${footer}</div>` : ''}
-    </article>
-    <p class="appt-more"><a href="/book">${t('Book another appointment', 'Bestill en ny time')}</a>
-      <span aria-hidden="true">·</span>
-      <button type="button" class="appt-linklike" data-act="other">${t('Links to my other appointments', 'Lenker til de andre timene mine')}</button></p>`;
+    </article>`;
+}
+
+function pastCardHtml(b) {
+  return `
+    <article class="appt-card is-past">
+      <div class="appt-card-info">
+        <div class="appt-card-service">${esc(serviceName(b) || t('Appointment', 'Time'))}</div>
+        <div class="appt-card-meta">${esc(whenText(b.date, b.start_time))}${b.staff_name ? ` · ${t('with', 'hos')} ${esc(b.staff_name)}` : ''}</div>
+        ${addonNames(b) ? `<div class="appt-card-addons">+ ${esc(addonNames(b))}</div>` : ''}
+        ${b.amount_charged != null ? `<div class="appt-card-tags">${priceTag(b)}</div>` : ''}
+      </div>
+    </article>`;
 }
 
 function confirmHtml(b) {
@@ -181,18 +252,26 @@ function confirmHtml(b) {
     <div class="appt-confirm${b.is_late ? ' late' : ''}" role="alertdialog" aria-live="assertive">
       <p>${msg}</p>
       <div class="appt-actions">
-        <button type="button" class="appt-cancel-btn danger" data-act="cancel">${b.is_late
+        <button type="button" class="appt-cancel-btn danger" data-act="cancel" data-ref="${esc(b.booking_ref)}">${b.is_late
           ? t('Cancel anyway', 'Avbestill likevel') : t('Yes, cancel it', 'Ja, avbestill')}</button>
-        <button type="button" class="appt-keep-btn" data-act="keep">${t('Keep my appointment', 'Behold timen')}</button>
+        <button type="button" class="appt-keep-btn" data-act="keep" data-ref="${esc(b.booking_ref)}">${t('Keep my appointment', 'Behold timen')}</button>
       </div>
     </div>`;
 }
 
-function wireCard() {
+function wireList() {
   view.querySelectorAll('[data-act]').forEach((btn) => btn.addEventListener('click', async () => {
     const act = btn.dataset.act;
-    if (act === 'ask') { confirming = true; cancelError = ''; render(); focusFirst('[data-act="keep"]'); return; }
-    if (act === 'keep') { confirming = false; render(); focusFirst('[data-act="ask"]'); return; }
+    const ref = btn.dataset.ref || '';
+    if (act === 'ask') {
+      confirming = ref;
+      delete cancelErrors[ref];
+      render();
+      focusIn(ref, '[data-act="keep"]');
+      return;
+    }
+    if (act === 'keep') { confirming = ''; render(); focusIn(ref, '[data-act="ask"]'); return; }
+    if (act === 'more') { showAllPast = true; render(); return; }
     if (act === 'other') {
       lookup.hidden = false;
       lookupTitle.hidden = false;
@@ -204,24 +283,27 @@ function wireCard() {
     if (act === 'cancel') {
       view.querySelectorAll('.appt-confirm button').forEach((b) => { b.disabled = true; });
       btn.textContent = t('Cancelling…', 'Avbestiller…');
-      const { error } = await cancelBookingByLink(token).catch(() => ({ error: {} }));
+      const { error } = await (single ? cancelBookingByLink(token) : cancelMyAppointment(token, ref))
+        .catch(() => ({ error: {} }));
+      confirming = '';
       if (error) {
-        confirming = false;
-        cancelError = cancelMessage(error.message);
-        await load();
-        return;
+        cancelErrors[ref] = cancelMessage(error.message);
+      } else {
+        delete cancelErrors[ref];
+        cancelledNow.add(ref);
       }
-      confirming = false;
-      justCancelled = true;
-      cancelError = '';
       await load();
+      focusIn(ref, '.appt-done, .appt-error');
     }
   }));
 }
 
-function focusFirst(sel) {
-  const el = view.querySelector(sel);
-  if (el) el.focus();
+function focusIn(ref, sel) {
+  const card = ref ? view.querySelector(`[data-card="${CSS.escape(ref)}"]`) : view;
+  const el = card && card.querySelector(sel);
+  if (!el) return;
+  if (!el.matches('button, a')) el.setAttribute('tabindex', '-1');
+  el.focus();
 }
 
 function cancelMessage(m) {
@@ -239,20 +321,34 @@ function cancelMessage(m) {
     `Det gikk ikke. Prøv igjen, eller ring oss på ${PHONE}, så avbestiller vi for deg.`);
 }
 
+// Before 0078 is in the database there is no list to ask for: the link's own
+// appointment is shown on its own instead, as it always was.
+const noSuchFunction = (e) => !!e && (e.code === 'PGRST202' || /could not find the function/i.test(e.message || ''));
+
+async function fetchRows() {
+  if (!single) {
+    const res = await getMyAppointments(token).catch(() => ({ error: {} }));
+    if (!noSuchFunction(res.error)) return res;
+    single = true;
+  }
+  const res = await getBookingByLink(token).catch(() => ({ error: {} }));
+  if (res.error) return res;
+  return { data: (res.data || []).map((b) => ({ ...b, from_link: true })), error: null };
+}
+
 async function load() {
-  if (!booking) { state = 'loading'; render(); }
-  const { data, error } = await getBookingByLink(token).catch(() => ({ error: {} }));
+  if (!rows) { state = 'loading'; render(); }
+  const { data, error } = await fetchRows();
   if (error) {
-    state = booking ? 'shown' : 'failed';
+    state = rows ? 'shown' : 'failed';
   } else {
-    const row = Array.isArray(data) ? data[0] : data;
-    booking = row || null;
-    state = row ? 'shown' : 'missing';
+    rows = Array.isArray(data) ? data : (data ? [data] : []);
+    state = rows.length ? 'shown' : 'missing';
   }
   // The bell in the nav shows a dot while there is an appointment to come.
-  if (booking) {
-    const active = !booking.is_past && (booking.status === 'pending' || booking.status === 'confirmed');
-    sessionStorage.setItem('ss_upcoming_count', active ? '1' : '0');
+  if (rows && rows.length) {
+    const count = rows.filter((b) => !b.is_past && isActive(b)).length;
+    sessionStorage.setItem('ss_upcoming_count', String(count));
   }
   render();
 }
@@ -275,8 +371,8 @@ function renderSent() {
     <div>
       <strong>${t('Check your email', 'Sjekk e-posten din')}</strong>
       <p>${t(
-        `If <b>${esc(sentTo)}</b> has an appointment coming up with us, we have sent it a link to each one. It can take a few minutes, so check your spam folder too.`,
-        `Har <b>${esc(sentTo)}</b> en time hos oss som kommer, har vi sendt en lenke til hver av dem. Det kan ta noen minutter, så sjekk søppelpost også.`)}</p>
+        `If <b>${esc(sentTo)}</b> has booked with us, we have sent it a link to your appointments. It can take a few minutes, so check your spam folder too.`,
+        `Har <b>${esc(sentTo)}</b> bestilt time hos oss, har vi sendt en lenke til timene dine. Det kan ta noen minutter, så sjekk søppelpost også.`)}</p>
       <p>${t('Nothing there? Message us on Instagram', 'Ingenting der? Send oss en melding på Instagram')}
         <a href="${IG_URL}" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.</p>
     </div>`;
@@ -286,8 +382,8 @@ function requestMessage(m) {
   const msg = String(m || '');
   if (/Enter the email address/i.test(msg)) return t('Enter the email address you booked with.', 'Skriv inn e-postadressen du bestilte med.');
   if (/already sent links/i.test(msg)) {
-    return t('We have already sent links to this address. Check your inbox and spam folder, or try again in an hour.',
-      'Vi har allerede sendt lenker til denne adressen. Sjekk innboksen og søppelpost, eller prøv igjen om en time.');
+    return t('We have already sent a link to this address. Check your inbox and spam folder, or try again in an hour.',
+      'Vi har allerede sendt en lenke til denne adressen. Sjekk innboksen og søppelpost, eller prøv igjen om en time.');
   }
   if (/cannot send links just now/i.test(msg)) {
     return t('We cannot send links just now. Message us on Instagram @studioserena.hair and we will help.',

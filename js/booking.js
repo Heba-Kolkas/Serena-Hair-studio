@@ -12,16 +12,22 @@ import {
   checkClientMustCall,
   fetchWorkingDays,
   bookAppointmentTest,
-  verifyTestPass,
   clearTestBookings,
   hasUpcomingBooking,
   requestBookingLinks,
   recordEmailOffersConsent,
+  setBookingLanguage,
 } from '/js/supabase-client.js';
 import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js';
 // The first data and the pause switch: started from book.html before this
 // file runs (see js/booking-start.js).
-import { ONLINE_BOOKING_PAUSED, requestCatalogue } from '/js/booking-start.js';
+import {
+  ONLINE_BOOKING_PAUSED,
+  requestCatalogue,
+  cachedCatalogue,
+  catalogueChangedSince,
+  requestTestCheck,
+} from '/js/booking-start.js';
 
 // ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
 // Hadi does not work the salon's opening hours: he is bookable only on the
@@ -566,6 +572,24 @@ function clearError() {
   errorBox.textContent = '';
 }
 
+// ── BRIDAL: AN EARLIER START ──
+// Bridal hair is booked online at its set start time only. A bride who has to
+// be ready earlier is told, on the date and time step, to message the salon
+// instead of giving up on the booking.
+function renderBridalTimeNote() {
+  const el = document.getElementById('bridalTimeNote');
+  if (!el) return;
+  const bridal = !!(state.service && state.service.category === 'Bridal');
+  el.hidden = !bridal;
+  if (!bridal) return;
+  const no = lang() === 'no';
+  el.innerHTML = '<i class="fa-brands fa-instagram" aria-hidden="true"></i> <span>'
+    + (no ? 'Ønsker du et tidligere tidspunkt? ' : 'Want an earlier time? ')
+    + `<a href="${SALON_INSTAGRAM_URL}" target="_blank" rel="noopener noreferrer">`
+    + (no ? 'Send oss en DM på Instagram' : 'DM us on Instagram')
+    + '</a></span>';
+}
+
 function showPanel(name) {
   document.querySelectorAll('.wizard-panel').forEach((p) => p.classList.remove('active'));
   const panel = document.querySelector(`.wizard-panel[data-panel="${name}"]`);
@@ -584,6 +608,7 @@ function showPanel(name) {
     else dot.removeAttribute('aria-current');
   });
   clearError();
+  renderBridalTimeNote();
   if (typeof updateStickyBar === 'function') updateStickyBar();
   // A jump, not a smooth scroll: gliding up the page on every step made each
   // one feel slow, and the new step fades in anyway.
@@ -606,12 +631,31 @@ function serviceSlug(name) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+// The copy kept on the phone (js/booking-start.js) is shown at once and the
+// database's answer replaces it if it differs - but only while nothing has
+// been chosen or typed into the search, so the list never changes under a
+// client's finger. The database checks the service, stylist and time again
+// when the booking is made.
 async function loadServices() {
+  const kept = cachedCatalogue();
+  if (!kept) {
+    applyCatalogue(await requestCatalogue());
+    return;
+  }
+  applyCatalogue(kept.parts);
+  const fresh = await requestCatalogue();
+  const search = document.getElementById('serviceSearchInput');
+  if (catalogueChangedSince(kept.sig) && !state.service && !(search && search.value)) {
+    applyCatalogue(fresh);
+  }
+}
+
+function applyCatalogue(parts) {
   // /book/<slug> opens on that service (vercel.json shows this page there).
   // Older links carried it as ?service=<id>, and those still work.
   const pathSlug = (location.pathname.match(/^\/book\/([a-z0-9-]+)\/?$/) || [])[1] || '';
   const preselect = new URLSearchParams(location.search).get('service') || '';
-  const [svcRes, addonRes, ssRes, schedRes, polRes, staffRes] = await requestCatalogue();
+  const [svcRes, addonRes, ssRes, schedRes, polRes, staffRes] = parts;
   let data;
   if (svcRes.error || !svcRes.data || !svcRes.data.length) {
     data = FALLBACK_SERVICES; // Supabase unreachable - preview mode
@@ -1154,7 +1198,10 @@ async function loadStaffForService() {
 
   grid.innerHTML += staffList.map((st) => `
     <button type="button" class="option-card" data-staff-id="${st.id}">
-      <span class="option-card-img" data-initials="${initialsOf(st.name)}">${st.photo_url ? imgOrFallback(st.photo_url) : initialsHtml(initialsOf(st.name))}</span>
+      <span class="option-card-img-wrap">
+        <span class="option-card-img" data-initials="${initialsOf(st.name)}">${st.photo_url ? imgOrFallback(st.photo_url) : initialsHtml(initialsOf(st.name))}</span>
+        ${st.photo_url ? '<span class="option-card-zoom" aria-hidden="true"><i class="fa-solid fa-plus"></i></span>' : ''}
+      </span>
       <span class="option-card-body">
         <span class="option-card-title">${st.name}</span>
         <span class="option-card-meta"><span class="option-card-dur">${localName(st, 'role')}</span></span>
@@ -1163,11 +1210,13 @@ async function loadStaffForService() {
     </button>
   `).join('');
   grid.querySelectorAll('.option-card').forEach((card) => {
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (e) => {
       grid.querySelectorAll('.option-card').forEach((c) => c.classList.remove('selected'));
       card.classList.add('selected');
       state.staff = staffList.find((s) => s.id === card.dataset.staffId) || null;
       document.getElementById('next2').disabled = !state.staff;
+      // A tap on her photo also shows it large; she is chosen either way.
+      if (state.staff && e.target.closest('.option-card-img-wrap')) showStaffPhoto(state.staff);
       // Availability is per stylist, so anything already marked is now stale.
       calendarAvailability = {};
       calendarUserNavigated = false;
@@ -1176,6 +1225,40 @@ async function loadStaffForService() {
       warmCalendarMonth();
     });
   });
+}
+
+// ── A STYLIST'S PHOTO, LARGE ──
+// The disc on a stylist card is about 40px across on a phone: too small to
+// see who she is. Tapping it opens the photo itself. Built on first use, so a
+// client who never taps pays nothing for it.
+function showStaffPhoto(st) {
+  if (!st || !st.photo_url) return;
+  let box = document.getElementById('staffPhotoView');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'staffPhotoView';
+    box.className = 'staff-photo-view';
+    box.hidden = true;
+    box.innerHTML = '<figure class="staff-photo-view-card" role="dialog" aria-modal="true" aria-labelledby="staffPhotoViewName">'
+      + '<button type="button" class="staff-photo-view-close" aria-label="Close">&times;</button>'
+      + '<img alt="">'
+      + '<figcaption><span class="staff-photo-view-name" id="staffPhotoViewName"></span><span class="staff-photo-view-role"></span></figcaption>'
+      + '</figure>';
+    document.body.appendChild(box);
+    const close = () => { box.hidden = true; };
+    box.addEventListener('click', (e) => {
+      if (e.target === box || e.target.closest('.staff-photo-view-close')) close();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.hidden) close(); });
+  }
+  const img = box.querySelector('img');
+  // Stored as ./html/..., which on /book/<service> would resolve under /book/.
+  img.src = String(st.photo_url).replace(/^\.\//, '/');
+  img.alt = st.name;
+  box.querySelector('.staff-photo-view-name').textContent = st.name;
+  box.querySelector('.staff-photo-view-role').textContent = localName(st, 'role') || '';
+  box.hidden = false;
+  box.querySelector('.staff-photo-view-close').focus();
 }
 
 // ── STEP 3: DATE & TIME ──
@@ -1268,13 +1351,17 @@ function anyBookableDayInView() {
 }
 
 // One stylist's month: time off, bookings, and (for a stylist who opens her
-// own days) her working days. Shared for 30 seconds, so choosing a stylist can
-// start it and arriving at the calendar reuses it rather than asking again.
+// own days) her working days. Shared for two minutes, so choosing a stylist
+// can start it, arriving at the calendar reuses it, and going back and forth
+// between months does not ask again each time. The database checks the time
+// itself when the booking is made.
+const MONTH_SHARE_MS = 120000;
 const monthFetches = new Map();
-function monthFetch(staff, from, to) {
+function monthFetch(staff, from, to, { fresh = false } = {}) {
   const key = [staff.id, from, to].join('|');
   const hit = monthFetches.get(key);
-  if (hit && Date.now() - hit.at < 30000) return hit;
+  // fresh: a re-check, so anything over a minute old is asked for again.
+  if (hit && Date.now() - hit.at < (fresh ? 60000 : MONTH_SHARE_MS)) return hit;
   const entry = {
     at: Date.now(),
     p: Promise.all([
@@ -1295,7 +1382,7 @@ function warmCalendarMonth() {
 // (see generateSlots): { staffId, from, to, at, blocked, busy }.
 let monthData = null;
 
-async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } = {}) {
+async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0, fresh = false } = {}) {
   // Before a stylist and service are picked there's nothing to compute
   // against — leave every open day selectable rather than guessing.
   if (!state.staff || !state.service) {
@@ -1312,7 +1399,7 @@ async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } =
   let blocked = [];
   let busy = [];
   try {
-    const fetched = monthFetch(state.staff, from, to);
+    const fetched = monthFetch(state.staff, from, to, { fresh });
     const [bRes, buRes] = await fetched.p;
     // fetchBlockedSlotsRange isn't staff-scoped (schedule.html wants every
     // stylist's blocks), so narrow it here: this stylist's own time off, plus
@@ -1378,6 +1465,14 @@ async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0 } =
   if (allowAutoAdvance && !calendarUserNavigated && hops < 2 && !viewingMaxMonth && !anyBookableDayInView()) {
     stepCalendarMonth(1);
     await loadCalendarAvailability({ allowAutoAdvance: true, hops: hops + 1 });
+    return;
+  }
+
+  // The month after this one starts loading now, so the arrow shows it with
+  // its full days already marked instead of a pause.
+  const nextFirst = new Date(calendarViewYear, calendarViewMonth + 1, 1);
+  if (state.staff && nextFirst <= maxBookableDate) {
+    monthFetch(state.staff, toLocalISO(nextFirst), toLocalISO(new Date(calendarViewYear, calendarViewMonth + 2, 0)));
   }
 }
 
@@ -2160,6 +2255,7 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
 }
 
 let slotsRun = 0;
+let monthRecheck = null; // the background re-check of the month, while it runs
 async function generateSlots() {
   const grid = document.getElementById('slotGrid');
   const run = ++slotsRun;
@@ -2168,20 +2264,33 @@ async function generateSlots() {
     return;
   }
 
-  // The month on screen was fetched moments ago for this stylist - the
-  // calendar's full days come from it - with the same bookings query the
-  // one-day lookup runs. Within a minute of that, the day's times are worked
-  // out from it at once instead of asking again. The database still checks
-  // the time when the booking is made.
+  // The month on screen was fetched for this stylist - the calendar's full
+  // days come from it - with the same bookings query the one-day lookup runs,
+  // so the day's times are worked out from it at once instead of asking
+  // again. It used to count for one minute only: a client who took longer
+  // than that to choose then waited on four database calls for every day she
+  // tapped. Now the times show at once for ten minutes, and once the month is
+  // over a minute old it is checked again behind them; if anything changed,
+  // the times are redrawn. The database still checks the time when the
+  // booking is made.
   let hours;
   let blocked;
   let busy;
   const m = monthData;
+  const age = m ? Date.now() - m.at : Infinity;
   if (m && m.staffId === state.staff.id && state.date >= m.from && state.date <= m.to
-      && Date.now() - m.at < 60000) {
+      && age < 600000) {
     hours = calendarBusinessHours;
     blocked = m.blocked.filter((b) => b.date === state.date);
     busy = m.busy.filter((b) => b.date === state.date);
+    if (age > 60000 && !monthRecheck) {
+      const before = m.at;
+      monthRecheck = loadCalendarAvailability({ fresh: true }).catch(() => {}).finally(() => {
+        monthRecheck = null;
+        if (run === slotsRun && monthData && monthData.at !== before
+            && state.date && !state.startTime) generateSlots();
+      });
+    }
   } else {
     grid.innerHTML = '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
 
@@ -2427,6 +2536,10 @@ async function confirmBooking() {
         : 'Keep the reference below.';
     }
     wireIcsDownload(data);
+    // The language the site is in, so every email about this booking comes in
+    // it (0078): the confirmation waits for this, then goes at once. Like the
+    // offers yes below, never waited for and never allowed to spoil the booking.
+    if (data.id) setBookingLanguage(data.id, data.booking_ref, lang()).catch(() => {});
     // Her yes to offers by email, kept with the booking. A failure here must
     // never spoil the booking she has just made, so it is not waited for.
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
@@ -2464,7 +2577,7 @@ const OTHER_COPY = {
     replace: 'Book this one, cancel the other',
     replaceHint: 'We will email you a link to cancel the other one.',
     back: 'Go back',
-    note: '<strong>Cancelling your other appointment</strong> We have emailed you a link to each of your appointments. Open the one for your other appointment and press Cancel. No access to your email? Message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
+    note: '<strong>Cancelling your other appointment</strong> We have emailed you a link to your appointments. Open it and press Cancel under the other one. No access to your email? Message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
     noteFailed: '<strong>Cancelling your other appointment</strong> Use the link in the email you got when you booked it, or message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a> and we will cancel it for you.',
   },
   no: {
@@ -2474,7 +2587,7 @@ const OTHER_COPY = {
     replace: 'Bestill denne, avbestill den andre',
     replaceHint: 'Vi sender deg en lenke på e-post for å avbestille den andre.',
     back: 'Gå tilbake',
-    note: '<strong>Avbestille den andre timen</strong> Vi har sendt deg en lenke til hver av timene dine på e-post. Åpne lenken til den andre timen og trykk Avbestill. Har du ikke tilgang til e-posten? Send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
+    note: '<strong>Avbestille den andre timen</strong> Vi har sendt deg en lenke til timene dine på e-post. Åpne den og trykk Avbestill under den andre timen. Har du ikke tilgang til e-posten? Send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
     noteFailed: '<strong>Avbestille den andre timen</strong> Bruk lenken i e-posten du fikk da du bestilte den, eller send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>, så avbestiller vi for deg.',
   },
 };
@@ -2815,6 +2928,7 @@ document.addEventListener('lang:changed', () => {
   }
   renderCalendar();
   applyNotesPlaceholder();
+  renderBridalTimeNote();
 });
 applyNotesPlaceholder();
 
@@ -2874,7 +2988,8 @@ function showTestBanner() {
 if (TEST_PASS) {
   // The services start loading while the link is checked, not after.
   requestCatalogue();
-  verifyTestPass({ pass: TEST_PASS }).then(({ data: ok }) => {
+  // Started by js/booking-start.js alongside the services; this is that request.
+  requestTestCheck(TEST_PASS).then(({ data: ok }) => {
     if (ok === true) { showTestBanner(); startWizard(); return; }
     sessionStorage.removeItem('ss_test_pass');
     if (ONLINE_BOOKING_PAUSED) showPausedPanel(); else startWizard();

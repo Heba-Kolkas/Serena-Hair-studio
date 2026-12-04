@@ -135,6 +135,9 @@ function openBio(name) {
   const role = no && m.role_no ? m.role_no : m.role;
   const bio = (no && m.bio_no ? m.bio_no : m.bio) || '';
 
+  // Someone without a photo keeps the round initial; a photo gets the large
+  // portrait frame (team-page.css).
+  document.getElementById('bioModalPhoto').classList.toggle('is-initial', !m.photo_url);
   document.getElementById('bioModalPhoto').innerHTML = m.photo_url
     ? `<img src="${m.photo_url}" alt="${m.name}">`
     : `<span class="team-card-initial">${m.name.trim().charAt(0).toUpperCase()}</span>`;
@@ -230,6 +233,16 @@ function render(list) {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         openBio(btn.dataset.bio);
+      });
+    });
+    // A tap anywhere on a person's card opens her photo and bio, not only a
+    // tap on the small photo. Links and buttons inside the card (Instagram,
+    // Book) still do their own thing.
+    el.querySelectorAll('.team-card-app, .team-card-featured').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('a, button')) return;
+        const who = card.querySelector('[data-bio]');
+        if (who) openBio(who.dataset.bio);
       });
     });
   });

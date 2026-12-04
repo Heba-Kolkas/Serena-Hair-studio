@@ -211,7 +211,27 @@ export async function cancelBookingByLink(token) {
   return supabase.rpc('cancel_booking_by_link', { p_token: token });
 }
 
-// "Email me my link": links go to the address on the booking, if there is one.
+// One link, all of them (0078): every appointment booked with the same email
+// address as the link's own - coming up, and the ones she has had.
+export async function getMyAppointments(token) {
+  return supabase.rpc('get_my_appointments', { p_token: token });
+}
+
+// Cancelling one of those, by its reference.
+export async function cancelMyAppointment(token, bookingRef) {
+  return supabase.rpc('cancel_my_appointment', { p_token: token, p_booking_ref: bookingRef });
+}
+
+// The language the site was in when she booked (0078), so every email about
+// the booking comes in that language. Only the booking's id and reference,
+// which only she has, unlock it, and only in the first hour.
+export async function setBookingLanguage(bookingId, bookingRef, lang) {
+  return supabase.rpc('set_booking_language', {
+    p_booking_id: bookingId, p_booking_ref: bookingRef, p_lang: lang === 'en' ? 'en' : 'no',
+  });
+}
+
+// "Email me my link": the link goes to the address on the booking, if there is one.
 export async function requestBookingLinks(email, lang) {
   return supabase.rpc('request_booking_links', { p_email: email, p_lang: lang === 'no' ? 'no' : 'en' });
 }

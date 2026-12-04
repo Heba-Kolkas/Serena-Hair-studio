@@ -660,11 +660,6 @@
   .team-reviews-row .team-col { flex: 1; min-width: 0; }
   .reviews-sidebar { flex: 0 0 300px; min-width: 0; }
 }
-@media (min-width: 1024px) and (max-width: 1349px) {
-  /* Not enough room for 5 full-size columns next to the sidebar — drop to 3
-     so cards stay a readable width instead of squeezing to nothing. */
-  .team-reviews-row .team-page-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 
 @media (min-width: 1024px) {
   .brand-reviews-row { flex-direction: row; align-items: stretch; }

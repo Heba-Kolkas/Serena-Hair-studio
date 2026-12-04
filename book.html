@@ -34,7 +34,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/booking.css?v=19">
+    <link rel="stylesheet" href="/css/booking.css?v=20">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -84,6 +84,8 @@
             <!-- STEP 3: DATE & TIME -->
             <section class="wizard-panel" data-panel="3">
                 <h2 class="wizard-panel-title"><span data-en="Pick a" data-no="Velg">Pick a</span> <em data-en="Date & Time" data-no="Dato & Tid">Date &amp; Time</em></h2>
+                <!-- Bridal Hair only; filled in by renderBridalTimeNote() in js/booking.js. -->
+                <p class="bridal-time-note" id="bridalTimeNote" hidden></p>
                 <div class="calendar-widget" id="calendarWidget">
                     <div class="calendar-header">
                         <button type="button" class="calendar-nav-btn" id="calPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
@@ -210,7 +212,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=6" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
-    <script type="module" src="/js/booking.js?v=33"></script>
+    <script type="module" src="/js/booking.js?v=35"></script>
 </body>
 
 </html>

@@ -235,3 +235,40 @@
 .appt-lookup[hidden],
 .appt-lookup-title[hidden],
 .appt-sent[hidden] { display: none; }
+
+/* ── ALL HER APPOINTMENTS ON ONE PAGE (0078) ──
+   One link opens them all: the ones coming up, each with Cancel, then the
+   ones she has had, smaller and quieter. */
+.appt-section-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--espresso);
+  margin: 1.6rem 0 0.7rem;
+}
+.appt-hello + .appt-section-title { margin-top: 0.4rem; }
+.appt-list {
+  display: grid;
+  gap: 0.85rem;
+}
+.appt-empty {
+  margin: 0;
+  padding: 1rem 1.2rem;
+  border: 1px dashed var(--warmgrey);
+  border-radius: 16px;
+  font-size: 0.85rem;
+  color: var(--greige);
+  line-height: 1.6;
+}
+.appt-empty a { color: var(--espresso); white-space: nowrap; }
+.appt-card.is-cancelled { background: transparent; }
+.appt-card.is-cancelled .appt-card-service,
+.appt-card.is-cancelled .appt-card-meta { text-decoration: line-through; text-decoration-color: rgba(122, 110, 102, 0.6); }
+.appt-card.is-past {
+  padding: 0.85rem 1.1rem;
+  background: transparent;
+  border-radius: 14px;
+}
+.appt-card.is-past .appt-card-service { font-size: 0.92rem; }
+.appt-card.is-past .appt-card-meta { margin-top: 0.15rem; }
+.appt-card.is-past .appt-card-tags { margin-top: 0.4rem; }

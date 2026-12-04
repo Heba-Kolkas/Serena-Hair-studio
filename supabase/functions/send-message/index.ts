@@ -80,6 +80,24 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
+/** A booking's language and its service's Norwegian name (0078), or null if
+ *  there is no such booking or the database does not have the column yet. */
+async function bookingLanguage(bookingId: unknown): Promise<{ lang: Lang; serviceNameNo?: string } | null> {
+  if (typeof bookingId !== 'string' || !/^[0-9a-f-]{36}$/i.test(bookingId) || !SERVICE_ROLE_KEY) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/bookings?id=eq.${bookingId}&select=lang,services(name,name_no)`,
+      { headers: { apikey: SERVICE_ROLE_KEY, Authorization: `Bearer ${SERVICE_ROLE_KEY}` } },
+    );
+    if (!res.ok) return null;
+    const row = (await res.json())?.[0];
+    if (!row || (row.lang !== 'no' && row.lang !== 'en')) return null;
+    return { lang: row.lang, serviceNameNo: row.services?.name_no || row.services?.name || undefined };
+  } catch {
+    return null;
+  }
+}
+
 async function callRpc(name: string, args: Record<string, unknown>, key: string) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
     method: 'POST',
@@ -452,13 +470,19 @@ serve(async (req) => {
 
   if (!key) return json({ error: 'key is required' }, 400);
 
-  const language: Lang = lang === 'en' ? 'en' : 'no';
-  const ctx = (context ?? {}) as MessageContext;
-  const results: Record<string, unknown> = { email: null, sms: null };
-
   // Extensions arrivals have their own shape - there may be no appointment for
   // them to describe, which is the whole reason they are being sent.
   const isArrival = key === 'extensions_arrived';
+
+  // About a booking (the no-show notice): in the language she booked in
+  // (0078), with the service's Norwegian name, rather than whatever the panel
+  // asked for. Before 0078 there is no booking language, and this changes
+  // nothing.
+  const fromBooking = isArrival ? null : await bookingLanguage(bookingId);
+  const language: Lang = fromBooking ? fromBooking.lang : (lang === 'en' ? 'en' : 'no');
+  const ctx = { ...(context ?? {}) } as MessageContext;
+  if (fromBooking?.serviceNameNo && !ctx.serviceNameNo) ctx.serviceNameNo = fromBooking.serviceNameNo;
+  const results: Record<string, unknown> = { email: null, sms: null };
   const rendered = isArrival
     ? renderExtensionsArrivedEmail(ctx as any, language)
     : renderEmail(key as MessageKey, ctx, language);

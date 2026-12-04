@@ -32,8 +32,8 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=17">
-    <link rel="stylesheet" href="/css/booking.css?v=19">
-    <link rel="stylesheet" href="/css/appointments.css?v=4">
+    <link rel="stylesheet" href="/css/booking.css?v=20">
+    <link rel="stylesheet" href="/css/appointments.css?v=5">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -49,16 +49,16 @@
             <h1 class="section-title" data-en="My <em>Appointments</em>" data-no="Mine <em>Timer</em>">My <em>Appointments</em></h1>
         </div>
 
-        <!-- One appointment, opened from the private link in her email. Filled
-             in by js/appointments.js. -->
+        <!-- Her appointments, coming up and earlier, opened from the private
+             link in her email. Filled in by js/appointments.js. -->
         <section class="appt-view" id="apptView" aria-live="polite" hidden></section>
 
         <!-- No link, or a link that no longer works: send the links again, to
              the address on the booking only. -->
         <section class="appt-lookup" id="apptLookup" hidden>
-            <h2 class="appt-lookup-title" id="lookupTitle" data-en="Get the link to your appointment" data-no="Få lenken til timen din">Get the link to your appointment</h2>
-            <p class="appt-lookup-lead" data-en="Each appointment opens from the link in the email we sent when you booked. Lost the email? Enter the address you booked with and we will send you a new link." data-no="Hver time åpnes fra lenken i e-posten vi sendte da du bestilte. Finner du ikke e-posten? Skriv inn adressen du bestilte med, så sender vi deg en ny lenke.">
-                Each appointment opens from the link in the email we sent when you booked. Lost the email? Enter the address you booked with and we will send you a new link.
+            <h2 class="appt-lookup-title" id="lookupTitle" data-en="Get the link to your appointments" data-no="Få lenken til timene dine">Get the link to your appointments</h2>
+            <p class="appt-lookup-lead" data-en="Your appointments open from the link in the emails we send you. Lost the email? Enter the address you booked with and we will send you a new link that shows them all." data-no="Timene dine åpnes fra lenken i e-postene vi sender deg. Finner du ikke e-posten? Skriv inn adressen du bestilte med, så sender vi deg en ny lenke som viser alle.">
+                Your appointments open from the link in the emails we send you. Lost the email? Enter the address you booked with and we will send you a new link that shows them all.
             </p>
             <div class="wizard-error" id="lookupError" role="alert"></div>
             <div class="appt-sent" id="lookupSent" role="status" hidden></div>
@@ -81,7 +81,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=6" defer></script>
     <script src="/js/cookie-consent.js" defer></script>
-    <script type="module" src="/js/appointments.js?v=2"></script>
+    <script type="module" src="/js/appointments.js?v=3"></script>
 </body>
 
 </html>

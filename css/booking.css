@@ -17,26 +17,29 @@
    leaving a hard vertical seam down the full height of the page at the
    wizard's right edge. Keeping them inside means neither the scrollbar nor
    the clip is needed, and the blur stays soft all the way out. */
+/* Drawn as a gradient that fades to nothing, not a solid disc under
+   filter: blur(60px). On an iPhone the blur was cut out in hard-edged
+   rectangles wherever a button sat on top of it - the step buttons showed
+   square pale patches with sharp corners around their round pills. A gradient
+   has no filter to cut, looks the same, and costs a phone far less to draw. */
 .wizard::before,
 .wizard::after {
   content: '';
   position: absolute;
   z-index: 0;
-  border-radius: 50%;
-  filter: blur(60px);
   pointer-events: none;
 }
 .wizard::before {
-  width: 260px; height: 260px;
-  background: var(--blush);
+  width: 360px; height: 360px;
+  background: radial-gradient(closest-side, var(--blush) 30%, transparent 100%);
   opacity: 0.65;
-  top: -20px; left: 0;
+  top: -70px; left: 0;
 }
 .wizard::after {
-  width: 280px; height: 280px;
-  background: var(--gold);
+  width: 380px; height: 380px;
+  background: radial-gradient(closest-side, var(--gold) 30%, transparent 100%);
   opacity: 0.35;
-  top: 420px; right: 0;
+  top: 370px; right: 0;
 }
 .wizard-steps, .wizard-panel { position: relative; z-index: 1; }
 
@@ -1791,3 +1794,117 @@ body.other-booking-open { overflow: hidden; }
 }
 .field-hint-actions button[data-hint="use"] { background: var(--espresso); color: #fff; }
 input.field-bad { border-color: #d92d20 !important; }
+
+/* ── A STYLIST'S PHOTO, LARGE (js/booking.js showStaffPhoto) ──
+   The small dark plus on the disc says the photo opens, as it does on the
+   team cards on the home page. */
+.option-card-img-wrap {
+  position: relative;
+  flex-shrink: 0;
+  display: block;
+  line-height: 0;
+}
+.option-card-zoom {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--espresso, #3f3632);
+  color: #fff;
+  font-size: 0.5rem;
+  border: 2px solid var(--linen, #fdfaf5);
+  box-shadow: 0 2px 6px rgba(44, 36, 32, 0.25);
+}
+.staff-photo-view {
+  position: fixed;
+  inset: 0;
+  z-index: 9700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(44, 36, 32, 0.55);
+}
+.staff-photo-view[hidden] { display: none; }
+.staff-photo-view-card {
+  position: relative;
+  margin: 0;
+  width: min(24rem, 100%);
+  background: var(--linen, #fdfaf5);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 30px 70px rgba(44, 36, 32, 0.3);
+}
+.staff-photo-view-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 68vh;
+  object-fit: cover;
+  object-position: center 18%;
+  background: var(--warmgrey, #e9e3db);
+}
+.staff-photo-view-card figcaption {
+  padding: 0.85rem 1.1rem 1.05rem;
+  text-align: center;
+}
+.staff-photo-view-name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  color: var(--espresso, #3f3632);
+}
+.staff-photo-view-role {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--greige, #9f948e);
+}
+.staff-photo-view-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.7rem;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--espresso, #3f3632);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ── BRIDAL: AN EARLIER START (js/booking.js renderBridalTimeNote) ── */
+.bridal-time-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0 auto 1.1rem;
+  padding: 0.7rem 1rem;
+  max-width: 32rem;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--warmgrey);
+  border-radius: 14px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--espresso);
+  text-align: center;
+}
+.bridal-time-note[hidden] { display: none; }
+.bridal-time-note i { color: var(--taupe); }
+.bridal-time-note a {
+  color: var(--taupe);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

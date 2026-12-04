@@ -25,7 +25,7 @@ type Row = {
   date: string; start: string; end: string; staff: string; client: string;
   phone: string | null; service: string; addons: string | null; notes: string | null; ref: string | null;
 };
-type Alert = { id: string; kind: 'new' | 'moved' | 'cancelled' | 'edited'; date: string; detail: string };
+type Alert = { id: string; kind: 'new' | 'moved' | 'cancelled' | 'edited' | 'late_cancelled'; date: string; detail: string };
 type Due = {
   email: string | null;
   site?: string | null;
@@ -140,7 +140,32 @@ const ACTION: Record<Alert['kind'], string> = {
   cancelled: 'Cancelled – remove it from Hano',
   moved: 'Moved – change it in Hano',
   edited: 'Changed – update it in Hano',
+  late_cancelled: 'Late cancellation – remove it from Hano if you added it',
 };
+
+// The detail can run over several lines (a late cancellation: the
+// appointment, then her phone and email, then how late it was).
+const lines = (s: string) => esc(s).replace(/\r?\n/g, '<br />');
+
+// ── LATE CANCELLATIONS (0078) ──
+// A client cancelled her own appointment less than the notice time before
+// (24 hours). Sent the moment it happens, whether or not the day's Hano list
+// has gone out, with her name, phone and email so the salon can take it out
+// of Hano and get in touch.
+function lateEmail(alerts: Alert[], site: string | null) {
+  const first = alerts[0];
+  const who = first.detail.split('\n')[0].split(' · ')[0];
+  const subject = alerts.length === 1
+    ? `Late cancellation: ${who} – ${shortDay(first.date)}`
+    : `${alerts.length} late cancellations`;
+  let body = `<p style="margin:0 0 10px;">${alerts.length === 1 ? 'A client has' : 'Clients have'} cancelled less than 24 hours before the appointment, on the website. If it is in Hano, remove it there.</p>`;
+  for (const a of alerts) {
+    body += `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid ${C.rule};border-radius:10px;background:#fff;">
+      <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9b3b2e;">${esc(ACTION.late_cancelled)}</div>
+      <div style="margin-top:3px;">${lines(a.detail)}</div></div>`;
+  }
+  return { subject, html: shell(alerts.length === 1 ? 'Late cancellation' : `Late cancellations – ${alerts.length}`, body, site) };
+}
 
 function alertsEmail(alerts: Alert[], site: string | null) {
   const first = alerts[0];
@@ -151,8 +176,8 @@ function alertsEmail(alerts: Alert[], site: string | null) {
   let body = `<p style="margin:0 0 10px;">These changed after the day's Hano list went out. Make the same change in Hano so nobody gets a reminder for the wrong time.</p>`;
   for (const a of alerts) {
     body += `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid ${C.rule};border-radius:10px;background:#fff;">
-      <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:${a.kind === 'cancelled' ? '#9b3b2e' : C.gold};">${esc(ACTION[a.kind])}</div>
-      <div style="margin-top:3px;">${esc(a.detail)}</div></div>`;
+      <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:${a.kind === 'cancelled' ? '#9b3b2e' : C.gold};">${esc(ACTION[a.kind] ?? a.kind)}</div>
+      <div style="margin-top:3px;">${lines(a.detail)}</div></div>`;
   }
   return { subject, html: shell(alerts.length === 1 ? 'Update Hano' : `Update Hano – ${alerts.length} changes`, body, site) };
 }
@@ -188,11 +213,22 @@ Deno.serve(async (req) => {
       out.digest = { ...r, dates: due.digest.dates, rows: due.digest.rows.length };
     }
 
-    if (due.alerts && due.alerts.length) {
-      const m = alertsEmail(due.alerts, due.site ?? null);
+    // Late cancellations in an email of their own, so the subject says so.
+    const late = (due.alerts ?? []).filter((a) => a.kind === 'late_cancelled');
+    const other = (due.alerts ?? []).filter((a) => a.kind !== 'late_cancelled');
+
+    if (late.length) {
+      const m = lateEmail(late, due.site ?? null);
       const r = await sendEmail(due.email, m.subject, m.html);
-      if (r.ok) await rpc('hano_mail_sent', { p_dates: [], p_alert_ids: due.alerts.map((a) => a.id), p_recipient: due.email, p_count: 0 });
-      out.alerts = { ...r, count: due.alerts.length };
+      if (r.ok) await rpc('hano_mail_sent', { p_dates: [], p_alert_ids: late.map((a) => a.id), p_recipient: due.email, p_count: 0 });
+      out.late = { ...r, count: late.length };
+    }
+
+    if (other.length) {
+      const m = alertsEmail(other, due.site ?? null);
+      const r = await sendEmail(due.email, m.subject, m.html);
+      if (r.ok) await rpc('hano_mail_sent', { p_dates: [], p_alert_ids: other.map((a) => a.id), p_recipient: due.email, p_count: 0 });
+      out.alerts = { ...r, count: other.length };
     }
     return json({ ok: true, ...out });
   } catch (e) {
