@@ -35,12 +35,21 @@ export function faceWord() {
   return 'fingerprint';
 }
 
-// A phone or computer that can check a face or fingerprint itself.
+// Phones and tablets only (5 December 2026). On a computer it showed up as
+// "Use Windows Hello to sign in", which the salon did not want there; a
+// computer stays signed in through a refresh instead (see schedule.js).
+function isPhoneOrTablet() {
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+// A phone that can check a face or fingerprint itself.
 let supportedP = null;
 export function faceUnlockSupported() {
   if (!supportedP) {
     supportedP = (async () => {
       try {
+        if (!isPhoneOrTablet()) return false;
         if (!window.isSecureContext || !window.PublicKeyCredential || !crypto.subtle) return false;
         if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return false;
         // Newer browsers say up front whether they can do the PRF part; one

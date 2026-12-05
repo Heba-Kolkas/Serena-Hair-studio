@@ -27,7 +27,7 @@ import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '
 import {
   faceWord, faceUnlockSupported, hasFaceUnlock, faceUnlockStaffId, forgetFaceUnlock,
   setUpFaceUnlock, finishFaceUnlock, readFaceUnlock,
-} from '/js/face-unlock.js?v=2';
+} from '/js/face-unlock.js?v=3';
 
 const PIN_KEY = 'ss_staff_pin';
 const IDENTITY_KEY = 'ss_staff_identity';
@@ -101,12 +101,6 @@ const FALLBACK_STAFF = [
   { id: 'staff-hassan', name: 'Hassan K.', allow_overlap_booking: true, allow_manual_overlap: true },
   { id: 'staff-kani', name: 'Kani M.', allow_overlap_booking: false, allow_manual_overlap: true },
 ];
-// Hassan's Balayage overlap pairing (mirrors book_appointment/booking.js): an
-// 11:00 or 15:00 Balayage always visually reserves the paired 13:00/17:00
-// half-slot for a second client, even before anyone's actually booked it —
-// not just once a real overlapping booking exists.
-const OVERLAP_ANCHORS = { 660: 780, 900: 1020 };
-const BALAYAGE_DURATION = 240;
 const FALLBACK_SERVICES = [
   { id: 'svc-balayage', name: 'Balayage / Highlights', category: 'Balayage & Highlights', color: '#C9A96E' },
   { id: 'svc-allover', name: 'All-Over Color', category: 'Color', color: '#D68C3E' },
@@ -290,6 +284,34 @@ let currentPin = null;
 let signInPin = null;
 let signedInByFace = false;
 let isOwnerMode = false;
+
+// ── STAYS SIGNED IN THROUGH A REFRESH ── (5 December 2026)
+// The PIN in use is kept for this browser tab only (sessionStorage): a refresh
+// goes straight back in - into the Owner part too, if it was open - while
+// closing the tab or the browser, or Switch PIN, asks for it again. It used
+// to sit in localStorage for good, so anyone picking the device up days later
+// walked straight in (see PIN_KEY at the end of this file). A tab that is
+// still open is signed in anyway, so keeping it there gives nothing away.
+const SESSION_KEY = 'ss_panel_session';
+function savePanelSession() {
+  if (!currentPin) return;
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ pin: currentPin, signin: signInPin || currentPin }));
+  } catch (e) { /* private browsing: asked after a refresh, as before */ }
+}
+function clearPanelSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* nothing kept */ }
+}
+function readPanelSession() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+    return s && typeof s.pin === 'string' && s.pin ? s : null;
+  } catch (e) { return null; }
+}
+const savedPanelSession = readPanelSession();
+// Came back in through a refresh: nothing that belongs to typing the PIN
+// (saving it behind Face ID) happens again.
+let resumedVisit = false;
 let currentActorStaffId = localStorage.getItem(IDENTITY_KEY) || null;
 let currentServices = FALLBACK_SERVICES;
 let currentStaff = FALLBACK_STAFF;
@@ -806,17 +828,21 @@ function renderPills() {
   });
 }
 
-// ── OVERLAP-AWARE COLUMN LAYOUT ──
-// Groups blocks that overlap in time into clusters and splits each cluster's
-// width evenly. For an overlap-eligible stylist, a Balayage anchor booking
-// (11:00/15:00) always reserves its paired half-slot (13:00/17:00) — a
-// phantom entry forces the 50/50 split even when no second client has
-// actually booked that pairing yet; phantoms are filtered out before render.
-// `allowOverlap` reserves the paired half-slot beside an online-overlap
-// stylist's four-hour colour, so the lane is visibly held open before anyone
-// books it. `splitOverlaps` is the separate question of whether genuinely
-// overlapping bookings sit side by side — true for everyone now, since any
-// stylist can be double-booked by hand, and stacking them would hide one.
+// ── TWO LANES PER STYLIST ── (5 December 2026)
+// A stylist who takes two clients at once (Hassan, Kani) has two lanes all
+// day, and every appointment fills exactly one of them - the same width, on
+// the same lines, from morning to evening.
+//
+// It used to split each run of overlapping appointments on its own, and
+// counted an empty "held" half-slot beside a four-hour colour as a client. So
+// a 15:00 colour with a client at 17:30 (not the held 17:00) came out in
+// thirds while the morning was in halves, and nothing lined up. The second
+// lane is always drawn now, so nothing needs holding open to be seen.
+//
+// A third lane appears only on a day when three appointments really run at
+// once (a consultation tucked in, say), and then for the whole column, so it
+// still lines up.
+//
 // 13:00 and 17:00 - the two times a second client is taken alongside a
 // four-hour colour. Always drawn in the right-hand lane, so a day reads the
 // same way every time: the long appointment on the left, the one fitted
@@ -847,66 +873,38 @@ function isSecondLane(b, startMin, staff) {
   return /consultation|konsultasjon/i.test(b.service_name || '');
 }
 
-function layoutBlocks(bookings, allowOverlap, splitOverlaps, minLanes, staff) {
-  const entries = bookings.map((b) => ({ b, startMin: timeToMinutes(b.start_time), endMin: timeToMinutes(b.end_time) }));
-  if (allowOverlap) {
-    bookings.forEach((b) => {
-      const startMin = timeToMinutes(b.start_time);
-      const endMin = timeToMinutes(b.end_time);
-      if (endMin - startMin !== BALAYAGE_DURATION || OVERLAP_ANCHORS[startMin] == null) return;
-      const pairedStart = OVERLAP_ANCHORS[startMin];
-      const hasPair = entries.some((e) => e.b !== b && e.startMin === pairedStart);
-      if (!hasPair) entries.push({ b: null, startMin: pairedStart, endMin: pairedStart + 60 });
-    });
-  }
-  entries.sort((a, b) => a.startMin - b.startMin);
-  const clusters = [];
-  let current = [];
-  let clusterEnd = -Infinity;
-  for (const e of entries) {
-    if (current.length && e.startMin >= clusterEnd) { clusters.push(current); current = []; clusterEnd = -Infinity; }
-    current.push(e);
-    clusterEnd = Math.max(clusterEnd, e.endMin);
-  }
-  if (current.length) clusters.push(current);
-  const positioned = [];
-  clusters.forEach((cluster) => {
-    // minLanes holds a second lane open for stylists who may be double-booked
-    // by hand, whether or not anything overlaps yet. Without it their column
-    // renders one block at full width and there's nowhere visible to drop a
-    // second appointment — the room has to be on screen before it's used.
-    const packed = (splitOverlaps || allowOverlap) ? cluster.length : 1;
-    // A 13:00 or 17:00 booking is the second client of the day's pairing, so
-    // its column always has two lanes even when nothing else is in the
-    // cluster - otherwise it would sit full width in the first lane and read
-    // as the day's only appointment.
-    const hasPaired = cluster.some((e) => e.b && isSecondLane(e.b, e.startMin, staff));
-    const n = Math.max(packed, minLanes || 1, hasPaired ? 2 : 1);
+/** Every booking in one lane of the column, all lanes the same width.
+ *  minLanes: 2 for a stylist who takes two clients at once, else 1. */
+function layoutBlocks(bookings, minLanes, staff) {
+  const entries = bookings
+    .map((b) => ({ b, startMin: timeToMinutes(b.start_time), endMin: timeToMinutes(b.end_time) }))
+    // Earliest first; of two starting together, the longer takes the left.
+    .sort((a, b) => a.startMin - b.startMin || (b.endMin - b.startMin) - (a.endMin - a.startMin));
 
-    // Those two times are Hassan's second chair: they run alongside an 11:00
-    // or 15:00 colour rather than instead of it. Pinning them right keeps the
-    // day readable at a glance - colour on the left, the client fitted around
-    // it on the right - and stops the pairing swapping sides depending on
-    // which happened to be booked first.
-    const taken = new Set();
-    cluster.forEach((e) => {
-      if (!e.b || !isSecondLane(e.b, e.startMin, staff)) return;
-      const lane = n - 1;
-      positioned.push({ ...e.b, widthPct: 100 / n, leftPct: (100 / n) * lane });
-      e.placed = true;
-      taken.add(lane);
-    });
+  // The most appointments running at the same moment. One ending at 15:00
+  // and the next starting at 15:00 are back to back, not at once.
+  const edges = [];
+  entries.forEach((e) => { edges.push([e.startMin, 1], [Math.max(e.endMin, e.startMin + 1), -1]); });
+  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let running = 0;
+  let most = 0;
+  edges.forEach(([, step]) => { running += step; most = Math.max(most, running); });
+  const lanes = Math.max(minLanes || 1, most, 1);
 
-    let next = 0;
-    cluster.forEach((e) => {
-      if (!e.b || e.placed) return;
-      while (taken.has(next) && next < n - 1) next += 1;
-      positioned.push({ ...e.b, widthPct: 100 / n, leftPct: (100 / n) * next });
-      taken.add(next);
-      next += 1;
-    });
+  // Each lane is free again once its last appointment has finished. Taken in
+  // order of start time there is always a free lane, since there are at
+  // least as many lanes as appointments at once.
+  const laneEnd = new Array(lanes).fill(-Infinity);
+  return entries.map((e) => {
+    const free = (l) => laneEnd[l] <= e.startMin;
+    // The 13:00 and 17:00 clients (and consultations) are Hassan's second
+    // chair: on the right, beside the colour, never swapping sides.
+    const wanted = lanes > 1 && isSecondLane(e.b, e.startMin, staff) ? 1 : 0;
+    let lane = free(wanted) ? wanted : laneEnd.findIndex((_, l) => free(l));
+    if (lane < 0) lane = laneEnd.indexOf(Math.min(...laneEnd));
+    laneEnd[lane] = Math.max(e.endMin, e.startMin + 1);
+    return { ...e.b, widthPct: 100 / lanes, leftPct: (100 / lanes) * lane };
   });
-  return positioned;
 }
 
 function computeGridRange(bookings) {
@@ -1027,6 +1025,13 @@ function isTestBooking(b) {
 }
 const TEST_TAG = '<span class="sched-test-tag">TEST</span>';
 
+/** The client's name one word at a time, so a narrow lane on a phone wraps
+ *  it between words ("Razia / Doulatshahi") and never inside one ("Sa / na /
+ *  z"). A word still too long for its lane ends in "…" (css/schedule.css). */
+function nameWordsHtml(name) {
+  return String(name || '').trim().split(/\s+/).map((w) => `<span class="nm">${escHtml(w)}</span>`).join(' ');
+}
+
 function blockHtml(b, gridStart) {
   const top = (timeToMinutes(b.start_time) - gridStart) * PX_PER_MIN;
   const height = Math.max((timeToMinutes(b.end_time) - timeToMinutes(b.start_time)) * PX_PER_MIN, 30);
@@ -1036,7 +1041,7 @@ function blockHtml(b, gridStart) {
   return `
     <div class="${blockClass(b)}" data-id="${b.id}" style="top:${top}px; height:${height}px; width:calc(${b.widthPct}% - 4px); left:calc(${b.leftPct}% + 2px); background:${bg}; border-left-color:${color};">
       ${statusBadgeHtml(b)}
-      <div class="sched-block-name">${noteDotHtml(b, height, narrow)}${isTestBooking(b) ? TEST_TAG : ''}${escHtml(b.customer_name)}</div>
+      <div class="sched-block-name">${noteDotHtml(b, height, narrow)}${isTestBooking(b) ? TEST_TAG : ''}${nameWordsHtml(b.customer_name)}</div>
       ${narrow ? '' : `<div class="sched-block-meta">${escHtml(b.service_name)}</div>`}
       <div class="sched-block-meta">${fmtTime(b.start_time)}</div>
       ${isPaid(b) && !narrow ? `<div class="sched-block-paid">${escHtml(money(b.amount_charged))}</div>` : ''}
@@ -1152,9 +1157,7 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
   // Hassan and Kani can both be double-booked by hand, so both columns keep
   // a second lane open. Anyone else gets full-width blocks.
   const minLanes = staff.allow_manual_overlap ? 2 : 1;
-  const positioned = layoutBlocks(
-    bookings, !!staff.allow_overlap_booking, true, minLanes, staff,
-  );
+  const positioned = layoutBlocks(bookings, minLanes, staff);
   // How many appointments this column can hold side by side. A stylist who
   // takes overlapping work has two lanes whether or not both are used today,
   // and with only one booking in it the column looks like a plain single
@@ -1165,7 +1168,7 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
     : minLanes;
   const off = offHoursHtml(staff, gridStart, gridEnd);
   return `
-    <div class="sched-col" data-staff="${staff.id}">
+    <div class="sched-col" data-staff="${staff.id}" data-lanes="${laneCount}">
       <div class="sched-col-header">${staff.name}</div>
       <div class="sched-col-body" data-lanes="${laneCount}" style="height:${gridHeight}px;">
         ${hourLinesHtml(gridStart, gridEnd)}
@@ -1419,6 +1422,7 @@ function openPopup(id) {
   // booking marked arrived yesterday and never completed still has to be
   // possible to settle, or the money is simply lost.
   const awaitingPayment = b.status === 'arrived';
+  const email = String(b.customer_email || '').trim();
   popupBody.innerHTML = `
     <div class="popup-name">${escHtml(b.customer_name)}${isTestBooking(b) ? ' ' + TEST_TAG : ''}</div>
     <div class="popup-meta">${escHtml(b.service_name)}${b.staff_name ? ' · ' + b.staff_name : ''}</div>
@@ -1434,7 +1438,13 @@ function openPopup(id) {
            <i class="fa-solid fa-hashtag"></i> ${escHtml(String(b.booking_ref).toUpperCase())}
          </button>`
       : ''}
-    ${b.customer_phone ? `<a class="popup-phone" href="tel:${escHtml(b.customer_phone)}"><i class="fa-solid fa-phone"></i> ${escHtml(b.customer_phone)}</a>` : '<div style="margin-bottom:1.25rem;"></div>'}
+    ${b.customer_phone ? `<a class="popup-phone${email ? ' popup-phone-tight' : ''}" href="tel:${escHtml(b.customer_phone)}"><i class="fa-solid fa-phone"></i> ${escHtml(b.customer_phone)}</a>` : ''}
+    ${email
+      // Her email under the number: the address every email from us goes to,
+      // so a typo is caught here before a reminder bounces.
+      ? `<a class="popup-email" href="mailto:${escHtml(email)}"><i class="fa-regular fa-envelope"></i> <span>${escHtml(email)}</span></a>`
+      : ''}
+    ${!b.customer_phone && !email ? '<div style="margin-bottom:1.25rem;"></div>' : ''}
     ${b.notes ? `<div class="popup-notes"><i class="fa-solid fa-note-sticky"></i> ${escHtml(b.notes)}</div>` : ''}
     <div id="popupClientNote"></div>
     ${canAct
@@ -3187,6 +3197,7 @@ ownerUnlockForm.addEventListener('submit', async (e) => {
 });
 function unlockOwnerWith(value) {
   currentPin = value;
+  savePanelSession();
   setOwnerMode(true);
   closeOwnerUnlock();
   openOwnerPanel(ownerTabAfterUnlock);
@@ -3339,7 +3350,7 @@ function offerFaceBar(slot, secret, opts, offKey) {
   });
 }
 function maybeOfferFace() {
-  if (!currentPin || !signInPin || signedInByFace) return;
+  if (!currentPin || !signInPin || signedInByFace || resumedVisit) return;
   autoTurnOnFace('signin', signInPin, faceSignInOpts(), FACE_AUTO_OFF_KEY);
 }
 
@@ -3420,8 +3431,9 @@ async function faceSignIn() {
 btnFaceSignIn.addEventListener('click', () => { faceSignIn(); });
 // Opening the page on a phone with it turned on: Face ID starts by itself, no
 // button to press. Only when the page opens - not after Switch PIN, which is
-// someone choosing to type a PIN.
-refreshFaceSignIn().then((on) => { if (on && !currentPin) faceSignIn(); });
+// someone choosing to type a PIN. Nor after a refresh: this tab is still
+// signed in, and goes straight back in without it.
+refreshFaceSignIn().then((on) => { if (on && !currentPin && !savedPanelSession) faceSignIn(); });
 
 // The Owner lock: Face ID for the Owner part, when turned on in Settings.
 async function refreshOwnerFace() {
@@ -3762,9 +3774,17 @@ async function renderOwnerServicesTab() {
     const name = document.getElementById('svcName').value.trim();
     const onConsultation = document.getElementById('svcOnConsultation').checked;
     const duration = parseInt(document.getElementById('svcDuration').value, 10);
-    const priceFrom = onConsultation ? null : parseFloat(document.getElementById('svcPriceFrom').value);
-    if (!name || !duration || (!onConsultation && !priceFrom)) {
-      statusEl.textContent = 'Name, duration, and a price (or "on consultation") are required.';
+    // 0 is a price: the free Consultation is 0 NOK. It used to be read as "no
+    // price", so that service could not be saved at all, not even unchanged.
+    // An empty box (or one the browser could not read as a number) is not.
+    const priceRaw = document.getElementById('svcPriceFrom').value.trim();
+    const priceFrom = onConsultation ? null : (priceRaw === '' ? NaN : Number(priceRaw));
+    const missing = [];
+    if (!name) missing.push('a name');
+    if (!(duration > 0)) missing.push('the duration in minutes');
+    if (!onConsultation && !(priceFrom >= 0)) missing.push('a price (0 if it is free), or tick "Price on consultation"');
+    if (missing.length) {
+      statusEl.textContent = `Still needed: ${missing.join(', ')}.`;
       statusEl.style.color = '#dc2626';
       return;
     }
@@ -5071,6 +5091,7 @@ async function renderOwnerSettingsTab() {
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
     // This session was opened with the old one; carry on with the new one.
     currentPin = val;
+    savePanelSession();
     document.getElementById('setOwnerPin').value = '';
     const hadFace = hasFaceUnlock('owner');
     forgetFaceUnlock('owner');
@@ -5202,6 +5223,7 @@ async function loadWindow(pin, dateFrom, dateTo) {
 // together and the chain collapses to roughly a single round trip.
 async function openSchedule(pin) {
   currentPin = pin;
+  savePanelSession();
   selectedDate = todayStr();
   pinScreen.style.display = 'none';
 
@@ -5504,6 +5526,8 @@ pinForm.addEventListener('submit', (e) => {
 
 btnSwitchPin.addEventListener('click', () => {
   localStorage.removeItem(IDENTITY_KEY);
+  clearPanelSession();
+  resumedVisit = false;
   currentPin = null;
   signInPin = null;
   signedInByFace = false;
@@ -5554,6 +5578,30 @@ setInterval(() => {
 // holding from before this fix, so re-opening the tool doesn't skip it.
 localStorage.removeItem(PIN_KEY);
 preloadPublic();
+
+// The PIN screen starts hidden (schedule.html), so a refresh in a tab that is
+// still signed in goes straight to the day - no flash of the boxes, and no
+// number pad popping up on a phone - while the kept PIN is checked once.
+async function resumePanelSession(s) {
+  pinBusy = true;
+  const { data, error } = await verifyStaffPin(s.pin).catch((e) => ({ error: e }));
+  if (currentPin) return;
+  if (!error && data === true) {
+    signInPin = s.signin || s.pin;
+    signedInByFace = false;
+    resumedVisit = true;
+    openSchedule(s.pin);
+    return;
+  }
+  // Changed since (or locked): forgotten, and typed like any first visit. No
+  // connection: kept, so the next refresh tries again.
+  const unreachable = !!error && /fetch|network|load failed/i.test(error.message || '');
+  if (!unreachable) clearPanelSession();
+  showGate();
+  if (error) showPinError(unreachable ? 'No connection - check the internet and try again.' : (error.message || 'Type the PIN.'));
+}
+if (savedPanelSession) resumePanelSession(savedPanelSession);
+else pinScreen.style.display = '';
 
 // ── EXTENSIONS ORDER LIST ──
 // Extensions are arranged with the client over Instagram (migration 0067):

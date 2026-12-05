@@ -826,12 +826,27 @@ body { background: var(--sched-bg); }
   font-weight: 600;
   color: var(--sched-text);
   /* Wraps to a second line instead of ellipsis-truncating — a narrow column
-     shouldn't hide who the client actually is. */
+     shouldn't hide who the client actually is. Only between words, though:
+     breaking inside them turned "Sanaz Falahatkar" into "Sa / na / z / Fal /
+     ah..." in a phone's half-width lane. Each word is its own box (.nm); one
+     longer than the whole lane ends in "…" rather than being chopped. */
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  word-break: normal;
   line-height: 1.2;
   padding-right: 1rem;
 }
+.sched-block-name .nm {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+}
+/* The room on the right is for the arrived / paid badge; without one, the
+   name may use it. */
+.sched-block:not(:has(.sched-block-badge)) .sched-block-name { padding-right: 0; }
 .sched-block-meta {
   font-size: 0.66rem;
   color: var(--sched-text-muted);
@@ -852,6 +867,14 @@ body { background: var(--sched-bg); }
   .sched-block { padding: 0.25rem 0.35rem; border-radius: 8px; }
   .sched-block-name { font-size: 0.68rem; }
   .sched-block-meta { font-size: 0.56rem; }
+}
+/* A stylist with two lanes (Hassan, Kani) gets a wider column on a phone, so
+   each lane holds an ordinary name - at 180px a lane fit about seven letters.
+   The grid already scrolls sideways there; a computer is wide enough and
+   keeps every column the same width. */
+@media (max-width: 700px) {
+  .sched-col[data-lanes="2"] { flex-basis: 250px; min-width: 250px; }
+  .sched-col[data-lanes="3"] { flex-basis: 330px; min-width: 330px; }
 }
 
 /* ── APPOINTMENT DETAIL POPUP ── */
@@ -897,6 +920,22 @@ body { background: var(--sched-bg); }
   margin: 0.5rem 0 1.25rem;
 }
 .popup-phone:hover { opacity: 0.8; }
+/* The email sits on its own line under the number. A long address wraps
+   instead of pushing the popup wider than a phone screen. */
+.popup-phone.popup-phone-tight { margin-bottom: 0.15rem; }
+.popup-email {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 0.82rem;
+  color: var(--sched-accent);
+  text-decoration: none;
+  margin: 0 0 1.25rem;
+}
+.popup-email span { overflow-wrap: anywhere; text-align: left; }
+.popup-email:hover { opacity: 0.8; }
 .popup-notes {
   display: flex;
   align-items: flex-start;

@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=53">
+    <link rel="stylesheet" href="/css/schedule.css?v=55">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -59,8 +59,9 @@
     </header>
 
     <main>
-        <!-- PIN GATE -->
-        <div id="pinScreen" class="pin-screen">
+        <!-- PIN GATE - hidden until the panel knows this tab is not still
+             signed in (a refresh goes straight back in, js/schedule.js). -->
+        <div id="pinScreen" class="pin-screen" style="display:none;">
             <form class="pin-card" id="pinForm" autocomplete="off" novalidate>
                 <h1>Enter Team PIN</h1>
                 <p>Ask the salon owner if you don't have it.</p>
@@ -664,7 +665,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=43"></script>
+    <script type="module" src="/js/schedule.js?v=45"></script>
 </body>
 
 </html>
