@@ -647,14 +647,15 @@
                 <!-- Both on by default, same as every other booking path.
                      Each can be unticked on its own: a client who booked in
                      the chair already knows, but may still want the reminder
-                     (0075). -->
+                     (0075). The reminder goes 26 hours before, so the
+                     client can still cancel for free when she reads it (0083). -->
                 <label class="block-allday-check">
                     <input type="checkbox" id="addBkNotify" checked />
                     Email a confirmation now
                 </label>
                 <label class="block-allday-check">
                     <input type="checkbox" id="addBkRemind" checked />
-                    Email a reminder the day before
+                    Email a reminder 26 hours before
                 </label>
 
                 <button type="button" id="btnSaveAddBooking" class="block-save-btn"><i class="fa-solid fa-check"></i> Save booking</button>
