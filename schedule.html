@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=58">
+    <link rel="stylesheet" href="/css/schedule.css?v=59">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -342,17 +342,36 @@
          takes the payment) and ticks each one off here. Anything that changes
          after it was ticked is flagged until it has been changed in Hano too. -->
     <div id="hanoModal" class="appt-popup-overlay" style="display:none;">
-        <div class="appt-popup ext-panel">
+        <div class="appt-popup ext-panel hano-panel">
             <button type="button" class="appt-popup-close" id="hanoClose" aria-label="Close">&times;</button>
             <h3 class="block-modal-title">Hano list</h3>
-            <div class="hano-daynav">
-                <button type="button" class="day-strip-nav-btn" id="hanoPrev" aria-label="Previous day"><i class="fa-solid fa-chevron-left"></i></button>
-                <div class="hano-daylabel" id="hanoDayLabel"></div>
-                <button type="button" class="day-strip-nav-btn" id="hanoNext" aria-label="Next day"><i class="fa-solid fa-chevron-right"></i></button>
+            <!-- Fixed in size: the days, the filters and the summary stay put,
+                 and only the list below them scrolls. -->
+            <div class="hano-top">
+                <div class="hano-strip-wrap">
+                    <button type="button" class="day-strip-nav-btn" id="hanoPrev" aria-label="Previous week"><i class="fa-solid fa-chevron-left"></i></button>
+                    <div class="hano-strip" id="hanoStrip" role="tablist" aria-label="Day"></div>
+                    <button type="button" class="day-strip-nav-btn" id="hanoNext" aria-label="Next week"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+                <div class="hano-toolbar">
+                    <div class="hano-seg" id="hanoFilter" role="group" aria-label="Show">
+                        <button type="button" data-f="todo">To do <span class="hano-seg-n"></span></button>
+                        <button type="button" data-f="done">In Hano <span class="hano-seg-n"></span></button>
+                        <button type="button" data-f="all">All <span class="hano-seg-n"></span></button>
+                    </div>
+                    <div class="hano-search-wrap">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input type="search" id="hanoSearch" class="hano-search" placeholder="Search" autocomplete="off" aria-label="Search this day by name, phone or email">
+                    </div>
+                </div>
+                <div class="hano-staffchips" id="hanoStaffChips" role="group" aria-label="Stylist"></div>
+                <p class="hano-summary" id="hanoSummary"></p>
+                <div id="hanoAttention" class="hano-attention" hidden></div>
             </div>
-            <p class="block-modal-sub" id="hanoSummary"></p>
-            <div id="hanoAttention" class="hano-attention" hidden></div>
-            <div id="hanoList" class="fees-list"></div>
+            <div id="hanoList" class="hano-list"></div>
+            <div class="hano-foot" id="hanoFoot" hidden>
+                <button type="button" class="owner-action-btn confirm" id="hanoAllAdded"><i class="fa-solid fa-check-double"></i> <span id="hanoAllAddedText">Mark all as added</span></button>
+            </div>
         </div>
     </div>
 
@@ -666,7 +685,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=50"></script>
+    <script type="module" src="/js/schedule.js?v=51"></script>
 </body>
 
 </html>

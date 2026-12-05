@@ -6482,6 +6482,53 @@ async function refreshHanoBadge() {
   setAlertWhy('hano', why.join(' · '));
 }
 
+// The list keeps every day it has fetched. Stepping between days then shows
+// at once instead of waiting a second or more for each one, and the days on
+// screen are fetched again quietly behind it so nothing goes stale.
+const hanoCache = new Map();     // iso -> rows
+const hanoLoading = new Map();   // iso -> pending fetch
+const HANO_STRIP_DAYS = 7;
+let hanoWeekStart = null;        // first day in the strip
+let hanoFilter = 'todo';         // todo | done | all
+let hanoStaff = 'all';           // a stylist's name, or 'all'
+let hanoQuery = '';
+
+const hanoIsOpen = () => document.getElementById('hanoModal').style.display === 'flex';
+// Still to do: not in Hano yet, or changed since it went in.
+const hanoIsTodo = (r) => (r.hano_added_at ? !!r.hano_changed_at : r.status !== 'cancelled');
+const hanoIsDone = (r) => !!r.hano_added_at && !r.hano_changed_at;
+
+function hanoLoad(iso, { force = false } = {}) {
+  if (!force && hanoLoading.has(iso)) return hanoLoading.get(iso);
+  const p = fetchHanoList({ pin: currentPin, date: iso }).then(({ data, error }) => {
+    if (hanoLoading.get(iso) === p) hanoLoading.delete(iso);
+    if (error) throw error;
+    hanoCache.set(iso, data || []);
+    return data || [];
+  }, (e) => { if (hanoLoading.get(iso) === p) hanoLoading.delete(iso); throw e; });
+  hanoLoading.set(iso, p);
+  return p;
+}
+
+// All the days of a week at once - they travel together, so the whole strip
+// costs about as long as one day did.
+function hanoLoadDays(fromIso, days, { force = false } = {}) {
+  const jobs = [];
+  for (let i = 0; i < days; i++) {
+    const iso = addDays(fromIso, i);
+    if (!force && hanoCache.has(iso)) continue;
+    jobs.push(hanoLoad(iso, { force })
+      .then(() => { if (!hanoIsOpen()) return; if (iso === hanoDate) renderHanoList(); else renderHanoStrip(); })
+      .catch((e) => {
+        if (hanoIsOpen() && iso === hanoDate && !hanoCache.has(iso)) {
+          document.getElementById('hanoList').innerHTML =
+            `<p class="req-mail-warn">Could not load this day: ${escHtml(e.message || String(e))}</p>`;
+        }
+      }));
+  }
+  return Promise.all(jobs);
+}
+
 function hanoDayLabel(iso) {
   const d = new Date(iso + 'T00:00:00');
   const tomorrow = addDays(todayStr(), 1);
@@ -6489,11 +6536,41 @@ function hanoDayLabel(iso) {
   return prefix + d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
+// One button per day: the number still to do, a tick once all of it is in
+// Hano, a dash when nothing is booked, a dot while it is still loading.
+function renderHanoStrip() {
+  const strip = document.getElementById('hanoStrip');
+  const today = todayStr();
+  let html = '';
+  for (let i = 0; i < HANO_STRIP_DAYS; i++) {
+    const iso = addDays(hanoWeekStart, i);
+    const d = new Date(iso + 'T00:00:00');
+    const rows = hanoCache.get(iso);
+    const booked = rows ? rows.filter((r) => r.status !== 'cancelled').length : 0;
+    const todo = rows ? rows.filter(hanoIsTodo).length : 0;
+    const weekend = d.getDay() === 0 || d.getDay() === 6;
+    const state = !rows ? 'is-loading' : todo ? 'has-todo' : booked ? 'all-done' : 'is-empty';
+    const badge = !rows ? '·' : todo ? String(todo) : booked ? '<i class="fa-solid fa-check"></i>' : '–';
+    const on = iso === hanoDate;
+    html += `<button type="button" class="hano-day ${state}${on ? ' is-on' : ''}${iso === today ? ' is-today' : ''}${weekend && !booked ? ' is-quiet' : ''}"
+        data-day="${iso}" role="tab" aria-selected="${on}"
+        title="${escHtml(hanoDayLabel(iso))}${rows ? ` - ${todo ? `${todo} to do` : booked ? 'all in Hano' : 'nothing booked'}` : ''}">
+      <span class="hano-day-name">${iso === today ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+      <span class="hano-day-num">${d.getDate()}</span>
+      <span class="hano-day-badge">${badge}</span>
+    </button>`;
+  }
+  strip.innerHTML = html;
+}
+
 const HANO_CHANGE_TEXT = {
   cancelled: 'Cancelled after it went into Hano - remove it there',
   moved: 'Moved after it went into Hano - change it there',
   edited: 'Changed after it went into Hano - update it there',
 };
+
+const hanoCopyBtn = (value, what) =>
+  `<button type="button" class="hano-copy" data-copy="${escHtml(value)}" aria-label="Copy ${what}" title="Copy ${what}"><i class="fa-regular fa-copy"></i></button>`;
 
 function hanoRowHtml(r) {
   const cancelled = r.status === 'cancelled';
@@ -6507,95 +6584,195 @@ function hanoRowHtml(r) {
     action = `<button type="button" class="owner-action-btn confirm" data-hano-on="${escHtml(r.id)}">Updated in Hano</button>`;
   } else if (added) {
     action = `<span class="hano-done"><i class="fa-solid fa-circle-check"></i> In Hano</span>
-              <button type="button" class="owner-action-btn" data-hano-off="${escHtml(r.id)}">Undo</button>`;
+              <button type="button" class="hano-undo" data-hano-off="${escHtml(r.id)}">Undo</button>`;
   } else {
     action = `<button type="button" class="owner-action-btn confirm" data-hano-on="${escHtml(r.id)}"><i class="fa-solid fa-check"></i> Added to Hano</button>`;
   }
-  return `<div class="${cls}">
-    <div class="hano-time">${fmtTime(r.start_time)}–${fmtTime(r.end_time)}</div>
+  const phone = r.customer_phone ? String(r.customer_phone) : '';
+  const email = r.customer_email ? String(r.customer_email) : '';
+  return `<div class="${cls}" data-id="${escHtml(r.id)}">
+    <div class="hano-time">${fmtTime(r.start_time)}<span class="hano-time-end">–${fmtTime(r.end_time)}</span></div>
     <div class="hano-main">
-      <div><strong class="hano-name">${escHtml(r.customer_name)}</strong></div>
-      ${r.customer_phone || r.customer_email ? `<div class="hano-contact">${[
-        r.customer_phone ? `<a href="tel:${escHtml(r.customer_phone)}">${escHtml(r.customer_phone)}</a>` : '',
-        r.customer_email ? `<a href="mailto:${escHtml(r.customer_email)}">${escHtml(r.customer_email)}</a>` : '',
-      ].filter(Boolean).join(' · ')}</div>` : ''}
-      <div class="owner-booking-meta">${escHtml(r.service_name)}${r.addons ? ' + ' + escHtml(r.addons) : ''}${
+      <div class="hano-line"><strong class="hano-name">${escHtml(r.customer_name)}</strong>${hanoCopyBtn(r.customer_name || '', 'name')}</div>
+      ${phone || email ? `<div class="hano-contact">${
+        phone ? `<span class="hano-field"><a href="tel:${escHtml(phone)}">${escHtml(phone)}</a>${hanoCopyBtn(phone, 'phone number')}</span>` : ''}${
+        email ? `<span class="hano-field"><a href="mailto:${escHtml(email)}">${escHtml(email)}</a>${hanoCopyBtn(email, 'email')}</span>` : ''}</div>` : ''}
+      <div class="hano-svc">${escHtml(r.service_name)}${r.addons ? ' + ' + escHtml(r.addons) : ''}${
         r.booking_ref ? ' · #' + escHtml(String(r.booking_ref).toUpperCase()) : ''}</div>
-      ${r.notes ? `<div class="owner-booking-meta"><em>${escHtml(r.notes)}</em></div>` : ''}
+      ${r.notes ? `<div class="hano-note">${escHtml(r.notes)}</div>` : ''}
       ${changed ? `<div class="hano-flag"><i class="fa-solid fa-triangle-exclamation"></i> ${HANO_CHANGE_TEXT[r.hano_change] || HANO_CHANGE_TEXT.edited}</div>` : ''}
     </div>
     <div class="hano-actions">${action}</div>
   </div>`;
 }
 
-async function renderHanoList() {
+function hanoMatches(r) {
+  if (hanoStaff !== 'all' && r.staff_name !== hanoStaff) return false;
+  const q = hanoQuery.trim().toLowerCase();
+  if (!q) return true;
+  const text = `${r.customer_name || ''} ${r.customer_email || ''} ${r.service_name || ''}`.toLowerCase();
+  if (text.includes(q)) return true;
+  const digits = q.replace(/\D/g, '');
+  return digits.length >= 3 && String(r.customer_phone || '').replace(/\D/g, '').includes(digits);
+}
+
+function renderHanoList() {
   const list = document.getElementById('hanoList');
   const summary = document.getElementById('hanoSummary');
   const attention = document.getElementById('hanoAttention');
-  document.getElementById('hanoDayLabel').textContent = hanoDayLabel(hanoDate);
-  list.innerHTML = '<p class="owner-booking-meta">Loading…</p>';
-  summary.textContent = '';
+  const foot = document.getElementById('hanoFoot');
+  renderHanoStrip();
 
-  const { data, error } = await fetchHanoList({ pin: currentPin, date: hanoDate });
-  if (error) {
-    list.innerHTML = `<p class="req-mail-warn">Could not load the list: ${escHtml(error.message)}</p>`;
+  const rows = hanoCache.get(hanoDate);
+  if (!rows) {
+    summary.innerHTML = `<strong>${escHtml(hanoDayLabel(hanoDate))}</strong>`;
+    list.innerHTML = '<div class="hano-skel"></div>'.repeat(4);
+    foot.hidden = true;
     return;
   }
-  const rows = data || [];
-  const toAdd = rows.filter((r) => r.status !== 'cancelled' && !r.hano_added_at).length;
-  const toUpdate = rows.filter((r) => r.hano_added_at && r.hano_changed_at).length;
-  if (!rows.length) {
-    summary.textContent = 'Nothing booked for this day - nothing to put into Hano.';
-  } else if (!toAdd && !toUpdate) {
-    summary.textContent = 'All in Hano. Nothing left to do for this day.';
-  } else {
-    summary.textContent = [
-      toAdd ? `${toAdd} to add to Hano` : '',
-      toUpdate ? `${toUpdate} to change in Hano` : '',
-    ].filter(Boolean).join(' · ');
-  }
 
-  // Changes on other days are easy to miss when stepping through one day at a
-  // time, so the total is said here too (the alert emails name each one).
-  const elsewhere = hanoNeedsUpdate - toUpdate;
+  const todo = rows.filter(hanoIsTodo);
+  const toAdd = todo.filter((r) => !r.hano_added_at).length;
+  const toChange = todo.length - toAdd;
+  const done = rows.filter(hanoIsDone).length;
+  summary.innerHTML = `<strong>${escHtml(hanoDayLabel(hanoDate))}</strong>${rows.length
+    ? ' · ' + [toAdd ? `${toAdd} to add` : '', toChange ? `${toChange} to change` : '', done ? `${done} in Hano` : '']
+        .filter(Boolean).join(' · ')
+    : ' · nothing booked'}`;
+
+  // Changes on days outside this week are easy to miss.
+  const elsewhere = hanoNeedsUpdate - [...hanoCache.entries()]
+    .filter(([iso]) => iso >= todayStr())
+    .reduce((n, [, rs]) => n + rs.filter((r) => r.hano_added_at && r.hano_changed_at).length, 0);
   attention.hidden = elsewhere <= 0;
   if (elsewhere > 0) {
-    attention.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${elsewhere} appointment${elsewhere === 1 ? '' : 's'} on other days changed after going into Hano. The "Update Hano" emails say which.`;
+    attention.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${elsewhere} appointment${elsewhere === 1 ? '' : 's'} further ahead changed after going into Hano - see the "Update Hano" emails.`;
   }
 
-  let html = '';
-  let lastStaff = null;
-  rows.forEach((r) => {
-    if (r.staff_name !== lastStaff) {
-      html += `<div class="hano-staff">${escHtml(r.staff_name)}</div>`;
-      lastStaff = r.staff_name;
-    }
-    html += hanoRowHtml(r);
-  });
-  list.innerHTML = html;
+  // The stylists booked that day, plus the one picked if she has none today.
+  const names = [...new Set(rows.map((r) => r.staff_name))];
+  if (hanoStaff !== 'all' && !names.includes(hanoStaff)) names.push(hanoStaff);
+  document.getElementById('hanoStaffChips').innerHTML = names.length > 1 || hanoStaff !== 'all'
+    ? ['all', ...names].map((n) => `<button type="button" class="hano-chip${n === hanoStaff ? ' is-on' : ''}" data-staff="${escHtml(n)}">${
+        n === 'all' ? 'Everyone' : escHtml(n)}</button>`).join('')
+    : '';
 
-  list.querySelectorAll('[data-hano-on], [data-hano-off]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const added = !!btn.dataset.hanoOn;
-      const id = btn.dataset.hanoOn || btn.dataset.hanoOff;
-      list.querySelectorAll('button').forEach((b) => (b.disabled = true));
-      const { error: err } = await setHano({ pin: currentPin, bookingId: id, added });
-      if (err) {
-        list.querySelectorAll('button').forEach((b) => (b.disabled = false));
-        summary.textContent = 'Could not save: ' + err.message;
-        return;
-      }
-      await refreshHanoBadge();
-      renderHanoList();
-    });
+  // The counts on the filter follow the stylist and the search.
+  const pool = rows.filter(hanoMatches);
+  const counts = { todo: pool.filter(hanoIsTodo).length, done: pool.filter(hanoIsDone).length, all: pool.length };
+  document.querySelectorAll('#hanoFilter [data-f]').forEach((b) => {
+    b.classList.toggle('is-on', b.dataset.f === hanoFilter);
+    b.setAttribute('aria-pressed', String(b.dataset.f === hanoFilter));
+    b.querySelector('.hano-seg-n').textContent = counts[b.dataset.f] || '';
   });
+
+  const shown = pool.filter((r) => (hanoFilter === 'todo' ? hanoIsTodo(r) : hanoFilter === 'done' ? hanoIsDone(r) : true));
+  list.classList.toggle('show-done-details', hanoFilter === 'done');
+
+  if (!shown.length) {
+    let msg;
+    if (!rows.length) msg = '<i class="fa-regular fa-calendar"></i><p>Nothing is booked this day.</p>';
+    else if (hanoQuery.trim()) msg = `<i class="fa-solid fa-magnifying-glass"></i><p>No one on this day matches “${escHtml(hanoQuery.trim())}”.</p>`;
+    else if (hanoFilter === 'todo') msg = `<i class="fa-solid fa-circle-check hano-empty-ok"></i><p>All done - everything${
+      hanoStaff !== 'all' ? ` for ${escHtml(hanoStaff)}` : ''} on this day is in Hano.</p><button type="button" class="owner-action-btn" data-show="all">Show all</button>`;
+    else msg = '<p>Nothing to show.</p>';
+    list.innerHTML = `<div class="hano-empty">${msg}</div>`;
+  } else {
+    let html = '';
+    let lastStaff = null;
+    shown.forEach((r) => {
+      if (hanoStaff === 'all' && r.staff_name !== lastStaff) {
+        html += `<div class="hano-staff">${escHtml(r.staff_name)}</div>`;
+        lastStaff = r.staff_name;
+      }
+      html += hanoRowHtml(r);
+    });
+    list.innerHTML = html;
+  }
+
+  // One tap for everything shown that is not in Hano yet.
+  const bulk = shown.filter((r) => !r.hano_added_at && r.status !== 'cancelled');
+  foot.hidden = bulk.length < 2;
+  document.getElementById('hanoAllAddedText').textContent = `Mark these ${bulk.length} as added to Hano`;
+}
+
+// Ticked on screen at once, saved behind; put back if the save fails.
+async function hanoSet(ids, added) {
+  const day = hanoDate;
+  const before = hanoCache.get(day) || [];
+  const now = new Date().toISOString();
+  hanoCache.set(day, before
+    // Taken out of Hano and cancelled: it has nothing left to do with Hano.
+    .filter((r) => !(ids.includes(r.id) && !added && r.status === 'cancelled'))
+    .map((r) => (ids.includes(r.id)
+      ? { ...r, hano_added_at: added ? now : null, hano_changed_at: null, hano_change: null }
+      : r)));
+  renderHanoList();
+
+  const errors = (await Promise.all(ids.map((id) =>
+    setHano({ pin: currentPin, bookingId: id, added }).then((res) => res.error, (e) => e)))).filter(Boolean);
+  if (errors.length) {
+    toast(`Could not save${ids.length > 1 ? ` ${errors.length} of ${ids.length}` : ''}: ${errors[0].message || errors[0]}`, 'bad');
+    try { await hanoLoad(day, { force: true }); } catch { hanoCache.set(day, before); }
+    if (hanoIsOpen()) renderHanoList();
+  }
+  await refreshHanoBadge();
+  if (hanoIsOpen()) renderHanoList();
+}
+
+async function hanoCopy(btn) {
+  const value = btn.dataset.copy || '';
+  let ok = false;
+  try { await navigator.clipboard.writeText(value); ok = true; } catch {
+    // No clipboard permission (an older tablet, or not https): copy the old way.
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+  }
+  if (!ok) { toast('Could not copy - press and hold the text to copy it instead', 'bad'); return; }
+  btn.classList.add('copied');
+  btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+  setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = '<i class="fa-regular fa-copy"></i>'; }, 1200);
+}
+
+function hanoGoTo(iso) {
+  hanoDate = iso;
+  if (iso < hanoWeekStart || iso >= addDays(hanoWeekStart, HANO_STRIP_DAYS)) {
+    // Keep the weekday's place: a week on, the same day is selected.
+    const shift = Math.floor((new Date(iso + 'T00:00:00') - new Date(hanoWeekStart + 'T00:00:00')) / 86400000 / HANO_STRIP_DAYS);
+    hanoWeekStart = addDays(hanoWeekStart, shift * HANO_STRIP_DAYS);
+    hanoLoadDays(hanoWeekStart, HANO_STRIP_DAYS);
+    hanoLoadDays(addDays(hanoWeekStart, HANO_STRIP_DAYS), HANO_STRIP_DAYS); // the week after, ready
+  }
+  document.getElementById('hanoList').scrollTop = 0;
+  renderHanoList();
 }
 
 async function openHanoModal() {
-  if (!hanoNextDates.length) await refreshHanoBadge();
-  hanoDate = hanoNextDates[0] || addDays(todayStr(), 1);
   document.getElementById('hanoModal').style.display = 'flex';
+  hanoQuery = '';
+  document.getElementById('hanoSearch').value = '';
+  if (!hanoNextDates.length) {
+    hanoDate = hanoDate || addDays(todayStr(), 2);
+    hanoWeekStart = todayStr();
+    renderHanoList();
+    await refreshHanoBadge();
+  }
+  // The day the list is due for (the day after tomorrow), in a week that
+  // starts today.
+  hanoDate = hanoNextDates[0] || addDays(todayStr(), 2);
+  hanoWeekStart = todayStr();
+  if (hanoDate >= addDays(hanoWeekStart, HANO_STRIP_DAYS)) hanoWeekStart = hanoDate;
   renderHanoList();
+  // What is already here shows straight away; the week is fetched again
+  // behind it, then the week after.
+  hanoLoadDays(hanoWeekStart, HANO_STRIP_DAYS, { force: true })
+    .then(() => hanoLoadDays(addDays(hanoWeekStart, HANO_STRIP_DAYS), HANO_STRIP_DAYS));
 }
 function closeHanoModal() { document.getElementById('hanoModal').style.display = 'none'; }
 
@@ -6604,8 +6781,55 @@ document.getElementById('hanoClose').addEventListener('click', closeHanoModal);
 document.getElementById('hanoModal').addEventListener('click', (e) => {
   if (e.target === document.getElementById('hanoModal')) closeHanoModal();
 });
-document.getElementById('hanoPrev').addEventListener('click', () => { hanoDate = addDays(hanoDate, -1); renderHanoList(); });
-document.getElementById('hanoNext').addEventListener('click', () => { hanoDate = addDays(hanoDate, 1); renderHanoList(); });
+document.getElementById('hanoPrev').addEventListener('click', () => hanoGoTo(addDays(hanoDate, -HANO_STRIP_DAYS)));
+document.getElementById('hanoNext').addEventListener('click', () => hanoGoTo(addDays(hanoDate, HANO_STRIP_DAYS)));
+document.getElementById('hanoStrip').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-day]');
+  if (b) hanoGoTo(b.dataset.day);
+});
+document.getElementById('hanoFilter').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]');
+  if (!b) return;
+  hanoFilter = b.dataset.f;
+  document.getElementById('hanoList').scrollTop = 0;
+  renderHanoList();
+});
+document.getElementById('hanoStaffChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-staff]');
+  if (!b) return;
+  hanoStaff = b.dataset.staff;
+  renderHanoList();
+});
+let hanoSearchTimer = null;
+document.getElementById('hanoSearch').addEventListener('input', (e) => {
+  clearTimeout(hanoSearchTimer);
+  hanoSearchTimer = setTimeout(() => { hanoQuery = e.target.value; renderHanoList(); }, 120);
+});
+document.getElementById('hanoList').addEventListener('click', (e) => {
+  const copy = e.target.closest('[data-copy]');
+  if (copy) { hanoCopy(copy); return; }
+  const show = e.target.closest('[data-show]');
+  if (show) { hanoFilter = show.dataset.show; renderHanoList(); return; }
+  const on = e.target.closest('[data-hano-on]');
+  if (on) { hanoSet([on.dataset.hanoOn], true); return; }
+  const off = e.target.closest('[data-hano-off]');
+  if (off) hanoSet([off.dataset.hanoOff], false);
+});
+document.getElementById('hanoAllAdded').addEventListener('click', () => {
+  const rows = (hanoCache.get(hanoDate) || []).filter(hanoMatches)
+    .filter((r) => (hanoFilter === 'todo' ? hanoIsTodo(r) : hanoFilter === 'done' ? hanoIsDone(r) : true))
+    .filter((r) => !r.hano_added_at && r.status !== 'cancelled');
+  if (!rows.length) return;
+  if (!window.confirm(`Mark these ${rows.length} appointments as added to Hano?`)) return;
+  hanoSet(rows.map((r) => r.id), true);
+});
+// Left and right arrows step through the days on a keyboard.
+document.addEventListener('keydown', (e) => {
+  if (!hanoIsOpen() || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); hanoGoTo(addDays(hanoDate, -1)); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); hanoGoTo(addDays(hanoDate, 1)); }
+  if (e.key === 'Escape') closeHanoModal();
+});
 
 // ── WORKING DAYS ──
 // For stylists who choose their own days (staff.works_by_date - Hadi). He is
