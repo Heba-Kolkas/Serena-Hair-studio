@@ -138,8 +138,9 @@ export const SALON = {
   vatRate: 25,
   address: 'Torshovgata 5H, 0476 Oslo',
   phone: '+47 45 39 76 31',
-  /** Plain digits for tel: links. */
-  phoneHref: '+4745397631',
+  /** The number is reached on WhatsApp, not by calling (the salon's choice,
+   *  2026-12-05): every mention of it in an email opens this. */
+  whatsappUrl: 'https://wa.me/4745397631',
   email: 'info@studioserena.no',
   site: 'studioserena.no',
   instagram: '@studioserena.hair',
@@ -411,7 +412,7 @@ ${HEAD}
                  colour, and the address usefully opens a map. -->
             <a href="https://maps.google.com/?q=${encodeURIComponent(SALON.address)}"
                style="color:${C.greige};text-decoration:none;">${esc(SALON.address)}</a><br />
-            <a href="tel:${esc(SALON.phoneHref)}" style="color:${C.greige};text-decoration:none;">${esc(SALON.phone)}</a>
+            <a href="${SALON.whatsappUrl}" style="color:${C.greige};text-decoration:none;">WhatsApp ${esc(SALON.phone)}</a>
           </div>
           <div class="ss-quiet" style="font-family:${SANS};font-size:10.5px;font-weight:300;line-height:1.7;color:${C.taupe};text-align:center;margin-top:14px;">${reply}</div>
         </td></tr>
@@ -443,6 +444,11 @@ const microLabel = (text: string) =>
  *  stay unstyled for long. */
 const igLink = () =>
   `<a href="${SALON.instagramUrl}" style="color:${C.taupe};text-decoration:underline;text-underline-offset:2px;font-weight:500;">${SALON.instagram}</a>`;
+
+/** The salon number, opening WhatsApp rather than the phone app. Same look
+ *  as igLink, for the same reason. */
+const waLink = () =>
+  `<a href="${SALON.whatsappUrl}" style="color:${C.taupe};text-decoration:underline;text-underline-offset:2px;font-weight:500;">${SALON.phone}</a>`;
 
 const p = (text: string) =>
   `<p style="font-family:${SANS};font-size:14.5px;font-weight:300;line-height:1.75;margin:0 0 16px;text-align:center;color:${C.espresso};">${text}</p>`;
@@ -652,8 +658,8 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? `Extensions krever konsultasjon og depositum før vi kan sette av tiden. Har du ikke hatt konsultasjon ennå, book en under - eller meld fra på Instagram ${igLink()}, vi vil veldig gjerne få deg inn.`
         : `Extensions need a consultation and a deposit before we can book your appointment. If you have not had yours yet, book one below - or message us on Instagram ${igLink()}. We would love to get you in.`)
       + smallPrint(lang === 'no'
-        ? `Du kan også ringe oss på ${SALON.phone}.`
-        : `You can also call us on ${SALON.phone}.`),
+        ? `Du kan også sende oss en melding på WhatsApp: ${waLink()}.`
+        : `You can also message us on WhatsApp: ${waLink()}.`),
       lang,
     ),
   }),
@@ -720,9 +726,9 @@ const EMAILS: Record<MessageKey, Builder> = {
       + detailBox(ctx, lang, true)
       + (ctx.reason ? p(esc(ctx.reason)) : '')
       + p(lang === 'no'
-        ? 'Ring oss, så finner vi en ny tid til deg så raskt vi kan. Vi setter deg fremst i køen.'
-        : 'Call us and we will find you a new time as soon as we can. We will put you at the front of the queue.')
-      + button(`tel:${SALON.phoneHref}`, lang === 'no' ? `Ring ${SALON.phone}` : `Call ${SALON.phone}`),
+        ? 'Send oss en melding på WhatsApp, så finner vi en ny tid til deg så raskt vi kan. Vi setter deg fremst i køen.'
+        : 'Message us on WhatsApp and we will find you a new time as soon as we can. We will put you at the front of the queue.')
+      + button(SALON.whatsappUrl, `WhatsApp ${SALON.phone}`),
       lang,
     ),
   }),
@@ -738,8 +744,8 @@ const EMAILS: Record<MessageKey, Builder> = {
       + detailBox(ctx, lang)
       + (ctx.manageUrl ? button(ctx.manageUrl, lang === 'no' ? 'Se eller avbestill timen' : 'View or cancel booking') : '')
       + smallPrint(lang === 'no'
-        ? `Kan du ikke komme, gi oss beskjed så snart som mulig - ${ctx.manageUrl ? 'med knappen over, ' : ''}på Instagram ${igLink()} eller på ${SALON.phone}.`
-        : `If you cannot make it, please let us know as soon as you can - ${ctx.manageUrl ? 'with the button above, ' : ''}on Instagram ${igLink()} or on ${SALON.phone}.`)
+        ? `Kan du ikke komme, gi oss beskjed så snart som mulig - ${ctx.manageUrl ? 'med knappen over, ' : ''}på Instagram ${igLink()} eller på WhatsApp ${waLink()}.`
+        : `If you cannot make it, please let us know as soon as you can - ${ctx.manageUrl ? 'with the button above, ' : ''}on Instagram ${igLink()} or on WhatsApp ${waLink()}.`)
       + cancellationTerms(ctx, lang),
       lang,
     ),
@@ -818,8 +824,8 @@ const EMAILS: Record<MessageKey, Builder> = {
            </div>`
         : '')
       + smallPrint(lang === 'no'
-        ? `Vil du booke en ny tid, er du hjertelig velkommen - ${SALON.site} eller ring ${SALON.phone}.`
-        : `You are very welcome to book again - ${SALON.site} or call ${SALON.phone}.`),
+        ? `Vil du booke en ny tid, er du hjertelig velkommen - ${SALON.site} eller send oss en melding på WhatsApp ${waLink()}.`
+        : `You are very welcome to book again - ${SALON.site} or message us on WhatsApp ${waLink()}.`),
       lang,
     ),
   }),
@@ -863,8 +869,8 @@ const EMAILS: Record<MessageKey, Builder> = {
             : `Easiest with <strong>Vipps to ${esc(ctx.vippsNumber)}</strong> - put <strong>${esc(String(ctx.bookingRef || ctx.invoiceNumber || '').toUpperCase())}</strong> in the message so we know it is you.`)
           : ''))
       + smallPrint(lang === 'no'
-        ? `Betal gjerne innen ${ctx.dueDays ?? 14} dager. Var det noe som kom i veien? Meld fra på Instagram ${igLink()} eller ring ${SALON.phone} - vi vil helst finne ut av det sammen.`
-        : `Please settle within ${ctx.dueDays ?? 14} days. Did something get in the way? Message us on Instagram ${igLink()} or call ${SALON.phone} - we would much rather sort it out together.`),
+        ? `Betal gjerne innen ${ctx.dueDays ?? 14} dager. Var det noe som kom i veien? Meld fra på Instagram ${igLink()} eller på WhatsApp ${waLink()} - vi vil helst finne ut av det sammen.`
+        : `Please settle within ${ctx.dueDays ?? 14} days. Did something get in the way? Message us on Instagram ${igLink()} or WhatsApp ${waLink()} - we would much rather sort it out together.`),
       lang,
     ),
   }),
@@ -964,8 +970,8 @@ const EMAILS: Record<MessageKey, Builder> = {
 
 const SMS: Record<MessageKey, (ctx: MessageContext, lang: Lang) => string | null> = {
   booking_confirmed: (c, l) => l === 'no'
-    ? `Studio Serena: timen din er bekreftet. ${c.serviceName}, ${shortDate(c, l)}, hos ${firstName(c.staffName)}. Ma du endre? Ring ${SALON.phone}.`
-    : `Studio Serena: your appointment is confirmed. ${c.serviceName}, ${shortDate(c, l)}, with ${firstName(c.staffName)}. Need to change? Call ${SALON.phone}.`,
+    ? `Studio Serena: timen din er bekreftet. ${c.serviceName}, ${shortDate(c, l)}, hos ${firstName(c.staffName)}. Ma du endre? WhatsApp ${SALON.phone}.`
+    : `Studio Serena: your appointment is confirmed. ${c.serviceName}, ${shortDate(c, l)}, with ${firstName(c.staffName)}. Need to change? WhatsApp ${SALON.phone}.`,
 
   // Email only. It is not urgent, and the two-day hold, the consultation and
   // the deposit all need more room than 160 characters to explain properly.
@@ -985,23 +991,23 @@ const SMS: Record<MessageKey, (ctx: MessageContext, lang: Lang) => string | null
   // is in the email, where there is room to say it properly. This is the nudge
   // that gets her to ring.
   request_rejected: (c, l) => l === 'no'
-    ? `Studio Serena: vi far dessverre ikke satt av tiden ${shortDate(c, l)}. Extensions krever gratis konsultasjon forst. Ring ${SALON.phone}, sa finner vi tid.`
-    : `Studio Serena: sorry, we could not hold your time on ${shortDate(c, l)}. Extensions need a free consultation first. Call ${SALON.phone} to book one.`,
+    ? `Studio Serena: vi far dessverre ikke satt av tiden ${shortDate(c, l)}. Extensions krever gratis konsultasjon forst. WhatsApp ${SALON.phone}, sa finner vi tid.`
+    : `Studio Serena: sorry, we could not hold your time on ${shortDate(c, l)}. Extensions need a free consultation first. WhatsApp ${SALON.phone} to book one.`,
 
   rescheduled: (c, l) => l === 'no'
-    ? `Studio Serena: timen din er flyttet til ${shortDate(c, l)}. Passer det ikke, ring ${SALON.phone}.`
-    : `Studio Serena: your appointment has moved to ${shortDate(c, l)}. If that does not suit, call ${SALON.phone}.`,
+    ? `Studio Serena: timen din er flyttet til ${shortDate(c, l)}. Passer det ikke, send WhatsApp til ${SALON.phone}.`
+    : `Studio Serena: your appointment has moved to ${shortDate(c, l)}. If that does not suit, WhatsApp us on ${SALON.phone}.`,
 
   // They just did it themselves; the email is the receipt.
   cancelled_by_client: () => null,
 
   cancelled_by_salon: (c, l) => l === 'no'
-    ? `Studio Serena: vi ma dessverre avlyse timen din ${shortDate(c, l)}. Vi er lei oss. Ring ${SALON.phone}, sa finner vi ny tid.`
-    : `Studio Serena: we are very sorry, we have to cancel your appointment on ${shortDate(c, l)}. Call ${SALON.phone} and we will find a new time.`,
+    ? `Studio Serena: vi ma dessverre avlyse timen din ${shortDate(c, l)}. Vi er lei oss. WhatsApp ${SALON.phone}, sa finner vi ny tid.`
+    : `Studio Serena: we are very sorry, we have to cancel your appointment on ${shortDate(c, l)}. WhatsApp ${SALON.phone} and we will find a new time.`,
 
   reminder: (c, l) => l === 'no'
-    ? `Studio Serena: vi ses i morgen kl. ${c.startTime} hos ${firstName(c.staffName)}. ${SALON.address}. Kan du ikke komme, ring ${SALON.phone}.`
-    : `Studio Serena: see you tomorrow at ${c.startTime} with ${firstName(c.staffName)}. ${SALON.address}. If you cannot make it, call ${SALON.phone}.`,
+    ? `Studio Serena: vi ses i morgen kl. ${c.startTime} hos ${firstName(c.staffName)}. ${SALON.address}. Kan du ikke komme, send WhatsApp til ${SALON.phone}.`
+    : `Studio Serena: see you tomorrow at ${c.startTime} with ${firstName(c.staffName)}. ${SALON.address}. If you cannot make it, WhatsApp us on ${SALON.phone}.`,
 
   // Joining is not urgent, and the nudge needs more room than an SMS has.
   waitlist_joined: () => null,
@@ -1099,8 +1105,8 @@ export function renderExtensionsArrivedEmail(
           ? 'Vi gleder oss til å se deg da.'
           : 'We cannot wait to see you then.')
         + smallPrint(lang === 'no'
-          ? `Spørsmål? Meld fra på Instagram ${igLink()} eller ring ${SALON.phone}.`
-          : `Any questions? Message us on Instagram ${igLink()} or call ${SALON.phone}.`),
+          ? `Spørsmål? Meld fra på Instagram ${igLink()} eller på WhatsApp ${waLink()}.`
+          : `Any questions? Message us on Instagram ${igLink()} or WhatsApp ${waLink()}.`),
         lang,
       ),
     };
@@ -1123,8 +1129,8 @@ export function renderExtensionsArrivedEmail(
         : 'Send us a message on Instagram and we will find a time that suits you and book your appointment.')
       + button(SALON.instagramUrl, lang === 'no' ? 'Send oss en melding' : 'Message us on Instagram')
       + smallPrint(lang === 'no'
-        ? `Spørsmål? Meld fra på Instagram ${igLink()} eller ring ${SALON.phone}.`
-        : `Any questions? Message us on Instagram ${igLink()} or call ${SALON.phone}.`),
+        ? `Spørsmål? Meld fra på Instagram ${igLink()} eller på WhatsApp ${waLink()}.`
+        : `Any questions? Message us on Instagram ${igLink()} or WhatsApp ${waLink()}.`),
       lang,
     ),
   };

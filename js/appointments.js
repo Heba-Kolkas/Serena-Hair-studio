@@ -19,7 +19,7 @@ import {
 } from '/js/supabase-client.js?v=80';
 
 const PHONE = '+47 45 39 76 31';
-const PHONE_HREF = 'tel:+4745397631';
+const PHONE_HREF = 'https://wa.me/4745397631';   // the number is reached on WhatsApp, not by calling
 const IG_URL = 'https://www.instagram.com/studioserena.hair';
 const PAST_SHOWN = 5; // earlier appointments shown before "Show all"
 
@@ -199,8 +199,8 @@ function upcomingCardHtml(b) {
         'Vil du ha en annen tid? Avbestill denne og bestill en ny, eller send oss en melding på Instagram.')}</p>`;
   } else if (isActive(b)) {
     footer += `<p class="appt-change">${t(
-      `To change or cancel it now, call us on <a href="${PHONE_HREF}">${PHONE}</a>.`,
-      `For å endre eller avbestille nå, ring oss på <a href="${PHONE_HREF}">${PHONE}</a>.`)}</p>`;
+      `To change or cancel it now, send us a WhatsApp message on <a href="${PHONE_HREF}" target="_blank" rel="noopener noreferrer">${PHONE}</a>.`,
+      `For å endre eller avbestille nå, send oss en WhatsApp-melding på <a href="${PHONE_HREF}" target="_blank" rel="noopener noreferrer">${PHONE}</a>.`)}</p>`;
   }
   if (cancelErrors[ref]) footer += `<p class="appt-error" role="alert">${esc(cancelErrors[ref])}</p>`;
 
@@ -245,8 +245,8 @@ function confirmHtml(b) {
       + t(`Your appointment is less than ${b.notice_hours} hours away, so under our cancellation policy ${fee} will be charged.`,
           `Timen din er om mindre enn ${b.notice_hours} timer, så etter avbestillingsreglene våre belastes ${fee}.`)
       + `<span class="appt-confirm-tip">${t(
-        `If something has come up, call us on <a href="${PHONE_HREF}">${PHONE}</a> first - we would much rather help.`,
-        `Har det skjedd noe, ring oss gjerne på <a href="${PHONE_HREF}">${PHONE}</a> først - vi hjelper deg heller.`)}</span>`;
+        `If something has come up, send us a WhatsApp message on <a href="${PHONE_HREF}" target="_blank" rel="noopener noreferrer">${PHONE}</a> first - we would much rather help.`,
+        `Har det skjedd noe, send oss gjerne en WhatsApp-melding på <a href="${PHONE_HREF}" target="_blank" rel="noopener noreferrer">${PHONE}</a> først - vi hjelper deg heller.`)}</span>`;
   }
   return `
     <div class="appt-confirm${b.is_late ? ' late' : ''}" role="alertdialog" aria-live="assertive">
@@ -317,8 +317,8 @@ function cancelMessage(m) {
   if (/does not work/i.test(msg)) {
     return t('This link does not work any more.', 'Denne lenken virker ikke lenger.');
   }
-  return t(`That did not work. Please try again, or call us on ${PHONE} and we will cancel it for you.`,
-    `Det gikk ikke. Prøv igjen, eller ring oss på ${PHONE}, så avbestiller vi for deg.`);
+  return t(`That did not work. Please try again, or send us a WhatsApp message on ${PHONE} and we will cancel it for you.`,
+    `Det gikk ikke. Prøv igjen, eller send oss en WhatsApp-melding på ${PHONE}, så avbestiller vi for deg.`);
 }
 
 // Before 0078 is in the database there is no list to ask for: the link's own

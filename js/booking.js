@@ -1056,17 +1056,17 @@ function isTaniyas(svc) {
 }
 
 // Extensions: what the hair is, how it works, and the way to start - a
-// message on Instagram, or a call.
+// message on Instagram, or on WhatsApp.
 const EXT_IG_COPY = {
   en: {
     lead: '<em>Extensions are arranged on Instagram.</em> Send us a message to set up your consultation, where we match your colour, order your hair and take a deposit. When your hair has arrived, send us a message on Instagram and we will book your appointment for you.',
     deposit: 'The deposit is non-refundable. It pays for hair ordered in your colour, which we cannot use for anyone else.',
-    call: 'Or call us on +47 45 39 76 31',
+    call: 'Or send us a WhatsApp message on +47 45 39 76 31',
   },
   no: {
     lead: '<em>Extensions avtales på Instagram.</em> Send oss en melding for å avtale konsultasjon, der vi matcher fargen din, bestiller håret og tar et depositum. Når håret har kommet, sender du oss en melding på Instagram, så booker vi timen for deg.',
     deposit: 'Depositumet refunderes ikke. Det betaler for hår bestilt i din farge, som vi ikke kan bruke til noen andre.',
-    call: 'Eller ring oss på +47 45 39 76 31',
+    call: 'Eller send oss en WhatsApp-melding på +47 45 39 76 31',
   },
 };
 function extensionsInstagramNotice(svc, label) {
@@ -1080,7 +1080,7 @@ function extensionsInstagramNotice(svc, label) {
       <p class="extensions-panel-lead">${c.lead}</p>
       <p class="extensions-panel-deposit">${c.deposit}</p>
       <a class="wizard-btn wizard-btn-next extensions-ig-btn" href="${svc.external_booking_url}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram"></i> ${label}</a>
-      <a class="extensions-panel-link" href="tel:+4745397631">${c.call}</a>
+      <a class="extensions-panel-link" href="https://wa.me/4745397631" target="_blank" rel="noopener noreferrer">${c.call}</a>
     </div>`;
   return el;
 }
@@ -2893,10 +2893,10 @@ function showMustCallNotice() {
     <div class="notice-pending" id="mustCallNotice">
       <strong>${no ? 'Denne timen booker vi sammen med deg' : 'Let us book this one with you'}</strong>
       <p>${no
-        ? 'Denne behandlingen tar flere timer, så vi setter den opp direkte med deg. Ring oss på '
-          + '<a href="tel:+4745397631">+47 45 39 76 31</a>, så finner vi en tid som passer.'
-        : 'This treatment takes several hours, so we arrange it with you directly. Give us a ring on '
-          + '<a href="tel:+4745397631">+47 45 39 76 31</a> and we will find a time that suits you.'}</p>
+        ? 'Denne behandlingen tar flere timer, så vi setter den opp direkte med deg. Send oss en WhatsApp-melding på '
+          + '<a href="https://wa.me/4745397631" target="_blank" rel="noopener noreferrer">+47 45 39 76 31</a>, så finner vi en tid som passer.'
+        : 'This treatment takes several hours, so we arrange it with you directly. Send us a WhatsApp message on '
+          + '<a href="https://wa.me/4745397631" target="_blank" rel="noopener noreferrer">+47 45 39 76 31</a> and we will find a time that suits you.'}</p>
     </div>`);
 }
 document.getElementById('confirmBtn').addEventListener('click', confirmBooking);

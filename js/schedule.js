@@ -1085,23 +1085,27 @@ function blockHtml(b, gridStart) {
   `;
 }
 function unavailBlockHtml(slot, gridStart) {
-  // From the opening hours, not a block anyone made (0077). Before opening
-  // and after an early close are a faint band; closed in the middle of the
-  // day, or all day, carries its reason like a block does.
+  // From the opening hours, not a block anyone made (0077). Every band now
+  // says what it is - before opening too, which used to be an unlabelled
+  // faint hatch that left the salon unsure whether the time was blocked
+  // (5 December 2026).
   if (slot.from_hours) {
     const a = Math.max(timeToMinutes(slot.start_time), gridStart);
     const b = timeToMinutes(slot.end_time);
     if (b <= a) return '';
-    const marked = slot.kind === 'break' || slot.kind === 'closed_day';
     const label = escHtml(slot.reason || 'Salon closed');
     return `<div class="sched-col-closed" style="top:${(a - gridStart) * PX_PER_MIN}px;height:${(b - a) * PX_PER_MIN}px;" title="${label}">${
-      marked && (b - a) * PX_PER_MIN >= 26 ? `<span class="sched-col-off-label"><i class="fa-solid fa-store-slash"></i> ${label}</span>` : ''}</div>`;
+      (b - a) * PX_PER_MIN >= 26 ? `<span class="sched-col-off-label"><i class="fa-solid fa-store-slash"></i> ${label}</span>` : ''}</div>`;
   }
   const top = (timeToMinutes(slot.start_time) - gridStart) * PX_PER_MIN;
   const height = Math.max((timeToMinutes(slot.end_time) - timeToMinutes(slot.start_time)) * PX_PER_MIN, 20);
   // The hatching alone said "something" - a reason, or at least "Blocked",
-  // says what, without opening the block-time screen to find out.
-  const label = slot.reason ? escHtml(slot.reason) : 'Blocked';
+  // says what, without opening the block-time screen to find out. The times
+  // are on it too, so where it starts and ends needs no counting of rows.
+  const from = fmtTime(slot.start_time);
+  const to = fmtTime(slot.end_time);
+  const when = from === '00:00' && to >= '23:00' ? 'all day' : `${from}–${to}`;
+  const label = slot.reason ? `${escHtml(slot.reason)} · ${when}` : `Blocked ${when}`;
   return `<div class="sched-block-unavailable" style="top:${top}px; height:${height}px; left:2px; right:2px;" title="${label}">${height >= 26 ? `<span class="sched-block-unavailable-label"><i class="fa-solid fa-ban"></i> ${label}</span>` : ''}</div>`;
 }
 
@@ -1184,7 +1188,14 @@ function offHoursHtml(staff, gridStart, gridEnd) {
   if (!day) return { html: band(gridStart, gridEnd, 'Not working'), wholeDay: true };
   const s = timeToMinutes(fmtTime(day.start_time));
   const e = timeToMinutes(fmtTime(day.end_time));
-  return { html: band(gridStart, s, '') + band(e, gridEnd, ''), wholeDay: false };
+  // Said in words, with the time (5 December 2026): the bare hatch above his
+  // first hour did not read as "can't be booked here".
+  const tall = (from, to) => (Math.min(to, gridEnd) - Math.max(from, gridStart)) * PX_PER_MIN >= 26;
+  return {
+    html: band(gridStart, s, tall(gridStart, s) ? `Not working until ${fmtTime(day.start_time)}` : '')
+      + band(e, gridEnd, tall(e, gridEnd) ? `Not working after ${fmtTime(day.end_time)}` : ''),
+    wholeDay: false,
+  };
 }
 
 function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
@@ -3167,6 +3178,92 @@ function setOwnerMode(on) {
   const icon = document.getElementById('ownerMenuIcon');
   if (icon) icon.className = isOwnerMode ? 'fa-solid fa-user-shield' : 'fa-solid fa-lock';
   if (!isOwnerMode && !SHARED_TABS.has(ownerActiveTab)) ownerActiveTab = 'bookings';
+  if (isOwnerMode) fetchOwnerAhead();
+  else { ownerKept.clear(); ownerAsked.clear(); }
+}
+
+// ── THE OWNER'S SECTIONS OPEN AT ONCE ── (5 December 2026)
+// Each section asked the database for its list only when it was clicked. On a
+// slow connection that is a second or two of "Loading…" - the browser first
+// asks the database whether it may ask (once an hour per address), then asks -
+// and Add-ons and Staff asked twice, one after the other. Now every list is
+// fetched together as soon as the Owner part opens, and kept: clicking a
+// section draws what was fetched straight away, while a fresh copy is asked
+// for quietly and drawn only if something changed, and never over an open
+// form. Redrawing after a save still waits for a fresh copy, as before.
+const OWNER_SOURCES = {
+  services: () => fetchAllServicesAdmin(currentPin),
+  addons: () => fetchAddonsAdmin(currentPin),
+  serviceAddons: () => fetchServiceAddonsAdmin(currentPin),
+  staffAdmin: () => fetchAllStaffAdmin(currentPin),
+  staffServices: () => fetchStaffServicesAdmin(currentPin),
+  horizon: () => fetchBookingHorizonDays(),
+};
+const OWNER_SOURCE_TAB = {
+  services: 'services', addons: 'addons', serviceAddons: 'addons',
+  staffAdmin: 'staff', staffServices: 'staff', horizon: 'settings',
+};
+const ownerKept = new Map();   // source -> { res, at }
+const ownerAsked = new Map();  // source -> { n, p }: the latest request
+let ownerAskCount = 0;
+// True only while switchOwnerTab starts a section: that draw may use what is
+// kept. A redraw after a save runs without it, so it always fetches.
+let ownerKeptOk = false;
+
+function askOwner(source, fresh) {
+  const last = ownerAsked.get(source);
+  if (last && !fresh) return last.p;
+  const n = ++ownerAskCount;
+  const pin = currentPin;
+  const p = Promise.resolve().then(OWNER_SOURCES[source]).catch((e) => ({ error: e })).then((res) => {
+    // Only the newest answer is kept: one that set off before a save and
+    // came back after it would bring the old list back.
+    if (ownerAsked.get(source)?.n === n) {
+      ownerAsked.delete(source);
+      if (res && !res.error && isOwnerMode && currentPin === pin) ownerKept.set(source, { res, at: Date.now() });
+    }
+    return res || { error: new Error('No answer') };
+  });
+  ownerAsked.set(source, { n, p });
+  return p;
+}
+
+/** A section's data: what is kept, if this draw may use it, else fetched. */
+function ownerData(source) {
+  if (!ownerKeptOk) return askOwner(source, true);
+  const kept = ownerKept.get(source);
+  if (!kept) return askOwner(source, false);  // shares a fetch already on its way
+  if (Date.now() - kept.at > 3000) {
+    askOwner(source, true).then((res) => {
+      if (res.error || JSON.stringify(res.data) === JSON.stringify(kept.res.data)) return;
+      const tab = OWNER_SOURCE_TAB[source];
+      if (ownerPanelModal.style.display === 'none' || ownerActiveTab !== tab || ownerFormBusy()) return;
+      drawOwnerTab(tab);
+    });
+  }
+  return Promise.resolve(kept.res);
+}
+
+/** Someone is typing in the section, or has its add/edit form open. */
+function ownerFormBusy() {
+  const a = document.activeElement;
+  if (a && ownerTabContent.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+  return [...ownerTabContent.querySelectorAll('.owner-form-card')].some((f) => !f.hidden);
+}
+
+function drawOwnerTab(tab) {
+  ownerKeptOk = true;
+  try { (OWNER_TAB_RENDERERS[tab] || (() => {}))(); } finally { ownerKeptOk = false; }
+}
+
+/** Everything the owner's sections show, asked for together. The sections
+ *  that load by date (bookings, activity, hours) are only warmed up: the
+ *  browser's "may I ask?" is done in advance, so their first load is one
+ *  trip instead of two. */
+function fetchOwnerAhead() {
+  if (!currentPin) return;
+  Object.keys(OWNER_SOURCES).forEach((s) => { if (!ownerKept.has(s)) askOwner(s, false); });
+  warmRpc('admin_get_bookings', 'admin_get_activity_log', 'admin_get_staff_hours_overrides', 'get_opening_hours');
 }
 
 /** Open the panel. With a section named, go straight into it; otherwise
@@ -3514,7 +3611,7 @@ function switchOwnerTab(tab) {
   ownerActiveTab = tab;
   ownerTabs.querySelectorAll('.owner-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   ownerTabContent.innerHTML = '<p class="owner-empty">Loading…</p>';
-  (OWNER_TAB_RENDERERS[tab] || (() => {}))();
+  drawOwnerTab(tab);
   const btn = ownerTabs.querySelector(`.owner-tab[data-tab="${tab}"]`);
   ownerPanelHeading.textContent = btn ? btn.textContent.trim() : 'Salon panel';
   ownerPanelEl.classList.add('owner-viewing');
@@ -3703,7 +3800,7 @@ function wireOwnerPillRow({ id, onChange }) {
 }
 
 async function renderOwnerServicesTab() {
-  const { data, error } = await fetchAllServicesAdmin(currentPin);
+  const { data, error } = await ownerData('services');
   const services = !error && data ? data : FALLBACK_SERVICES_ADMIN;
   ownerTabContent.innerHTML = `
     <button type="button" class="owner-add-btn" id="btnNewService"><i class="fa-solid fa-plus"></i> Add a service</button>
@@ -4078,10 +4175,10 @@ async function renderOwnerExportTab() {
 // price here only affects FUTURE bookings — booking_addons keeps its own
 // name/price snapshot, so past takings never move under the owner's feet.
 async function renderOwnerAddonsTab() {
-  const { data, error } = await fetchAddonsAdmin(currentPin);
+  // Both asked at once (they were one after the other: two waits).
+  const [{ data, error }, { data: mapRes, error: mapError }] = await Promise.all([ownerData('addons'), ownerData('serviceAddons')]);
   const addons = !error && data ? data : FALLBACK_ADDONS_ADMIN;
   const servicesForAssignment = currentServices[0]?.duration_minutes != null ? currentServices : FALLBACK_SERVICES_ADMIN;
-  const { data: mapRes, error: mapError } = await fetchServiceAddonsAdmin(currentPin);
   const mapData = (!mapError && mapRes && mapRes.length) ? mapRes : FALLBACK_SERVICE_ADDONS_ADMIN;
   const addonServiceMap = {}; // addon_id -> Set(service_id)
   (mapData || []).forEach((row) => {
@@ -4235,10 +4332,10 @@ async function renderOwnerAddonsTab() {
 }
 
 async function renderOwnerStaffTab() {
-  const { data, error } = await fetchAllStaffAdmin(currentPin);
+  // Both asked at once (they were one after the other: two waits).
+  const [{ data, error }, { data: assignData, error: assignError }] = await Promise.all([ownerData('staffAdmin'), ownerData('staffServices')]);
   const staffList = !error && data ? data : FALLBACK_STAFF_ADMIN;
   const servicesForAssignment = currentServices[0]?.duration_minutes != null ? currentServices : FALLBACK_SERVICES_ADMIN;
-  const { data: assignData, error: assignError } = await fetchStaffServicesAdmin(currentPin);
   const staffServiceMap = {}; // staff_id -> Set(service_id)
   (assignError || !assignData ? [] : assignData).forEach((row) => {
     if (!staffServiceMap[row.staff_id]) staffServiceMap[row.staff_id] = new Set();
@@ -5024,7 +5121,7 @@ async function renderOwnerSettingsTab() {
   // not a placeholder the owner might save back unchanged.
   let horizon = 60;
   try {
-    const { data, error } = await fetchBookingHorizonDays();
+    const { data, error } = await ownerData('horizon');
     if (!error && Number(data) > 0) horizon = Number(data);
   } catch (e) { /* keep the default */ }
 
@@ -5099,6 +5196,8 @@ async function renderOwnerSettingsTab() {
     statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--sched-text-muted)';
     const { error } = await setBookingHorizonAdmin({ pin: currentPin, days });
     if (error) { statusEl.textContent = 'Error: ' + error.message; statusEl.style.color = '#dc2626'; return; }
+    // The next visit to Settings shows the new number, not the kept one.
+    ownerKept.set('horizon', { res: { data: days, error: null }, at: Date.now() });
     const until = new Date();
     until.setDate(until.getDate() + days);
     statusEl.textContent = `✓ Saved - clients can now book up to ${until.toLocaleDateString('en-US', { day: 'numeric', month: 'long' })}, moving forward a day at a time.`;
