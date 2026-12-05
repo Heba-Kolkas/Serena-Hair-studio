@@ -23,7 +23,8 @@ const EMAIL_FROM = Deno.env.get('BOOKING_FROM') ?? 'Studio Serena <bookings@stud
 
 type Row = {
   date: string; start: string; end: string; staff: string; client: string;
-  phone: string | null; service: string; addons: string | null; notes: string | null; ref: string | null;
+  phone: string | null; client_email?: string | null; service: string; addons: string | null;
+  notes: string | null; ref: string | null;
 };
 type Alert = { id: string; kind: 'new' | 'moved' | 'cancelled' | 'edited' | 'late_cancelled'; date: string; detail: string };
 type Due = {
@@ -125,7 +126,11 @@ function digestEmail(d: { dates: string[]; rows: Row[] }, site: string | null, t
       body += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 6px;">
         <tr><td style="width:96px;vertical-align:top;font-weight:600;white-space:nowrap;">${esc(r.start)}–${esc(r.end)}</td>
         <td style="vertical-align:top;">
-          <div><strong>${esc(r.client)}</strong>${r.phone ? ` · <a href="tel:${esc(r.phone)}" style="color:${C.ink};">${esc(r.phone)}</a>` : ''}</div>
+          <div><strong>${esc(r.client)}</strong></div>
+          ${r.phone || r.client_email ? `<div>${[
+            r.phone ? `<a href="tel:${esc(r.phone)}" style="color:${C.ink};">${esc(r.phone)}</a>` : '',
+            r.client_email ? `<a href="mailto:${esc(r.client_email)}" style="color:${C.ink};">${esc(r.client_email)}</a>` : '',
+          ].filter(Boolean).join(' · ')}</div>` : ''}
           <div style="color:${C.soft};">${esc(r.service)}${r.addons ? ` + ${esc(r.addons)}` : ''}${r.ref ? ` · #${esc(r.ref)}` : ''}</div>
           ${r.notes ? `<div style="color:${C.soft};font-style:italic;">Note: ${esc(r.notes)}</div>` : ''}
         </td></tr></table>`;

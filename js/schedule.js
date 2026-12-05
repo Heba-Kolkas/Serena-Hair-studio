@@ -6514,8 +6514,11 @@ function hanoRowHtml(r) {
   return `<div class="${cls}">
     <div class="hano-time">${fmtTime(r.start_time)}–${fmtTime(r.end_time)}</div>
     <div class="hano-main">
-      <div><strong class="hano-name">${escHtml(r.customer_name)}</strong>${r.customer_phone
-        ? ` · <a href="tel:${escHtml(r.customer_phone)}">${escHtml(r.customer_phone)}</a>` : ''}</div>
+      <div><strong class="hano-name">${escHtml(r.customer_name)}</strong></div>
+      ${r.customer_phone || r.customer_email ? `<div class="hano-contact">${[
+        r.customer_phone ? `<a href="tel:${escHtml(r.customer_phone)}">${escHtml(r.customer_phone)}</a>` : '',
+        r.customer_email ? `<a href="mailto:${escHtml(r.customer_email)}">${escHtml(r.customer_email)}</a>` : '',
+      ].filter(Boolean).join(' · ')}</div>` : ''}
       <div class="owner-booking-meta">${escHtml(r.service_name)}${r.addons ? ' + ' + escHtml(r.addons) : ''}${
         r.booking_ref ? ' · #' + escHtml(String(r.booking_ref).toUpperCase()) : ''}</div>
       ${r.notes ? `<div class="owner-booking-meta"><em>${escHtml(r.notes)}</em></div>` : ''}

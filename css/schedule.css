@@ -2459,6 +2459,7 @@ body.is-moving #gridWrap { padding-bottom: 5rem; }
 .hano-row .hano-time { font-weight: 600; min-width: 5.6rem; font-variant-numeric: tabular-nums; }
 .hano-row .hano-main { flex: 1; min-width: 0; }
 .hano-row .hano-main a { color: inherit; }
+.hano-row .hano-contact { font-size: 0.9em; overflow-wrap: anywhere; margin-top: 1px; }
 .hano-row .hano-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
 .hano-row.is-added { background: #f6f8f6; }
 .hano-row.is-added .hano-time,
