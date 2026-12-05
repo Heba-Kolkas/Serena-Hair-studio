@@ -893,8 +893,8 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? 'Vil du booke neste gang med en gang, finner du oss på ' + SALON.site + '.'
         : 'To book your next visit, find us at ' + SALON.site + '.')
       + smallPrint(lang === 'no'
-        ? 'Er det noe du ikke er fornøyd med, si fra til oss - svar på denne e-posten eller ring. Vi vil gjerne vite det, og vi ordner opp.'
-        : `If there is anything you are not happy with, tell us - message us on Instagram ${igLink()} or call. We would genuinely rather know, and we will put it right.`),
+        ? `Er det noe du ikke er fornøyd med, si fra til oss - på Instagram ${igLink()} eller på WhatsApp ${waLink()}. Vi vil gjerne vite det, og vi ordner opp.`
+        : `If there is anything you are not happy with, tell us - message us on Instagram ${igLink()} or WhatsApp ${waLink()}. We would genuinely rather know, and we will put it right.`),
       lang,
     ),
   }),
