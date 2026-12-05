@@ -1198,6 +1198,32 @@ function offHoursHtml(staff, gridStart, gridEnd) {
   };
 }
 
+// ── NO 17:00 CLIENT AFTER A 13:00 COLOUR ── (5 December 2026, 0086)
+// A four-hour colour at 13:00 ends at 17:00 and he is finishing it then, so
+// the 17:00 client usually taken beside his 15:00 colour is not offered
+// online. Marked here in the second lane so nobody books it by habit; staff
+// can still add someone there by hand (the salon's choice).
+function closedSecondSlotHtml(staff, bookings, laneCount, gridStart) {
+  if (!staff.allow_overlap_booking || laneCount < 2) return '';
+  const SLOT = 17 * 60;
+  const span = (b) => [timeToMinutes(b.start_time), timeToMinutes(b.end_time)];
+  const isBridal = (b) => {
+    const svc = (currentServices || []).find((s) => s.name === b.service_name);
+    return svc ? ['Bridal', 'Special Occasions'].includes(svc.category) : /bridal|brude/i.test(b.service_name || '');
+  };
+  const live = bookings.filter((b) => b.status !== 'cancelled');
+  if (!live.some((b) => { const [s, e] = span(b); return s === 13 * 60 && e - s >= 240 && !isBridal(b); })) return '';
+  // Only when 17:00 would be a second client - something runs across it.
+  const across = live.map(span).filter(([s, e]) => s < SLOT && e > SLOT);
+  if (!across.length) return '';
+  const end = Math.max(...across.map(([, e]) => e));
+  // Someone already put there by hand: their appointment is the label.
+  if (live.some((b) => { const [s, e] = span(b); return s >= SLOT && s < end && e > s; })) return '';
+  const w = 100 / laneCount;
+  const label = 'No 17:00 client · colour at 13:00';
+  return `<div class="sched-block-unavailable" style="top:${(SLOT - gridStart) * PX_PER_MIN}px;height:${(end - SLOT) * PX_PER_MIN}px;left:calc(${w}% + 2px);right:auto;width:calc(${w}% - 4px);" title="${label}"><span class="sched-block-unavailable-label"><i class="fa-solid fa-ban"></i> ${label}</span></div>`;
+}
+
 function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
   const gridHeight = (gridEnd - gridStart) * PX_PER_MIN;
   // Hassan and Kani can both be double-booked by hand, so both columns keep
@@ -1221,6 +1247,7 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
         ${laneDividersHtml(laneCount)}
         ${off.html}
         ${blocked.map((s) => unavailBlockHtml(s, gridStart)).join('')}
+        ${closedSecondSlotHtml(staff, bookings, laneCount, gridStart)}
         ${!bookings.length && !blocked.some((s) => !s.from_hours || s.kind === 'closed_day') && !off.wholeDay ? '<div class="sched-col-empty">No appointments</div>' : ''}
         ${positioned.map((b) => blockHtml(b, gridStart)).join('')}
         ${nowLineHtml(gridStart, gridEnd)}

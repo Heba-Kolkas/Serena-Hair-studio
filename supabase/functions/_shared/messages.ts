@@ -887,11 +887,15 @@ const EMAILS: Record<MessageKey, Builder> = {
       + p(lang === 'no'
         ? `Takk for at du kom innom i dag - det var hyggelig å ha deg her. Vi håper du er fornøyd med håret ditt${ctx.staffName ? `, og ${esc(firstName(ctx.staffName))} sier takk for seg` : ''}.`
         : `Thank you for coming in today - it was lovely to have you. We hope you are happy with your hair${ctx.staffName ? `, and ${esc(firstName(ctx.staffName))} says thank you` : ''}.`)
-      + receiptBox(ctx, lang)
+      // Hano is the till, so the amount is usually not known here (0086): the
+      // receipt only shows when it is, rather than a "Paid" line with nothing.
+      + (typeof ctx.amountCharged === 'number' ? receiptBox(ctx, lang) : '')
       + (ctx.invoiceUrl ? button(ctx.invoiceUrl, lang === 'no' ? 'Last ned kvittering' : 'Download receipt') : '')
-      + p(lang === 'no'
-        ? 'Vil du booke neste gang med en gang, finner du oss på ' + SALON.site + '.'
-        : 'To book your next visit, find us at ' + SALON.site + '.')
+      + (ctx.bookUrl
+        ? button(ctx.bookUrl, lang === 'no' ? 'Book neste time' : 'Book your next visit')
+        : p(lang === 'no'
+          ? 'Vil du booke neste gang med en gang, finner du oss på ' + SALON.site + '.'
+          : 'To book your next visit, find us at ' + SALON.site + '.'))
       + smallPrint(lang === 'no'
         ? `Er det noe du ikke er fornøyd med, si fra til oss - på Instagram ${igLink()} eller på WhatsApp ${waLink()}. Vi vil gjerne vite det, og vi ordner opp.`
         : `If there is anything you are not happy with, tell us - message us on Instagram ${igLink()} or WhatsApp ${waLink()}. We would genuinely rather know, and we will put it right.`),

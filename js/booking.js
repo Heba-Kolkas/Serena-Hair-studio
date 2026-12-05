@@ -27,7 +27,7 @@ import {
   cachedCatalogue,
   catalogueChangedSince,
   requestTestCheck,
-} from '/js/booking-start.js?v=2';
+} from '/js/booking-start.js?v=3';
 
 // ── STYLISTS WHO CHOOSE THEIR OWN DAYS ── (staff.works_by_date, migration 0060)
 // Hadi does not work the salon's opening hours: he is bookable only on the
@@ -1671,6 +1671,10 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   if (!dayHours || dayHours.closed || !dayHours.open_time || !dayHours.close_time) {
     return { slots: [], reason: 'closed' };
   }
+  // Saturdays and Sundays are never booked online, for any stylist - even one
+  // who has opened a weekend day. Staff can still book them in the panel (the
+  // salon, 5 December 2026; book_appointment refuses them the same way).
+  if (weekday === 0 || weekday === 6) return { slots: [], reason: 'closed' };
 
   let open = parseTime(dayHours.open_time);
   const staffCloseOverride = getStaffCloseOverride(staff.id, weekday);
@@ -1923,13 +1927,30 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     && !isFourHourBooking(svc)
     && !BRIDAL_CATEGORIES.includes(svc.category);
 
+  // A four-hour colour at 13:00 finishes at 17:00, and he is at that chair
+  // then - so the 17:00 client he usually takes beside his 15:00 colour is
+  // not offered (the salon, 5 December 2026; book_appointment refuses it the
+  // same way, 0086). Bridal is not a colour and does not count.
+  const bridalServiceIds = new Set((state.services || [])
+    .filter((x) => BRIDAL_CATEGORIES.includes(x.category)).map((x) => String(x.id)));
+  const colourAt13 = (busy || []).some((b) => parseTime(b.start_time) === 13 * 60
+    && bookedIsFourHour(b) && !bridalServiceIds.has(String(b.service_id)));
+
+  // Online, Hassan's four-hour colours start at 11:00 or 15:00, never 13:00
+  // (the salon, 5 December 2026). His schedule already says so; this keeps it
+  // true whatever the schedule rows become. book_appointment refuses it too.
+  const noColourAt13 = !!staff.allow_overlap_booking && isFourHourBooking(svc)
+    && !BRIDAL_CATEGORIES.includes(svc.category);
+
   const slots = candidates.filter((t) => {
     if (isToday && t <= nowMins) return false;
+    if (noColourAt13 && t === 13 * 60) return false;
     if (splitAt != null && t < splitAt && (t + duration) > splitAt) return false;
     return !allRanges.some(([s, e]) => {
       if (!(t < e && (t + duration) > s)) return false; // no overlap, not a conflict anyway
       if (svc.consultationRule && s !== t) return false; // exempt - just can't share the exact start minute
-      if (overlapEligible && (e - s) === BALAYAGE_DURATION && OVERLAP_ANCHORS[s] === t) return false; // exempt pairing
+      if (overlapEligible && (e - s) === BALAYAGE_DURATION && OVERLAP_ANCHORS[s] === t
+        && !(t === 17 * 60 && colourAt13)) return false; // exempt pairing
       return true;
     });
   });

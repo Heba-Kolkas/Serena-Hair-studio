@@ -15,12 +15,12 @@ import {
   verifyTestPass,
 } from '/js/supabase-client.js?v=80';
 
-// Online booking paused (1 October 2026): clients are sent to Instagram or the
-// phone instead. This only hides the wizard - the database refuses the bookings
-// themselves (supabase/migrations/0058_pause_online_booking.sql). To reopen,
-// set this to false AND run the grant at the bottom of that file, or the page
-// comes back and every booking fails. js/booking.js reads it from here.
-export const ONLINE_BOOKING_PAUSED = true;
+// Online booking was paused from 1 October 2026 and reopened on 5 December
+// 2026, the day the salon left Hano's online booking. Setting this to true
+// only hides the wizard - to really pause, also revoke book_appointment and
+// join_waitlist from anon (0058); 0086 granted them back. js/booking.js reads
+// it from here.
+export const ONLINE_BOOKING_PAUSED = false;
 
 // The services, their add-ons, who does what, the fixed start times, the day
 // rules and the stylists, asked for together in one round. Each part fails on
