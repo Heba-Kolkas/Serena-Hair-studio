@@ -5,6 +5,9 @@
 //     (Hano then texts the reminder and takes the payment).
 //   * Alerts: when something on a list that has already gone out changes -
 //     a new booking, a cancellation, a move - so Hano can be updated too.
+//   * Email limit (0089): a warning when the booking system is close to
+//     Resend's daily or monthly limit, and the morning after, how many emails
+//     the limit stopped (email_limit_due decides; each goes once).
 //
 // Called every ten minutes by pg_cron (hano_mail_tick, migration 0061) with
 // the same x-outbox-key the message outbox uses. The database decides what is
@@ -87,17 +90,17 @@ function shortDay(iso: string) {
 
 const C = { ink: '#2b2420', soft: '#7a6e66', rule: '#e6dfd6', card: '#fdfaf5', back: '#f6f1ea', gold: '#a8875a' };
 
-function shell(title: string, body: string, site: string | null) {
+function shell(title: string, body: string, site: string | null, tag = 'Hano', button = 'Open the Hano list in the staff panel') {
   const panel = site ? `${site.replace(/\/$/, '')}/schedule.html` : null;
   return `<!doctype html><html><body style="margin:0;background:${C.back};font-family:Helvetica,Arial,sans-serif;color:${C.ink};">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.back};"><tr><td align="center" style="padding:24px 12px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:${C.card};border:1px solid ${C.rule};border-radius:14px;">
       <tr><td style="padding:22px 22px 6px;">
-        <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:${C.gold};">Studio Serena · Hano</div>
+        <div style="font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:${C.gold};">Studio Serena · ${esc(tag)}</div>
         <h1 style="margin:6px 0 0;font-size:20px;font-weight:600;">${esc(title)}</h1>
       </td></tr>
       <tr><td style="padding:8px 22px 22px;font-size:14px;line-height:1.5;">${body}
-        ${panel ? `<p style="margin:22px 0 0;"><a href="${esc(panel)}" style="display:inline-block;background:${C.ink};color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:13px;">Open the Hano list in the staff panel</a></p>` : ''}
+        ${panel ? `<p style="margin:22px 0 0;"><a href="${esc(panel)}" style="display:inline-block;background:${C.ink};color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:13px;">${esc(button)}</a></p>` : ''}
       </td></tr>
     </table>
     <div style="font-size:11px;color:${C.soft};margin-top:10px;">Sent by the booking system to the salon only.</div>
@@ -187,6 +190,64 @@ function alertsEmail(alerts: Alert[], site: string | null) {
   return { subject, html: shell(alerts.length === 1 ? 'Update Hano' : `Update Hano – ${alerts.length} changes`, body, site) };
 }
 
+// ── EMAIL LIMIT (0089) ──
+type LimitAlert = { key: string; kind: 'near_day' | 'near_month' | 'over'; used?: number; limit: number; stopped?: number; day?: string };
+type LimitDue = { to: string | null; alerts: LimitAlert[]; used_today: number; used_month: number; day_limit: number; month_limit: number };
+
+const UPGRADE = `To lift the limit, upgrade the Resend account to Pro (about $20 a month: 50,000 emails a month and no daily limit) at <a href="https://resend.com/settings/billing" style="color:${C.ink};">resend.com</a>.`;
+
+function osloTime(d: Date) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Oslo', hour: '2-digit', minute: '2-digit' }).format(d);
+}
+
+function limitEmail(a: LimitAlert, site: string | null) {
+  const n = (x: number | undefined) => (x ?? 0).toLocaleString('en-GB');
+  const now = new Date();
+  if (a.kind === 'near_day') {
+    const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+    return {
+      subject: `Email limit: ${n(a.used)} of ${n(a.limit)} emails sent today`,
+      html: shell("Close to today's email limit", `<p style="margin:0 0 10px;">The booking system has sent <strong>${n(a.used)}</strong> of the <strong>${n(a.limit)}</strong> emails it can send in a day on the free Resend plan.</p>
+        <p style="margin:0 0 10px;">If it reaches ${n(a.limit)}, nothing more goes out today – booking confirmations, reminders, Hano lists – until the count starts again at <strong>${osloTime(reset)}</strong> tonight. If that happens, you will get an email in the morning saying how many were not sent.</p>
+        <p style="margin:0;color:${C.soft};">${UPGRADE}</p>`, site, 'Emails', 'Open the staff panel'),
+    };
+  }
+  if (a.kind === 'near_month') {
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    return {
+      subject: `Email limit: ${n(a.used)} of ${n(a.limit)} emails sent this month`,
+      html: shell("Close to this month's email limit", `<p style="margin:0 0 10px;">The booking system has sent <strong>${n(a.used)}</strong> of the <strong>${n(a.limit)}</strong> emails it can send in a month on the free Resend plan.</p>
+        <p style="margin:0 0 10px;">If it reaches ${n(a.limit)}, no emails go out at all until <strong>1 ${MONTHS[next.getUTCMonth()]}</strong>.</p>
+        <p style="margin:0;color:${C.soft};">${UPGRADE}</p>`, site, 'Emails', 'Open the staff panel'),
+    };
+  }
+  const day = a.day ? longDay(a.day) : 'yesterday';
+  return {
+    subject: `${n(a.stopped)} email${a.stopped === 1 ? ' was' : 's were'} not sent – the email limit was reached (${a.day ? shortDay(a.day) : 'yesterday'})`,
+    html: shell('The email limit was reached', `<p style="margin:0 0 10px;">On <strong>${esc(day)}</strong> the booking system reached the limit of ${n(a.limit)} emails a day, and <strong>${n(a.stopped)}</strong> email${a.stopped === 1 ? '' : 's'} to clients could not be sent.</p>
+      <p style="margin:0 0 10px;">They show in the staff panel as <strong>"emails not sent"</strong> – check them there, and send or tell the clients another way if needed. Emails are going out again now.</p>
+      <p style="margin:0;color:${C.soft};">${UPGRADE}</p>`, site, 'Emails', 'Open the staff panel'),
+  };
+}
+
+// Never lets a problem here stop the Hano list or its alerts.
+async function emailLimit(site: string | null) {
+  try {
+    const lim: LimitDue = await rpc('email_limit_due');
+    if (!lim?.to || !lim.alerts?.length) return { used_today: lim?.used_today, used_month: lim?.used_month, sent: 0 };
+    const results = [];
+    for (const a of lim.alerts) {
+      const m = limitEmail(a, site);
+      const r = await sendEmail(lim.to, m.subject, m.html);
+      if (r.ok) await rpc('email_limit_alert_sent', { p_key: a.key });
+      results.push({ key: a.key, ...r });
+    }
+    return { used_today: lim.used_today, used_month: lim.used_month, results };
+  } catch (e) {
+    return { error: String((e as Error).message ?? e) };
+  }
+}
+
 // ── HANDLER ──
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
@@ -208,7 +269,8 @@ Deno.serve(async (req) => {
 
     const due: Due = await rpc('hano_mail_due');
     const out: Record<string, unknown> = {};
-    if (!due.email) return json({ ok: false, reason: 'No hano_email set' });
+    out.limit = await emailLimit(due.site ?? null);
+    if (!due.email) return json({ ok: false, reason: 'No hano_email set', ...out });
 
     if (due.digest) {
       const m = digestEmail(due.digest, due.site ?? null);
