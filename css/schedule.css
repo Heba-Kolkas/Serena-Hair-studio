@@ -690,10 +690,18 @@ body { background: var(--sched-bg); }
   box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 8px 24px rgba(20,20,30,0.06);
   padding: 0.5rem 0.5rem 0.5rem;
   overflow-x: auto;
+  /* Swiping on past Hassan's or Hadi's edge stops there (and see html,
+     body below). */
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 .sched-columns::-webkit-scrollbar { display: none; }
+/* Once the stylists are scrolled all the way to one side, the browser hands a
+   further sideways swipe to the page, and Chrome (Android, or a laptop's
+   touchpad) took that as "go back a page" - leaving the panel mid-day. This
+   stylesheet is the panel's alone, so the page itself refuses it. */
+html, body { overscroll-behavior-x: none; }
 /* Each column keeps a readable minimum width (grows to fill extra space on
    wide screens, same as before) - on a narrow phone with 3+ stylists this
    makes the whole grid scroll horizontally instead of squeezing names down

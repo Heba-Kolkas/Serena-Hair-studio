@@ -733,10 +733,19 @@ dayStripEl.addEventListener('scroll', () => {
 // reaching for a small button every time. Horizontal-intent only: a
 // mostly-vertical drag is scrolling the grid's time slots, not asking to
 // change day, so it's left alone.
+//
+// Nor when the stylists are wider than the screen (a phone showing everyone):
+// there a sideways swipe is how you reach Kani's and Hadi's columns, and it
+// used to change the day at the same time (5 December 2026). Then days change
+// from the strip above; with one stylist picked, the grid fits and the swipe
+// works again.
 let gridSwipeStartX = null;
 let gridSwipeStartY = null;
 gridWrap.addEventListener('touchstart', (e) => {
+  gridSwipeStartX = null;
   if (e.touches.length !== 1) return;
+  const cols = gridWrap.querySelector('.sched-columns');
+  if (cols && cols.scrollWidth > cols.clientWidth + 2) return;
   gridSwipeStartX = e.touches[0].clientX;
   gridSwipeStartY = e.touches[0].clientY;
 }, { passive: true });
@@ -749,6 +758,32 @@ gridWrap.addEventListener('touchend', (e) => {
   if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
   selectDate(addDays(selectedDate, dx < 0 ? 1 : -1), null);
 }, { passive: true });
+
+// ── NO "GO BACK A PAGE" FROM THE STYLISTS' EDGE ──
+// Scrolled all the way to Hassan (or Hadi), a further sideways swipe had
+// nothing left to scroll, and the browser took it as "go back a page" -
+// leaving the panel mid-day. That one swipe is held here instead. Only a
+// clearly sideways one, at the edge it is pushing against: up-and-down
+// scrolling of the day is never touched. (The CSS does the same for a
+// laptop's touchpad.)
+let edgeX = null;
+let edgeY = null;
+gridWrap.addEventListener('touchstart', (e) => {
+  edgeX = e.touches.length === 1 ? e.touches[0].clientX : null;
+  edgeY = e.touches.length === 1 ? e.touches[0].clientY : null;
+}, { passive: true });
+gridWrap.addEventListener('touchmove', (e) => {
+  if (edgeX == null || e.touches.length !== 1 || !e.cancelable) return;
+  const dx = e.touches[0].clientX - edgeX;
+  const dy = e.touches[0].clientY - edgeY;
+  // Too small to tell which way yet, or mostly up/down: leave it.
+  if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+  const cols = gridWrap.querySelector('.sched-columns');
+  if (!cols || cols.scrollWidth <= cols.clientWidth + 2) return;
+  const atLeft = cols.scrollLeft <= 0;
+  const atRight = cols.scrollLeft + cols.clientWidth >= cols.scrollWidth - 1;
+  if ((dx > 0 && atLeft) || (dx < 0 && atRight)) e.preventDefault();
+}, { passive: false });
 
 // ── STAFF FILTER PILLS ──
 function applyStaffFilter(value) {
