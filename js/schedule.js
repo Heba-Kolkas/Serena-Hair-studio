@@ -1506,7 +1506,7 @@ function openPopup(id) {
       : ''}
     ${canRemind(b)
       // One more reminder, whenever the salon wants - the automatic one still
-      // goes the day before. Same email, in her language, with her link.
+      // goes 26 hours before. Same email, in her language, with her link.
       ? (String(b.customer_email || '').trim()
         ? `<button type="button" class="popup-move-btn popup-remind-btn" id="popupRemind"><i class="fa-regular fa-envelope"></i> Email a reminder</button>
            <div class="popup-remind-status" id="popupRemindStatus" role="status"></div>`
@@ -6328,8 +6328,8 @@ document.getElementById('noShowSend').addEventListener('click', async () => {
 });
 
 // ── HANO LIST ──
-// This site is the diary and Hano is the till (decided 2 December 2026). The
-// day before, someone types the next day's appointments into Hano - Hano then
+// This site is the diary and Hano is the till (decided 2 December 2026). Two
+// days before, someone types the day's appointments into Hano - Hano then
 // texts the reminder and takes the payment - and ticks each one off here. One
 // that changes after it was ticked is flagged until it has been changed in
 // Hano too; a cancelled one stays until it has been removed there. The same

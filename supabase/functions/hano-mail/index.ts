@@ -1,8 +1,8 @@
 // hano-mail - the salon's own emails about Hano.
 //
-//   * The Hano list: at 16:00 on working days, every appointment from tomorrow
-//     up to the next open day, so someone can type them into Hano (Hano then
-//     texts the reminder and takes the payment).
+//   * The Hano list: at 16:00 every day, the appointments for the day after
+//     tomorrow (0085; hano_days_ahead), so someone can type them into Hano
+//     (Hano then texts the reminder and takes the payment).
 //   * Alerts: when something on a list that has already gone out changes -
 //     a new booking, a cancellation, a move - so Hano can be updated too.
 //

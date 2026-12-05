@@ -337,8 +337,8 @@
     </div>
 
     <!-- HANO LIST
-         This site is the diary; Hano is the till. The day before, someone types
-         the next day's appointments into Hano (Hano then texts the reminder and
+         This site is the diary; Hano is the till. Two days before, someone types
+         the day's appointments into Hano (Hano then texts the reminder and
          takes the payment) and ticks each one off here. Anything that changes
          after it was ticked is flagged until it has been changed in Hano too. -->
     <div id="hanoModal" class="appt-popup-overlay" style="display:none;">
@@ -649,14 +649,15 @@
                      Each can be unticked on its own: a client who booked in
                      the chair already knows, but may still want the reminder
                      (0075). The reminder goes 26 hours before, so the
-                     client can still cancel for free when she reads it (0083). -->
+                     client can still cancel for free when she reads it (0083);
+                     booked later than that, 3 hours before (0085). -->
                 <label class="block-allday-check">
                     <input type="checkbox" id="addBkNotify" checked />
                     Email a confirmation now
                 </label>
                 <label class="block-allday-check">
                     <input type="checkbox" id="addBkRemind" checked />
-                    Email a reminder 26 hours before
+                    Email a reminder 26 hours before (3 hours before if it is sooner)
                 </label>
 
                 <button type="button" id="btnSaveAddBooking" class="block-save-btn"><i class="fa-solid fa-check"></i> Save booking</button>

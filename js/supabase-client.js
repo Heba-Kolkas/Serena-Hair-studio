@@ -250,8 +250,9 @@ export async function hasUpcomingBooking(email, phone) {
 
 // The schedule tool's own booking entry. Same rules as the public one apart
 // from overlaps, which a stylist entering it by hand is allowed to create.
-// notify: the confirmation email. remind: the reminder the day before
-// (0075); left out, it follows notify, as it always did.
+// notify: the confirmation email. remind: the reminder 26 hours before, or 3
+// hours before when booked later (0083, 0085). Left out, it follows notify,
+// as it always did (0075).
 export async function staffBookAppointment({ pin, serviceId, staffId, date, startTime, name, email, phone, notes, addonIds, notify, remind }) {
   const confirmation = notify !== false;
   const reminder = remind === undefined ? confirmation : remind !== false;
@@ -725,7 +726,7 @@ export async function uploadOwnerImage({ folder, file }) {
 }
 
 // ── HANO LIST (migration 0061) ──
-// This site is the diary and Hano is the till: the day before, the next day's
+// This site is the diary and Hano is the till: two days before (0085), the day's
 // appointments are typed into Hano and ticked off here.
 export async function fetchHanoList({ pin, date }) {
   return supabase.rpc('staff_hano_list', { p_pin: pin, p_date: date });
