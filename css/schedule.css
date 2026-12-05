@@ -1910,6 +1910,32 @@ body.modal-open { overflow: hidden; }
    option, or the cell is widened to fit and the six columns stop being equal. */
 .addbk-grid select { max-width: 100%; }
 
+/* Add-ons: one button each, lit when chosen. */
+.addbk-grid > .block-field[hidden] { display: none; }
+.addbk-addons-hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--sched-text-muted); }
+.addbk-addons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.addbk-addon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 999px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.addbk-addon:hover { border-color: var(--sched-accent-strong); }
+.addbk-addon i { font-size: 0.7rem; color: var(--sched-text-muted); }
+.addbk-addon-price { font-size: 0.72rem; color: var(--sched-text-muted); }
+.addbk-addon.is-on { background: var(--sched-accent-strong); border-color: var(--sched-accent-strong); color: #fff; }
+.addbk-addon.is-on i,
+.addbk-addon.is-on .addbk-addon-price { color: rgba(255,255,255,0.8); }
+.addbk-addons-note { width: 100%; font-size: 0.75rem; color: var(--sched-text-muted); margin-top: 0.1rem; }
+
 /* The date button has to match the height of the inputs beside it - it is a
    field in the same row, not a button that happens to be nearby. */
 .addbk-grid .owner-date-pick-btn {

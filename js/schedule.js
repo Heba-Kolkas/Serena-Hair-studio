@@ -17,7 +17,7 @@ import {
   fetchBusinessHours, fetchStaffHoursOverrides, uploadOwnerImage,
   fetchStaffServicesAdmin, setStaffServicesAdmin,
   fetchStaffHoursOverridesAdmin, upsertStaffHoursOverrideAdmin, deleteStaffHoursOverrideAdmin,
-  fetchAddonsAdmin, upsertAddonAdmin, deleteAddonAdmin, fetchServiceAddonsAdmin, setAddonServicesAdmin,
+  fetchServiceAddons, fetchAddonsAdmin, upsertAddonAdmin, deleteAddonAdmin, fetchServiceAddonsAdmin, setAddonServicesAdmin,
   settleCancellationFee, fetchHanoList, setHano, fetchHanoStatus, completeBookingStaff,
   fetchWorkingDays, setWorkingDays, clearWorkingDays,
   fetchBookingChanges, forgetClient, warmRpc,
@@ -2993,9 +2993,101 @@ function checkAddBookingConflict() {
   const service = addBkServicesSource.find((s) => s.id === addBkService.value);
   if (!time || !service) return markConflictsIn(addBkAvailability, [], 0, 0, btnSaveAddBooking);
   const newStart = timeToMinutes(time);
-  const staff = currentStaff.find((s) => s.id === addBkStaff.value);
-  return markConflictsIn(addBkAvailability, addBkBusyRanges, newStart, newStart + service.duration_minutes, btnSaveAddBooking);
+  return markConflictsIn(addBkAvailability, addBkBusyRanges, newStart, newStart + addBkMinutes(service), btnSaveAddBooking);
 }
+// How long the booking will be, the way the database works it out: longer with
+// any add-on (a root touch-up goes from 90 to 120 minutes), and longer still
+// with extensions (four hours).
+function addBkMinutes(service) {
+  if (!service) return 0;
+  let minutes = service.duration_minutes;
+  if (!addBkAddonIds.size) return minutes;
+  if (service.duration_with_addons_minutes) minutes = service.duration_with_addons_minutes;
+  const chosen = [...serviceAddonsByService.values()].flat().filter((a) => addBkAddonIds.has(String(a.id)));
+  if (chosen.some((a) => a.exclusive_group === 'extensions') && service.duration_with_extensions_minutes) {
+    minutes = service.duration_with_extensions_minutes;
+  }
+  return minutes;
+}
+
+// ── ADD-ONS IN THE NEW BOOKING FORM ──
+// The service's add-ons as buttons under it: tap to add, tap again to take it
+// off. Same list the booking page offers (service_addons), fetched once.
+// Two of the same kind (Extensions 50g / 100-150g) are a choice, so picking
+// one takes the other off. Bridal and updos have none; the database refuses
+// add-ons there and anything the service does not offer.
+const addBkAddonsField = document.getElementById('addBkAddonsField');
+const addBkAddonsEl = document.getElementById('addBkAddons');
+const addBkAddonIds = new Set();
+let serviceAddonsPromise = null;
+let serviceAddonsByService = new Map(); // service id -> [addon]
+
+function loadServiceAddonsOnce() {
+  if (!serviceAddonsPromise) {
+    serviceAddonsPromise = fetchServiceAddons().then(({ data, error }) => {
+      if (error) throw error;
+      const map = new Map();
+      (data || []).forEach((r) => {
+        if (!r.addon || r.addon.active === false) return;
+        const key = String(r.service_id);
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(r.addon);
+      });
+      serviceAddonsByService = map;
+    }).catch((e) => { serviceAddonsPromise = null; throw e; });
+  }
+  return serviceAddonsPromise;
+}
+
+function addonPriceLabel(a) {
+  if (a.price_on_consultation) return 'price on consultation';
+  const n = Number(a.price);
+  if (!n) return '';
+  return `${a.price_is_from ? 'from ' : '+'}${n.toLocaleString('nb-NO')} kr`;
+}
+
+function renderAddBkAddons() {
+  const service = addBkServicesSource.find((s) => String(s.id) === String(addBkService.value));
+  const list = service && !['Bridal', 'Special Occasions'].includes(service.category)
+    ? (serviceAddonsByService.get(String(service.id)) || []) : [];
+  // Anything chosen that this service does not have is dropped.
+  [...addBkAddonIds].forEach((id) => { if (!list.some((a) => String(a.id) === id)) addBkAddonIds.delete(id); });
+  addBkAddonsField.hidden = !list.length;
+  addBkAddonsEl.innerHTML = list.map((a) => {
+    const on = addBkAddonIds.has(String(a.id));
+    const price = addonPriceLabel(a);
+    return `<button type="button" class="addbk-addon${on ? ' is-on' : ''}" data-addon="${escHtml(String(a.id))}" aria-pressed="${on}">
+      <i class="fa-solid ${on ? 'fa-check' : 'fa-plus'}"></i>${escHtml(a.name)}${price ? ` <span class="addbk-addon-price">${escHtml(price)}</span>` : ''}
+    </button>`;
+  }).join('') + (addBkAddonIds.size && service && addBkMinutes(service) !== service.duration_minutes
+    ? `<div class="addbk-addons-note">With the add-on${addBkAddonIds.size > 1 ? 's' : ''} this booking is ${addBkMinutes(service)} minutes.</div>` : '');
+}
+
+async function refreshAddBkAddons() {
+  if (!serviceAddonsByService.size) {
+    try { await loadServiceAddonsOnce(); } catch { addBkAddonsField.hidden = true; return; }
+  }
+  renderAddBkAddons();
+}
+
+addBkAddonsEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-addon]');
+  if (!btn) return;
+  const id = btn.dataset.addon;
+  if (addBkAddonIds.has(id)) {
+    addBkAddonIds.delete(id);
+  } else {
+    const all = [...serviceAddonsByService.values()].flat();
+    const picked = all.find((a) => String(a.id) === id);
+    // One of a kind: picking 100-150g extensions takes 50g off, and so on.
+    if (picked && picked.exclusive_group) {
+      all.filter((a) => a.exclusive_group === picked.exclusive_group).forEach((a) => addBkAddonIds.delete(String(a.id)));
+    }
+    addBkAddonIds.add(id);
+  }
+  renderAddBkAddons();
+  checkAddBookingConflict();
+});
 // currentServices (used elsewhere for the main schedule grid) is sometimes
 // the abbreviated fallback list with no duration_minutes — fall back to the
 // Owner Panel's full fallback set so the conflict check always has a real
@@ -3024,6 +3116,10 @@ function openAddBookingModal(prefill) {
   addBkService.innerHTML = addBkServicesSource.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
   if (prefill.serviceId && addBkServicesSource.some((s) => s.id === prefill.serviceId)) addBkService.value = prefill.serviceId;
   addBkStaff.innerHTML = currentStaff.map((s) => `<option value="${s.id}"${s.id === prefill.staffId ? ' selected' : ''}>${s.name}</option>`).join('');
+  addBkAddonIds.clear();
+  (prefill.addonIds || []).forEach((id) => addBkAddonIds.add(String(id)));
+  renderAddBkAddons();
+  refreshAddBkAddons();
   addBookingModal.style.display = 'flex';
   if (prefill.date) loadAddBookingAvailability();
 }
@@ -3031,7 +3127,7 @@ function closeAddBookingModal() { addBookingModal.style.display = 'none'; }
 addBookingClose.addEventListener('click', closeAddBookingModal);
 addBookingModal.addEventListener('click', (e) => { if (e.target === addBookingModal) closeAddBookingModal(); });
 addBkStaff.addEventListener('change', loadAddBookingAvailability);
-addBkService.addEventListener('change', checkAddBookingConflict);
+addBkService.addEventListener('change', () => { addBkAddonIds.clear(); renderAddBkAddons(); checkAddBookingConflict(); });
 addBkTime.addEventListener('input', checkAddBookingConflict);
 // Addresses kept after a "did you mean", so staff are asked once.
 const keptContactEmails = new Set();
@@ -3081,6 +3177,7 @@ async function saveAddBooking() {
     pin: currentPin,
     serviceId: addBkService.value, staffId: addBkStaff.value, date, startTime: time,
     name, email, phone, notes: addBkNotes.value.trim(), notify: addBkNotify.checked, remind: addBkRemind.checked,
+    addonIds: [...addBkAddonIds],
   });
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
 

@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=59">
+    <link rel="stylesheet" href="/css/schedule.css?v=60">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -642,6 +642,12 @@
                     <div class="block-field addbk-span3"><label>Service</label><select id="addBkService"></select></div>
                     <div class="block-field addbk-span3"><label>Stylist</label><select id="addBkStaff"></select></div>
 
+                    <!-- The service's add-ons, one tap each (filled in per service). -->
+                    <div class="block-field addbk-full" id="addBkAddonsField" hidden>
+                        <label>Add-ons <span class="addbk-addons-hint">(tap to add)</span></label>
+                        <div class="addbk-addons" id="addBkAddons" role="group" aria-label="Add-ons"></div>
+                    </div>
+
                     <div class="block-field addbk-span3">
                         <label>Date</label>
                         <div class="calendar-pick-wrap">
@@ -685,7 +691,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=51"></script>
+    <script type="module" src="/js/schedule.js?v=52"></script>
 </body>
 
 </html>
