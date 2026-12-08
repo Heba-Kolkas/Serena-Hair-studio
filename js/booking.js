@@ -373,6 +373,8 @@ const BRIDAL_CATEGORIES = ['Bridal', 'Special Occasions'];
 // bolted on ("+500 NOK"), 'combo' is a second full service in the same visit
 // ("From 1,250 NOK"). Both add to the total the same way.
 const ADDON_HAIRCUT = { id: 'addon-haircut', name: 'Haircut', name_no: 'Klipp', price: 500, kind: 'addon' };
+// A haircut with a toner costs more (the salon, 8 December 2026).
+const ADDON_HAIRCUT_TONER = { ...ADDON_HAIRCUT, id: 'addon-haircut-toner', price: 950 };
 const ADDON_GREY = { id: 'addon-grey', name: 'Grey Coverage', name_no: 'Grådekking', price: 1000, kind: 'addon' };
 const ADDON_TONER = { id: 'addon-toner', name: 'Toner', name_no: 'Toner', price: 1250, price_is_from: true, kind: 'combo' };
 
@@ -482,7 +484,7 @@ const FALLBACK_SERVICES = [
   { id: 'svc-root', name: 'Root Touch-Up', name_no: 'Ansatsfarge', category: 'Color', price_from: 1600, price_is_from: true, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
   { id: 'svc-allover', name: 'All-Over Color', name_no: 'Helfarge', category: 'Color', price_from: 2100, price_is_from: true, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
   { id: 'svc-reverse', name: 'Reverse Balayage', name_no: 'Omvendt Balayage', category: 'Color', price_from: 3000, duration_minutes: 240, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: REVERSE_ADDONS },
-  { id: 'svc-toner', name: 'Toner', name_no: 'Toner', category: 'Color', price_from: 1250, price_is_from: true, duration_with_addons_minutes: 90, duration_minutes: 60, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT] },
+  { id: 'svc-toner', name: 'Toner', name_no: 'Toner', category: 'Color', price_from: 1250, price_is_from: true, duration_with_addons_minutes: 90, duration_minutes: 60, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT_TONER] },
   // Haircuts — every combination is its own priced line, so nothing bolts on.
   { id: 'svc-cut-blowdry', name: 'Haircut + Blowdry (without wash)', name_no: 'Klipp + Føn (uten vask)', category: 'Haircuts & Styling', price_from: 950, duration_minutes: 60, image_url: './html/Pics/Covers/haircuts-and-styling.jpeg', staff: STAFF_GENERAL },
   { id: 'svc-cut-wash-blowdry', name: 'Haircut + Wash + Blowdry', name_no: 'Klipp + Vask + Føn', category: 'Haircuts & Styling', price_from: 1150, duration_minutes: 60, image_url: './html/Pics/Covers/haircuts-and-styling.jpeg', staff: STAFF_GENERAL },
