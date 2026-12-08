@@ -17,6 +17,7 @@ import {
   requestBookingLinks,
   recordEmailOffersConsent,
   setBookingLanguage,
+  supabase,
 } from '/js/supabase-client.js?v=80';
 import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js?v=2';
 // The first data and the pause switch: started from book.html before this
@@ -102,6 +103,65 @@ const EXTERNAL_TANIYA = {
 function getBalayageTimes(staffId, weekday) {
   return ['11:00', '15:00'];
 }
+// ── KANI'S COLOUR TIMES ── (0091, asked 8 December 2026)
+// Which starts her four-hour colours take online: "11-15" (11:00 and 15:00),
+// "12-16" (12:00 and 16:00) or "either" (all four until one is booked, then only
+// its partner four hours away). Set per weekday in the staff panel, and any
+// single date can differ. "early": when her morning colour is at 12:00, whether
+// 11:00 may go to a short appointment that is over by 12:00.
+// Mirrors colour_pattern / colour_starts / colour_early_hour in the database,
+// which is what book_appointment checks. Before 0091 the read fails and every
+// stylist keeps the old rules.
+const colourPatternWeekday = new Map(); // "staffId|weekday" -> { pattern, early }
+const colourPatternDate = new Map();    // "staffId|iso" -> { pattern, early } (null = as the week)
+let colourPatternsLoad = null;          // { at, p }
+
+function loadColourPatterns({ fresh = false } = {}) {
+  if (colourPatternsLoad && !(fresh && Date.now() - colourPatternsLoad.at > 60000)) return colourPatternsLoad.p;
+  const p = Promise.resolve(supabase.rpc('get_colour_patterns')).then(({ data, error }) => {
+    if (error || !Array.isArray(data)) return;
+    colourPatternWeekday.clear();
+    colourPatternDate.clear();
+    data.forEach((r) => {
+      const v = { pattern: r.pattern || null, early: r.early_hour == null ? null : !!r.early_hour };
+      if (r.date) colourPatternDate.set(`${r.staff_id}|${r.date}`, v);
+      else if (r.weekday != null) colourPatternWeekday.set(`${r.staff_id}|${r.weekday}`, v);
+    });
+  }).catch(() => {});
+  colourPatternsLoad = { at: Date.now(), p };
+  return p;
+}
+
+function colourPatternFor(staffId, iso) {
+  const wd = new Date(iso + 'T00:00:00').getDay();
+  const dt = colourPatternDate.get(`${staffId}|${iso}`);
+  const wk = colourPatternWeekday.get(`${staffId}|${wd}`);
+  return {
+    pattern: (dt && dt.pattern) || (wk && wk.pattern) || null,
+    early: dt && dt.early != null ? dt.early : !!(wk && wk.early),
+  };
+}
+
+const COLOUR_PATTERN_STARTS = { '11-15': [660, 900], '12-16': [720, 960], either: [660, 720, 900, 960] };
+// The day's colour starts still open: the pattern's, and once a colour (not
+// bridal or an updo) is booked at one of them, only its partner.
+function colourStartsFor(pattern, busy, bridalIds) {
+  const all = COLOUR_PATTERN_STARTS[pattern] || [];
+  const booked = (busy || [])
+    .filter((b) => parseTime(b.end_time) - parseTime(b.start_time) >= FOUR_HOUR_MINUTES
+      && !bridalIds.has(String(b.service_id)))
+    .map((b) => parseTime(b.start_time))
+    .filter((t) => [660, 720, 900, 960].includes(t));
+  if (!booked.length) return all;
+  return all.filter((t) => booked.some((s) => t === s + 240 || t === s - 240));
+}
+// Whether a colour could still start once [from, to) is taken. `ranges` leaves
+// consultations out: they sit inside other appointments.
+function colourStartSurvives(starts, from, to, ranges) {
+  return starts.some((t) => !(t < to && t + 240 > from)
+    && !ranges.some(([bs, be]) => bs < t + 240 && be > t));
+}
+
 // ── PER-STYLIST DAY POLICY ──
 // Mirrors the staff_day_policy table, which is what book_appointment actually
 // enforces; this copy exists so the wizard draws the same slots rather than
@@ -1163,6 +1223,33 @@ function needsConfirmation(svc) {
   return (state.addons || []).some((a) => a.requires_confirmation || a.exclusive_group === 'extensions');
 }
 
+// ── FROM A WAITING-LIST EMAIL ──
+// "A time is free" links to /book/<service>?staff=<id>&date=<day>, so the
+// stylist and the day come already chosen; the client presses Next.
+const urlPick = (() => {
+  const q = new URLSearchParams(location.search);
+  const date = q.get('date');
+  return { staff: q.get('staff'), date: /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null };
+})();
+function applyUrlPick(grid) {
+  if (!urlPick.staff) return;
+  const id = urlPick.staff;
+  urlPick.staff = null;
+  const card = [...grid.querySelectorAll('.option-card')].find((c) => c.dataset.staffId === id);
+  if (!card) return;
+  if (urlPick.date && urlPick.date >= toLocalISO(new Date())) {
+    const d = new Date(urlPick.date + 'T00:00:00');
+    calendarViewYear = d.getFullYear();
+    calendarViewMonth = d.getMonth();
+  }
+  card.click();
+  if (urlPick.date && urlPick.date >= toLocalISO(new Date())) {
+    state.date = urlPick.date;
+    state.startTime = null;
+  }
+  urlPick.date = null;
+}
+
 // ── STEP 2: STAFF ──
 async function loadStaffForService() {
   const grid = document.getElementById('staffGrid');
@@ -1236,6 +1323,7 @@ async function loadStaffForService() {
       warmCalendarMonth();
     });
   });
+  applyUrlPick(grid);
 }
 
 // ── A STYLIST'S PHOTO, LARGE ──
@@ -1379,6 +1467,7 @@ function monthFetch(staff, from, to, { fresh = false } = {}) {
       fetchBlockedSlotsRange(from, to).catch(() => ({ error: true })),
       fetchBusySlotsRange(staff.id, from, to).catch(() => ({ error: true })),
       loadWorkingDays(staff, from, to),
+      loadColourPatterns({ fresh }),
     ]),
   };
   monthFetches.set(key, entry);
@@ -1719,10 +1808,23 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   // is unsellable for nothing. So when no colour can start any more, the
   // protections drop and her day opens end to end, packed against whatever
   // is already booked.
-  const noColourPossible = colourStart == null
-    && !getBalayageTimes(staff.id, weekday).map(parseTime).some(
+  // Her colour times (0091): which starts are left today, measured without
+  // consultations, exactly as the database does.
+  const bridalIds = new Set((state.services || [])
+    .filter((x) => BRIDAL_CATEGORIES.includes(x.category)).map((x) => String(x.id)));
+  const consultIds = new Set((state.services || [])
+    .filter((x) => x.consultationRule).map((x) => String(x.id)));
+  const { pattern: colourPattern, early: earlyHour } = colourPatternFor(staff.id, dateIso);
+  const colourStarts = colourPattern ? colourStartsFor(colourPattern, busy, bridalIds) : null;
+  const solidRanges = blockedRanges.concat((busy || [])
+    .filter((b) => !consultIds.has(String(b.service_id)))
+    .map((b) => [parseTime(b.start_time), parseTime(b.end_time)]));
+
+  const noColourPossible = colourStart == null && (colourStarts
+    ? !colourStartSurvives(colourStarts, 0, 0, solidRanges)
+    : !getBalayageTimes(staff.id, weekday).map(parseTime).some(
       (t) => !allRanges.some(([bs, be]) => t < be && (t + BALAYAGE_DURATION) > bs),
-    );
+    ));
 
   const daysAhead = Math.round(
     (new Date(dateIso + 'T00:00:00') - new Date(toLocalISO(new Date()) + 'T00:00:00')) / 86400000,
@@ -1737,6 +1839,11 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   const colourHoldOver = noColourPossible
     || (policy && policy.colourHoldDays != null && colourStart == null
         && daysAhead <= policy.colourHoldDays);
+  // A 12 & 16 or Either day with no colour yet: short work may go anywhere
+  // that still leaves a colour start free (checked per time below), instead of
+  // starting at 12:00 and keeping to one side of 15:00.
+  const freeShortWork = !!(policy && colourPattern && colourPattern !== '11-15'
+    && colourStart == null && !colourHoldOver && !isFourHourBooking(svc));
   if (policy) {
     if (policy.open) open = parseTime(policy.open);
     if (policy.close) close = parseTime(policy.close);
@@ -1762,15 +1869,24 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     // Her hours shift with the colour: early colour extends the finish, late
     // colour delays the start.
     if (colourStart != null) {
-      if (colourStart <= open && policy.closeAfterEarly) close = parseTime(policy.closeAfterEarly);
+      if ((colourStart <= open || (colourPattern && colourStart < 13 * 60)) && policy.closeAfterEarly) close = parseTime(policy.closeAfterEarly);
       else if (colourStart > open && policy.openBeforeLate) open = parseTime(policy.openBeforeLate);
     } else if (!isFourHourBooking(svc) && policy.otherOpen
-               && !colourHoldOver) {
+               && !colourHoldOver && !freeShortWork) {
       // A colour can still happen today, so the day has to leave room for one.
       open = parseTime(policy.otherOpen);
     }
   }
   const duration = effectiveDuration();
+
+  // The morning colour is at 12:00 (a 12 & 16 day, or an Either day not
+  // already settled on 11 & 15): before 12:00 only with her 11:00 switch on,
+  // and only for something finished by 12:00. Otherwise short work starts at
+  // 12:00, so it chains from there rather than from a time it may not use.
+  const morningAt12 = !!(colourStarts && (colourPattern === '12-16' || colourPattern === 'either')
+    && colourStarts.some((t) => t !== 660 && t !== 900));
+  const shortWork = !isFourHourBooking(svc) && !svc.consultationRule;
+  if (morningAt12 && shortWork && open < 12 * 60 && !(earlyHour && open + duration <= 12 * 60)) open = 12 * 60;
 
   const now = new Date();
   const isToday = toLocalISO(now) === dateIso;
@@ -1794,7 +1910,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   // A shorter service on an as-yet-uncoloured day must finish by the split or
   // start after it, so one colour start survives whichever side it lands.
   const splitAt = (policy && policy.otherSplitAt && colourStart == null && !colourHoldOver
-                   && !isFourHourBooking(svc))
+                   && !isFourHourBooking(svc) && !freeShortWork)
     ? parseTime(policy.otherSplitAt)
     : null;
 
@@ -1895,7 +2011,11 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     ? getStaffFixedTimes(svc, staff.id, weekday)
     : null;
 
-  const candidates = scheduledTimes
+  const patternColour = !!(colourStarts && isFourHourBooking(svc) && !isBridalService
+    && (scheduledTimes || svc.balayageSchedule));
+  const candidates = patternColour
+    ? colourStarts.filter((t) => t >= open)
+    : scheduledTimes
     ? scheduledTimes.map(parseTime).filter((t) => t >= open)
     : (svc.balayageSchedule || (isFourHourBooking(svc) && !isBridalService))
     ? getBalayageTimes(staff.id, weekday).map(parseTime).filter((t) => t >= open)
@@ -1945,6 +2065,10 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   const slots = candidates.filter((t) => {
     if (isToday && t <= nowMins) return false;
     if (noColourAt13 && t === 13 * 60) return false;
+    if (morningAt12 && shortWork && t < 12 * 60
+        && !(earlyHour && t + duration <= 12 * 60)) return false;
+    if (freeShortWork && !svc.consultationRule
+        && !colourStartSurvives(colourStarts, t, t + duration, solidRanges)) return false;
     if (splitAt != null && t < splitAt && (t + duration) > splitAt) return false;
     return !allRanges.some(([s, e]) => {
       if (!(t < e && (t + duration) > s)) return false; // no overlap, not a conflict anyway
@@ -2149,6 +2273,11 @@ function renderWaitlistOffer(grid) {
       </div>
 
       <label class="waitlist-check">
+        <input type="checkbox" id="wlAnyStaff" />
+        <span>${no ? 'Hvilken som helst stylist passer for meg' : 'Any stylist is fine'}</span>
+      </label>
+
+      <label class="waitlist-check">
         <input type="checkbox" id="wlConsent" />
         <span>${WAITLIST_CONSENT[no ? 'no' : 'en']}</span>
       </label>
@@ -2199,7 +2328,7 @@ function renderWaitlistOffer(grid) {
     const { error } = await joinWaitlist({
       name: val('wlName'), phone: contact.phone, email: contact.email,
       serviceId: state.service.id,
-      staffId: state.staff ? state.staff.id : null,
+      staffId: (state.staff && !document.getElementById('wlAnyStaff').checked) ? state.staff.id : null,
       earliest: val('wlFrom') || null,
       latest: val('wlTo') || null,
       consentText: WAITLIST_CONSENT[no ? 'no' : 'en'],
@@ -2336,6 +2465,7 @@ async function generateSlots() {
       fetchBlockedSlots(state.staff.id, state.date).catch(() => ({ error: true })),
       fetchBusySlots(state.staff.id, state.date).catch(() => ({ error: true })),
       loadWorkingDays(state.staff, state.date, state.date),
+      loadColourPatterns(),
     ]);
     // Another day or stylist was picked while this was on its way.
     if (run !== slotsRun) return;
@@ -2420,6 +2550,9 @@ async function generateSlots() {
       document.getElementById('next3').disabled = false;
     });
   });
+  // The waiting list is always on offer under the times, not only on a full day
+  // (8 December 2026): a client who wants a time that is gone can ask for it.
+  renderWaitlistOffer(grid);
 }
 
 function toLocalISO(d) {

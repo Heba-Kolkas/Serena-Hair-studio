@@ -1639,6 +1639,8 @@ body.other-booking-open { overflow: hidden; }
    default: a closed button, not a form, because most people who hit a dead end
    simply pick another date and a form in their way would be noise. */
 .waitlist-offer { margin-top: 1.1rem; }
+/* Under the time buttons it takes the whole row, not one button's cell. */
+.slot-grid > .waitlist-offer, #slotGrid > .waitlist-offer { grid-column: 1 / -1; margin-top: 0.6rem; }
 .waitlist-open {
   display: inline-flex;
   align-items: center;

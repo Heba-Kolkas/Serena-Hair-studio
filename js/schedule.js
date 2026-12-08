@@ -400,8 +400,14 @@ function dayLoadPct(dateStr) {
   const bookable = (currentStaff || []).filter((st) => st.bookable !== false);
   if (!bookable.length) return null;
 
-  const dayHours = hoursForDate(dateStr);
-  if (!dayHours || dayHours.closed || !dayHours.open_time || !dayHours.close_time) return null;
+  let dayHours = hoursForDate(dateStr);
+  if (!dayHours || dayHours.closed || !dayHours.open_time || !dayHours.close_time) {
+    // A closed day - a weekend - with appointments added by hand still shows
+    // them (asked 8 December 2026): measured against an ordinary day, so the
+    // bar fills like any other instead of reading "closed".
+    if (!(currentBookings || []).some((b) => b.date === dateStr)) return null;
+    dayHours = { open_time: '11:00', close_time: '17:30', closed: false };
+  }
   const open = timeToMinutes(dayHours.open_time);
   // Time the salon is shut between two openings is not time anyone can sell.
   const gapMinutes = periodsOf(dayHours).reduce((sum, p, i, all) => (
@@ -903,10 +909,16 @@ const SECOND_LANE_STARTS = new Set([13 * 60, 17 * 60]);
 // strand a solo booking beside a blank left column instead.
 const HASSAN_LEGACY_SECOND_SLOT = 16 * 60 + 30;
 
+const isConsultationBooking = (b) => /consultation|konsultasjon/i.test(b.service_name || '');
+
 function isSecondLane(b, startMin, staff) {
+  // Kani (asked 8 December 2026): every appointment of hers in the left lane,
+  // and only the consultations in the right one - her 13:00 and 17:00 clients
+  // included, which the rule below would otherwise send right.
+  if (staff && /^kani\b/i.test(staff.name || '')) return isConsultationBooking(b);
   if (SECOND_LANE_STARTS.has(startMin)) return true;
   if (staff && staff.name === 'Hassan K.' && startMin === HASSAN_LEGACY_SECOND_SLOT) return true;
-  return /consultation|konsultasjon/i.test(b.service_name || '');
+  return isConsultationBooking(b);
 }
 
 /** Every booking in one lane of the column, all lanes the same width.
@@ -1068,6 +1080,25 @@ function nameWordsHtml(name) {
   return String(name || '').trim().split(/\s+/).map((w) => `<span class="nm">${escHtml(w)}</span>`).join(' ');
 }
 
+/** Who made the booking (asked 8 December 2026): the client on the booking
+ *  page, or the salon - the panel, or copied over from Hano. Known from 0091
+ *  on; before that the schedule does not say, and nothing is shown. */
+function sourceTagHtml(b) {
+  if (b.booked_online == null) return '';
+  return b.booked_online
+    ? '<span class="sched-src sched-src-online" title="Booked online by the client">Online</span>'
+    : '<span class="sched-src" title="Booked by the salon">Salon</span>';
+}
+function sourceLine(b) {
+  if (b.booked_online == null) return '';
+  const when = b.booked_at
+    ? new Date(b.booked_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '';
+  return `<div class="popup-meta popup-source">${b.booked_online
+    ? '<i class="fa-solid fa-globe"></i> Booked online by the client'
+    : '<i class="fa-solid fa-store"></i> Booked by the salon'}${when ? ` · ${escHtml(when)}` : ''}</div>`;
+}
+
 function blockHtml(b, gridStart) {
   const top = (timeToMinutes(b.start_time) - gridStart) * PX_PER_MIN;
   const height = Math.max((timeToMinutes(b.end_time) - timeToMinutes(b.start_time)) * PX_PER_MIN, 30);
@@ -1079,7 +1110,7 @@ function blockHtml(b, gridStart) {
       ${statusBadgeHtml(b)}
       <div class="sched-block-name">${noteDotHtml(b, height, narrow)}${isTestBooking(b) ? TEST_TAG : ''}${nameWordsHtml(b.customer_name)}</div>
       ${narrow ? '' : `<div class="sched-block-meta">${escHtml(b.service_name)}</div>`}
-      <div class="sched-block-meta">${fmtTime(b.start_time)}</div>
+      <div class="sched-block-meta">${fmtTime(b.start_time)}${sourceTagHtml(b)}</div>
       ${isPaid(b) && !narrow ? `<div class="sched-block-paid">${escHtml(money(b.amount_charged))}</div>` : ''}
       ${noteChipHtml(b, height, narrow)}
     </div>
@@ -1242,7 +1273,7 @@ function columnHtml(staff, bookings, blocked, gridStart, gridEnd) {
   const off = offHoursHtml(staff, gridStart, gridEnd);
   return `
     <div class="sched-col" data-staff="${staff.id}" data-lanes="${laneCount}">
-      <div class="sched-col-header">${staff.name}</div>
+      <div class="sched-col-header"><span class="sched-col-name">${staff.name}</span>${colourChipHtml(staff)}</div>
       <div class="sched-col-body" data-lanes="${laneCount}" style="height:${gridHeight}px;">
         ${hourLinesHtml(gridStart, gridEnd)}
         ${laneDividersHtml(laneCount)}
@@ -1377,7 +1408,7 @@ function syncMoreColumnsHint() {
     const edge = cols.scrollLeft + cols.clientWidth;
     next = [...cols.querySelectorAll('.sched-col')].find((c) => c.offsetLeft + c.offsetWidth / 2 > edge) || null;
     hint.hidden = !next;
-    if (next) hint.innerHTML = `${escHtml(next.querySelector('.sched-col-header')?.textContent.trim() || 'More')} <i class="fa-solid fa-chevron-right"></i>`;
+    if (next) hint.innerHTML = `${escHtml((next.querySelector('.sched-col-name') || next.querySelector('.sched-col-header'))?.textContent.trim() || 'More')} <i class="fa-solid fa-chevron-right"></i>`;
   };
   hint.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1501,6 +1532,7 @@ function openPopup(id) {
     <div class="popup-name">${escHtml(b.customer_name)}${isTestBooking(b) ? ' ' + TEST_TAG : ''}</div>
     <div class="popup-meta">${escHtml(b.service_name)}${b.staff_name ? ' · ' + b.staff_name : ''}</div>
     <div class="popup-meta">${fmtTime(b.start_time)} – ${fmtTime(b.end_time)}</div>
+    ${sourceLine(b)}
     ${addonsLine(b)}
     ${expectedLabel(b) ? `<div class="popup-meta popup-expected">Expected ${expectedLabel(b)}</div>` : ''}
     ${b.booking_ref
@@ -1869,7 +1901,7 @@ function prettyPicker(input) {
   });
   draw();
 }
-['blockDate', 'blockDateTo', 'blockStart', 'blockEnd', 'workDaysFrom', 'workDaysTo', 'editDate', 'editStart', 'editEnd']
+['blockDate', 'blockDateTo', 'blockStart', 'blockEnd', 'workDaysFrom', 'workDaysTo', 'editDate', 'editStart', 'editEnd', 'addBkTime', 'addBkEnd']
   .forEach((id) => prettyPicker(document.getElementById(id)));
 
 // ── BLOCK TIME MODAL ── (one modal for everyone; since 0077 anyone with the
@@ -2173,7 +2205,7 @@ function staffAllowsManualOverlap() {
   return !!(st && st.allow_manual_overlap);
 }
 
-function markConflictsIn(el, busyRanges, newStart, newEnd, saveBtn) {
+function markConflictsIn(el, busyRanges, newStart, newEnd, saveBtn, { neverBlock = false } = {}) {
   el.querySelectorAll('.reschedule-busy-row').forEach((row) => row.classList.remove('conflict', 'conflict-allowed'));
   const existingWarn = el.querySelector('.reschedule-conflict-warning');
   if (existingWarn) existingWarn.remove();
@@ -2181,6 +2213,20 @@ function markConflictsIn(el, busyRanges, newStart, newEnd, saveBtn) {
   // Overlapping by hand is granted per stylist (Hassan and Kani), so a clash
   // is information for them and a refusal for anyone else. The rows are
   // highlighted either way, so one can't be created without seeing it.
+  // A new booking is never refused (asked 8 December 2026): the clash is
+  // shown here, and Save asks once more before saving it anyway.
+  if (neverBlock && conflicts.length) {
+    el.querySelectorAll('.reschedule-busy-row').forEach((row) => {
+      if (conflicts.some((c) => c.startMin === Number(row.dataset.start) && c.endMin === Number(row.dataset.end))) {
+        row.classList.add('conflict-allowed');
+      }
+    });
+    const warn = document.createElement('p');
+    warn.className = 'reschedule-conflict-warning';
+    warn.innerHTML = '<i class="fa-solid fa-circle-info"></i> Overlaps the appointment(s) highlighted above - Save asks before booking it anyway.';
+    el.appendChild(warn);
+  }
+  if (neverBlock) { if (saveBtn) saveBtn.disabled = false; return []; }
   const canOverride = !!(staffAllowsManualOverlap());
   if (conflicts.length) {
     el.querySelectorAll('.reschedule-busy-row').forEach((row) => {
@@ -3097,12 +3143,60 @@ async function loadAddBookingAvailability() {
   checkAddBookingConflict();
 }
 function checkAddBookingConflict() {
-  const time = addBkTime.value;
-  const service = addBkServicesSource.find((s) => s.id === addBkService.value);
-  if (!time || !service) return markConflictsIn(addBkAvailability, [], 0, 0, btnSaveAddBooking);
-  const newStart = timeToMinutes(time);
-  return markConflictsIn(addBkAvailability, addBkBusyRanges, newStart, newStart + addBkMinutes(service), btnSaveAddBooking);
+  const r = addBkRange();
+  if (!r || r.end <= r.start) return markConflictsIn(addBkAvailability, [], 0, 0, btnSaveAddBooking, { neverBlock: true });
+  return markConflictsIn(addBkAvailability, addBkBusyRanges, r.start, r.end, btnSaveAddBooking, { neverBlock: true });
 }
+
+// ── THE END, SO THE LENGTH CAN BE ANYTHING ── (asked 8 December 2026)
+// The end follows the service (and its add-ons) until it is changed by hand.
+// After that, moving the start keeps the length, as in Edit.
+const addBkEnd = document.getElementById('addBkEnd');
+const addBkLenHint = document.getElementById('addBkLenHint');
+let addBkEndTouched = false;
+let addBkLen = null;
+
+const addBkServiceObj = () => addBkServicesSource.find((s) => String(s.id) === String(addBkService.value));
+function addBkRange() {
+  if (!addBkTime.value || !addBkEnd.value) return null;
+  return { start: timeToMinutes(addBkTime.value), end: timeToMinutes(addBkEnd.value) };
+}
+function setAddBkEnd(minutes) {
+  addBkEnd.value = minutesToTimeStr(Math.min(minutes, 23 * 60 + 55));
+}
+function addBkEndFromService() {
+  if (addBkEndTouched) { renderAddBkLen(); return; }
+  const svc = addBkServiceObj();
+  if (svc && addBkTime.value) setAddBkEnd(timeToMinutes(addBkTime.value) + addBkMinutes(svc));
+  else addBkEnd.value = '';
+  renderAddBkLen();
+}
+function renderAddBkLen() {
+  const r = addBkRange();
+  addBkLenHint.classList.remove('bad');
+  if (!r) { addBkLenHint.textContent = ''; return; }
+  if (r.end <= r.start) {
+    addBkLenHint.textContent = 'The end has to be after the start.';
+    addBkLenHint.classList.add('bad');
+    return;
+  }
+  const svc = addBkServiceObj();
+  const usual = svc ? addBkMinutes(svc) : null;
+  addBkLenHint.textContent = fmtDuration(r.end - r.start)
+    + (usual && usual !== r.end - r.start ? ` · the service on its own is ${fmtDuration(usual)}` : '');
+}
+addBkTime.addEventListener('input', () => {
+  if (addBkEndTouched && addBkLen && addBkTime.value) setAddBkEnd(timeToMinutes(addBkTime.value) + addBkLen);
+  addBkEndFromService();
+  checkAddBookingConflict();
+});
+addBkEnd.addEventListener('input', () => {
+  addBkEndTouched = true;
+  const r = addBkRange();
+  addBkLen = r && r.end > r.start ? r.end - r.start : addBkLen;
+  renderAddBkLen();
+  checkAddBookingConflict();
+});
 // How long the booking will be, the way the database works it out: longer with
 // any add-on (a root touch-up goes from 90 to 120 minutes), and longer still
 // with extensions (four hours).
@@ -3176,6 +3270,9 @@ async function refreshAddBkAddons() {
     try { await loadServiceAddonsOnce(); } catch { addBkAddonsField.hidden = true; return; }
   }
   renderAddBkAddons();
+  // Add-ons chosen up front (an extensions order) make it longer.
+  addBkEndFromService();
+  checkAddBookingConflict();
 }
 
 addBkAddonsEl.addEventListener('click', (e) => {
@@ -3194,6 +3291,7 @@ addBkAddonsEl.addEventListener('click', (e) => {
     addBkAddonIds.add(id);
   }
   renderAddBkAddons();
+  addBkEndFromService();
   checkAddBookingConflict();
 });
 // currentServices (used elsewhere for the main schedule grid) is sometimes
@@ -3204,7 +3302,90 @@ let addBkServicesSource = FALLBACK_SERVICES_ADMIN;
 // The extensions order this booking is the appointment for, when it was opened
 // from one: the booking is tied to that order once it is saved.
 let addBkOrderId = null;
+// The waiting-list entry this booking was opened from: taken off the list once saved.
+let addBkWaitlistId = null;
 const addBookingTitle = document.getElementById('addBookingTitle');
+
+// ── CLIENTS ALREADY IN THE SYSTEM ── (asked 8 December 2026)
+// Typing a name, phone number or email that is already on an appointment
+// lists those clients under the fields; one tap fills in all three, so a
+// regular is not typed in again (and not saved with a new spelling).
+const addBkSuggest = document.getElementById('addBkSuggest');
+const clientSearchCache = new Map();
+let clientSuggestTimer = null;
+let clientSuggestSeq = 0;
+let clientSuggestRows = [];
+
+function hideClientSuggest() {
+  clearTimeout(clientSuggestTimer);
+  clientSuggestSeq++;
+  if (addBkSuggest) { addBkSuggest.hidden = true; addBkSuggest.innerHTML = ''; }
+}
+const phoneDigits = (p) => String(p || '').replace(/\D/g, '').slice(-8);
+
+async function suggestClients(query) {
+  const seq = ++clientSuggestSeq;
+  let rows = clientSearchCache.get(query);
+  if (!rows) {
+    const { data, error } = await searchStaffBookings({ pin: currentPin, query });
+    if (error) return;
+    rows = data || [];
+    clientSearchCache.set(query, rows);
+  }
+  if (seq !== clientSuggestSeq || addBookingModal.style.display === 'none') return;
+  // One line per client - the newest appointment first, so it carries her
+  // latest phone number and email.
+  const byClient = new Map();
+  rows.forEach((r) => {
+    const key = phoneDigits(r.customer_phone) || String(r.customer_email || '').toLowerCase() || String(r.customer_name || '').toLowerCase();
+    if (key && !byClient.has(key)) byClient.set(key, r);
+  });
+  // Nothing to offer once she is filled in exactly.
+  const typed = { name: addBkName.value.trim().toLowerCase(), phone: phoneDigits(addBkPhone.value), email: addBkEmail.value.trim().toLowerCase() };
+  clientSuggestRows = [...byClient.values()].filter((r) => !(
+    String(r.customer_name || '').toLowerCase() === typed.name
+    && phoneDigits(r.customer_phone) === typed.phone
+    && String(r.customer_email || '').toLowerCase() === typed.email)).slice(0, 6);
+  if (!clientSuggestRows.length) { addBkSuggest.hidden = true; addBkSuggest.innerHTML = ''; return; }
+  addBkSuggest.innerHTML = `<div class="addbk-suggest-title">Already in the system - tap to fill in</div>` + clientSuggestRows.map((r, i) => {
+    const last = r.date ? new Date(r.date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    return `<button type="button" class="addbk-suggest-row" data-i="${i}">
+      <span class="addbk-suggest-name">${escHtml(r.customer_name || '')}</span>
+      <span class="addbk-suggest-contact">${escHtml([r.customer_phone, r.customer_email].filter(Boolean).join(' · '))}</span>
+      ${last ? `<span class="addbk-suggest-last">Last: ${escHtml(last)}${r.service_name ? ' · ' + escHtml(r.service_name) : ''}</span>` : ''}
+    </button>`;
+  }).join('');
+  addBkSuggest.hidden = false;
+}
+
+function onClientFieldInput(e) {
+  clearTimeout(clientSuggestTimer);
+  const raw = e.target.value.trim();
+  let query = raw;
+  if (e.target === addBkPhone) {
+    query = phoneDigits(raw);
+    if (query.length < 3) { hideClientSuggest(); return; }
+  } else if (raw.length < 2) { hideClientSuggest(); return; }
+  clientSuggestTimer = setTimeout(() => suggestClients(query), 250);
+}
+[addBkName, addBkPhone, addBkEmail].forEach((el) => el.addEventListener('input', onClientFieldInput));
+addBkSuggest.addEventListener('mousedown', (e) => e.preventDefault()); // keep the field focused until the tap lands
+addBkSuggest.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-i]');
+  if (!row) return;
+  const r = clientSuggestRows[Number(row.dataset.i)];
+  if (!r) return;
+  addBkName.value = r.customer_name || '';
+  addBkPhone.value = r.customer_phone || '';
+  addBkEmail.value = r.customer_email || '';
+  [addBkPhone, addBkEmail].forEach((el) => fieldHint(el, null));
+  hideClientSuggest();
+});
+addBookingModal.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !addBkSuggest.hidden) { e.stopPropagation(); hideClientSuggest(); } });
+// Tapping anywhere else in the form puts the list away.
+addBookingModal.addEventListener('focusin', (e) => {
+  if (![addBkName, addBkPhone, addBkEmail].includes(e.target)) hideClientSuggest();
+});
 // prefill lets clicking an empty grid slot open this pre-populated with that
 // slot's stylist/date/time, instead of always starting blank. An extensions
 // order fills in the client, the service and a note as well.
@@ -3217,6 +3398,10 @@ function openAddBookingModal(prefill) {
   addBkNotify.checked = true;
   addBkRemind.checked = true;
   addBkTime.value = prefill.time || '';
+  addBkEndTouched = false;
+  addBkLen = null;
+  addBkWaitlistId = prefill.waitlistId || null;
+  hideClientSuggest();
   if (prefill.date) addBkDatePicker.setValue(prefill.date); else addBkDatePicker.clear();
   addBkAvailability.innerHTML = '';
   addBkStatus.textContent = '';
@@ -3228,15 +3413,20 @@ function openAddBookingModal(prefill) {
   (prefill.addonIds || []).forEach((id) => addBkAddonIds.add(String(id)));
   renderAddBkAddons();
   refreshAddBkAddons();
+  addBkEndFromService();
   addBookingModal.style.display = 'flex';
   if (prefill.date) loadAddBookingAvailability();
 }
-function closeAddBookingModal() { addBookingModal.style.display = 'none'; }
+function closeAddBookingModal() { addBookingModal.style.display = 'none'; hideClientSuggest(); }
 addBookingClose.addEventListener('click', closeAddBookingModal);
 addBookingModal.addEventListener('click', (e) => { if (e.target === addBookingModal) closeAddBookingModal(); });
 addBkStaff.addEventListener('change', loadAddBookingAvailability);
-addBkService.addEventListener('change', () => { addBkAddonIds.clear(); renderAddBkAddons(); checkAddBookingConflict(); });
-addBkTime.addEventListener('input', checkAddBookingConflict);
+addBkService.addEventListener('change', () => {
+  addBkAddonIds.clear();
+  renderAddBkAddons();
+  addBkEndFromService();
+  checkAddBookingConflict();
+});
 // Addresses kept after a "did you mean", so staff are asked once.
 const keptContactEmails = new Set();
 [addBkPhone, addBkEmail].forEach((el) => el && el.addEventListener('input', () => fieldHint(el, null)));
@@ -3258,8 +3448,14 @@ async function saveAddBooking() {
   let email = addBkEmail.value.trim();
   const date = addBkDatePicker.value;
   const time = addBkTime.value;
-  if (!name || !phone || !email || !date || !time) {
-    addBkStatus.textContent = 'Name, phone, email, date, and time are all required.';
+  const end = addBkEnd.value;
+  if (!name || !phone || !email || !date || !time || !end) {
+    addBkStatus.textContent = 'Name, phone, email, date, start and end are all required.';
+    addBkStatus.style.color = '#dc2626';
+    return;
+  }
+  if (timeToMinutes(end) <= timeToMinutes(time)) {
+    addBkStatus.textContent = 'The end has to be after the start.';
     addBkStatus.style.color = '#dc2626';
     return;
   }
@@ -3278,16 +3474,51 @@ async function saveAddBooking() {
   phone = contact.phone;
   email = contact.email;
   addBkStatus.textContent = 'Saving…'; addBkStatus.style.color = 'var(--sched-text-muted)';
-  // staffBookAppointment, not bookAppointment: same rules bar the overlap
-  // check, which a booking entered here is allowed to break. The online
-  // wizard still refuses overlaps for everything except consultations.
-  const { data, error } = await staffBookAppointment({
-    pin: currentPin,
-    serviceId: addBkService.value, staffId: addBkStaff.value, date, startTime: time,
-    name, email, phone, notes: addBkNotes.value.trim(), notify: addBkNotify.checked, remind: addBkRemind.checked,
-    addonIds: [...addBkAddonIds],
-  });
+  // Typed in by the salon, so none of the website's booking rules apply - any
+  // day, time and length (asked 8 December 2026, 0091). The one thing asked
+  // first is an overlap with the same stylist; staff can still save it.
+  const args = {
+    p_pin: currentPin, p_service_id: addBkService.value, p_staff_id: addBkStaff.value,
+    p_date: date, p_start: time, p_end: end,
+    p_customer_name: name, p_customer_email: email, p_customer_phone: phone,
+    p_notes: addBkNotes.value.trim() || null, p_addon_ids: addBkAddonIds.size ? [...addBkAddonIds] : null,
+    p_confirmation: addBkNotify.checked, p_reminder: addBkRemind.checked, p_force: false,
+  };
+  let { data, error } = await supabase.rpc('staff_book_manual', args);
+  if (error && /^OVERLAP:/.test(error.message || '')) {
+    const what = error.message.replace(/^OVERLAP:\s*/, '').split('; ').map((s) => '  ' + s).join('\n');
+    if (!window.confirm(`This overlaps:\n${what}\n\nBook it anyway?`)) {
+      addBkStatus.textContent = 'Not saved - change the time, or save again to book it anyway.';
+      addBkStatus.style.color = 'var(--sched-text-muted)';
+      return;
+    }
+    ({ data, error } = await supabase.rpc('staff_book_manual', { ...args, p_force: true }));
+  }
+  if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message || ''))) {
+    // 0091 has not been run yet: the old way, which still follows the
+    // booking rules and the service's own length.
+    const svc = addBkServiceObj();
+    if (svc && timeToMinutes(end) - timeToMinutes(time) !== addBkMinutes(svc)) {
+      addBkStatus.textContent = 'Changing the length needs a database update (0091) that has not been run yet.';
+      addBkStatus.style.color = '#dc2626';
+      return;
+    }
+    ({ data, error } = await staffBookAppointment({
+      pin: currentPin,
+      serviceId: addBkService.value, staffId: addBkStaff.value, date, startTime: time,
+      name, email, phone, notes: addBkNotes.value.trim(), notify: addBkNotify.checked, remind: addBkRemind.checked,
+      addonIds: [...addBkAddonIds],
+    }));
+  }
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
+
+  // Booked from the waiting list: she comes off it.
+  if (addBkWaitlistId) {
+    const wl = addBkWaitlistId;
+    addBkWaitlistId = null;
+    supabase.rpc('staff_waitlist_remove', { p_pin: currentPin, p_id: wl, p_reason: 'booked in the panel' })
+      .then(() => refreshWaitlist({ quiet: true }), () => {});
+  }
 
   // Closed the moment the database says yes; everything after happens behind it.
   const forOrder = addBkOrderId;
@@ -5673,6 +5904,8 @@ function enterApp(pin, pendingWindow) {
     refreshEmailProblems();
     syncWorkDaysButton();
     startAutoRefresh();
+    refreshWaitlist({ quiet: true });
+    loadColourPatterns().then((changed) => { if (changed) renderGrid(); }, () => {});
   });
 }
 
@@ -5716,6 +5949,8 @@ async function refreshNow() {
       countsAt = Date.now();
       refreshFeesBadge();
       refreshExtBadge();
+      refreshWaitlist({ quiet: true });
+      loadColourPatterns().then((changed) => { if (changed) renderGrid(); }, () => {});
       refreshEmailProblems();
     }
   } catch (e) { /* a failed poll is not worth interrupting anyone over */ }
@@ -6947,8 +7182,61 @@ function renderHanoList() {
   document.getElementById('hanoAllAddedText').textContent = `Mark these ${bulk.length} as added to Hano`;
 }
 
+// ── THE HANO LIST KEEPS ITSELF UP TO DATE ── (asked 8 December 2026)
+// While it is open, the day on screen is fetched again every 20 seconds and
+// the whole week every minute, so a booking made online or on another phone
+// appears - and a cancellation shows - without closing and opening the list.
+// Only a real change redraws it, keeping the scroll where it was. A tick being
+// saved is never overwritten: a fetch that was on its way when someone tapped
+// is thrown away and the next one picks the change up.
+const HANO_LIVE_MS = 20000;
+let hanoLiveTimer = null;
+let hanoLiveTicks = 0;
+let hanoSaving = 0;
+let hanoSaveSeq = 0;
+
+async function hanoLiveTick() {
+  if (!hanoIsOpen() || document.hidden || !currentPin || hanoSaving || !hanoDate) return;
+  const seq = hanoSaveSeq;
+  const whole = (++hanoLiveTicks % 3) === 0;
+  const days = whole
+    ? Array.from({ length: HANO_STRIP_DAYS }, (_, i) => addDays(hanoWeekStart, i))
+    : [hanoDate];
+  const results = await Promise.all(days.map((iso) =>
+    fetchHanoList({ pin: currentPin, date: iso }).then((r) => [iso, r], () => [iso, null])));
+  if (seq !== hanoSaveSeq || hanoSaving || !hanoIsOpen()) return;
+  let changed = false;
+  results.forEach(([iso, r]) => {
+    if (!r || r.error) return;
+    const rows = r.data || [];
+    if (JSON.stringify(rows) !== JSON.stringify(hanoCache.get(iso) || null)) {
+      hanoCache.set(iso, rows);
+      changed = true;
+    }
+  });
+  if (!changed) return;
+  try { await refreshHanoBadge(); } catch { /* the list still updates */ }
+  if (!hanoIsOpen() || seq !== hanoSaveSeq) return;
+  const list = document.getElementById('hanoList');
+  const keep = list.scrollTop;
+  renderHanoList();
+  list.scrollTop = keep;
+}
+function startHanoLive() {
+  clearInterval(hanoLiveTimer);
+  hanoLiveTicks = 0;
+  hanoLiveTimer = setInterval(hanoLiveTick, HANO_LIVE_MS);
+}
+function stopHanoLive() { clearInterval(hanoLiveTimer); hanoLiveTimer = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && hanoIsOpen()) hanoLiveTick(); });
+
 // Ticked on screen at once, saved behind; put back if the save fails.
 async function hanoSet(ids, added) {
+  hanoSaving++;
+  hanoSaveSeq++;
+  try { await hanoSetNow(ids, added); } finally { hanoSaving--; }
+}
+async function hanoSetNow(ids, added) {
   const day = hanoDate;
   const before = hanoCache.get(day) || [];
   const now = new Date().toISOString();
@@ -7006,6 +7294,7 @@ function hanoGoTo(iso) {
 
 async function openHanoModal() {
   document.getElementById('hanoModal').style.display = 'flex';
+  startHanoLive();
   hanoQuery = '';
   document.getElementById('hanoSearch').value = '';
   if (!hanoNextDates.length) {
@@ -7025,7 +7314,7 @@ async function openHanoModal() {
   hanoLoadDays(hanoWeekStart, HANO_STRIP_DAYS, { force: true })
     .then(() => hanoLoadDays(addDays(hanoWeekStart, HANO_STRIP_DAYS), HANO_STRIP_DAYS));
 }
-function closeHanoModal() { document.getElementById('hanoModal').style.display = 'none'; }
+function closeHanoModal() { document.getElementById('hanoModal').style.display = 'none'; stopHanoLive(); }
 
 document.getElementById('btnHano').addEventListener('click', () => { closeMoreMenu(); openHanoModal(); });
 document.getElementById('hanoClose').addEventListener('click', closeHanoModal);
@@ -7375,6 +7664,340 @@ document.getElementById('workDaysNext').addEventListener('click', () => {
 });
 document.getElementById('workDaysSave').addEventListener('click', () => saveOrClearWorkDays(false));
 document.getElementById('workDaysClear').addEventListener('click', () => saveOrClearWorkDays(true));
+
+// ── KANI'S COLOUR TIMES ── (asked 8 December 2026, 0091)
+// Which times the website offers for her 4-hour colours: 11:00 & 15:00,
+// 12:00 & 16:00, or Either (all four until one is booked, then its partner).
+// Set for every Monday, Tuesday... and changed for any single day, from the
+// chip in her column heading. Only stylists with a weekly setting get the
+// chip; booking by hand is never limited by it.
+// The 11:00 switch: when her morning colour is at 12:00, whether the website
+// may give 11:00 to a short appointment (one that is over by 12:00). Off
+// unless she turns it on.
+const COLOUR_PATTERN_LABEL = { '11-15': '11 & 15', '12-16': '12 & 16', either: 'Either' };
+const colourWeekday = new Map(); // "staffId|weekday" -> { pattern, early }
+const colourDate = new Map();    // "staffId|iso" -> { pattern, early } (null = as the week)
+let colourPatternsLoaded = false;
+
+async function loadColourPatterns() {
+  const { data, error } = await supabase.rpc('get_colour_patterns');
+  if (error || !Array.isArray(data)) return false; // before 0091: no chip
+  const before = JSON.stringify([...colourWeekday, ...colourDate]);
+  colourWeekday.clear();
+  colourDate.clear();
+  data.forEach((r) => {
+    const v = { pattern: r.pattern || null, early: r.early_hour == null ? null : !!r.early_hour };
+    if (r.date) colourDate.set(`${r.staff_id}|${r.date}`, v);
+    else if (r.weekday != null) colourWeekday.set(`${r.staff_id}|${r.weekday}`, v);
+  });
+  colourPatternsLoaded = true;
+  return JSON.stringify([...colourWeekday, ...colourDate]) !== before;
+}
+function colourPatternInfo(staffId, iso) {
+  const wd = new Date(iso + 'T00:00:00').getDay();
+  const wk = colourWeekday.get(`${staffId}|${wd}`) || null;
+  const dt = colourDate.get(`${staffId}|${iso}`) || null;
+  const weekly = wk ? wk.pattern : null;
+  const day = dt ? dt.pattern : null;
+  const weeklyEarly = !!(wk && wk.early);
+  const dayEarly = dt && dt.early != null ? dt.early : null;
+  return {
+    weekly, day, pattern: day || weekly, weekday: wd,
+    weeklyEarly, dayEarly, early: dayEarly != null ? dayEarly : weeklyEarly,
+    changed: !!dt,
+  };
+}
+function colourChipHtml(staff) {
+  if (!colourPatternsLoaded) return '';
+  const info = colourPatternInfo(staff.id, selectedDate);
+  if (!info.weekly && !info.day) return '';
+  const early = info.early && info.pattern !== '11-15';
+  return `<button type="button" class="col-pattern${info.changed ? ' is-changed' : ''}" data-colour-staff="${escHtml(staff.id)}"
+    title="Colour times on the website${early ? ', and 11:00 open for a short appointment' : ''} - tap to change">${escHtml(COLOUR_PATTERN_LABEL[info.pattern] || info.pattern)}${early ? ' +11' : ''} <i class="fa-solid fa-chevron-down"></i></button>`;
+}
+
+const ctModal = document.getElementById('colourTimesModal');
+let ctStaffId = null;
+let ctDate = null;
+function renderColourTimes() {
+  const st = currentStaff.find((s) => s.id === ctStaffId);
+  const info = colourPatternInfo(ctStaffId, ctDate);
+  const dayName = new Date(ctDate + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+  document.getElementById('ctTitle').textContent = `${st ? st.name.split(' ')[0] + "'s" : 'Colour'} colour times`;
+  document.getElementById('ctDayLabel').textContent = new Date(ctDate + 'T00:00:00')
+    .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (info.changed ? ' (changed)' : '');
+  document.getElementById('ctWeekLabel').textContent = `Every ${dayName}`;
+  document.getElementById('ctDayReset').textContent = `Same as every ${dayName}`;
+  document.getElementById('ctDayReset').hidden = !info.changed;
+  document.querySelectorAll('#ctDaySeg [data-p]').forEach((b) => b.classList.toggle('is-on', b.dataset.p === info.pattern));
+  document.querySelectorAll('#ctWeekSeg [data-p]').forEach((b) => b.classList.toggle('is-on', b.dataset.p === info.weekly));
+  // The 11:00 switch only matters when the morning colour can be at 12:00.
+  document.getElementById('ctDayEarlyRow').hidden = info.pattern === '11-15';
+  document.getElementById('ctWeekEarlyRow').hidden = info.weekly === '11-15';
+  document.querySelectorAll('#ctDayEarly [data-on]').forEach((b) => b.classList.toggle('is-on', (b.dataset.on === '1') === info.early));
+  document.querySelectorAll('#ctWeekEarly [data-on]').forEach((b) => b.classList.toggle('is-on', (b.dataset.on === '1') === info.weeklyEarly));
+}
+function openColourTimes(staffId) {
+  ctStaffId = staffId;
+  ctDate = selectedDate;
+  document.getElementById('ctStatus').textContent = '';
+  renderColourTimes();
+  ctModal.style.display = 'flex';
+}
+function closeColourTimes() { ctModal.style.display = 'none'; }
+
+// Shown at once, saved behind; put back if a save fails.
+async function saveColourSetting(change, calls) {
+  const status = document.getElementById('ctStatus');
+  const snapshot = [new Map(colourWeekday), new Map(colourDate)].map((m) => new Map([...m].map(([k, v]) => [k, { ...v }])));
+  change();
+  renderColourTimes();
+  renderGrid();
+  status.textContent = 'Saving…';
+  status.style.color = 'var(--sched-text-muted)';
+  let error = null;
+  for (const [fn, args] of calls) {
+    ({ error } = await supabase.rpc(fn, { p_pin: currentPin, p_staff_id: ctStaffId, ...args }));
+    if (error) break;
+  }
+  if (error) {
+    colourWeekday.clear(); snapshot[0].forEach((v, k) => colourWeekday.set(k, v));
+    colourDate.clear(); snapshot[1].forEach((v, k) => colourDate.set(k, v));
+    renderColourTimes();
+    renderGrid();
+    status.textContent = 'Not saved: ' + (/could not find the function/i.test(error.message || '') ? 'needs a database update (0091)' : error.message);
+    status.style.color = '#dc2626';
+    return;
+  }
+  status.textContent = '✓ Saved - the website follows this now';
+  status.style.color = 'var(--sched-text-muted)';
+}
+// Drop a day's row once it says nothing the week does not.
+function tidyColourDate(key) {
+  const v = colourDate.get(key);
+  if (v && v.pattern == null && v.early == null) colourDate.delete(key);
+}
+function setDayPattern(pattern) {
+  const key = `${ctStaffId}|${ctDate}`;
+  saveColourSetting(() => {
+    const v = colourDate.get(key) || { pattern: null, early: null };
+    colourDate.set(key, { ...v, pattern });
+    tidyColourDate(key);
+  }, [['staff_set_colour_pattern', { p_weekday: null, p_date: ctDate, p_pattern: pattern }]]);
+}
+function setDayEarly(on) {
+  const key = `${ctStaffId}|${ctDate}`;
+  saveColourSetting(() => {
+    const v = colourDate.get(key) || { pattern: null, early: null };
+    colourDate.set(key, { ...v, early: on });
+    tidyColourDate(key);
+  }, [['staff_set_colour_early_hour', { p_weekday: null, p_date: ctDate, p_on: on }]]);
+}
+document.getElementById('ctDaySeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-p]');
+  if (!b) return;
+  const info = colourPatternInfo(ctStaffId, ctDate);
+  // The same as the week: no change kept for the day.
+  setDayPattern(b.dataset.p === info.weekly ? null : b.dataset.p);
+});
+document.getElementById('ctDayEarly').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-on]');
+  if (!b) return;
+  const on = b.dataset.on === '1';
+  const info = colourPatternInfo(ctStaffId, ctDate);
+  setDayEarly(on === info.weeklyEarly ? null : on);
+});
+document.getElementById('ctDayReset').addEventListener('click', () => {
+  const key = `${ctStaffId}|${ctDate}`;
+  saveColourSetting(() => colourDate.delete(key), [
+    ['staff_set_colour_pattern', { p_weekday: null, p_date: ctDate, p_pattern: null }],
+    ['staff_set_colour_early_hour', { p_weekday: null, p_date: ctDate, p_on: null }],
+  ]);
+});
+document.getElementById('ctWeekSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-p]');
+  if (!b) return;
+  const wd = new Date(ctDate + 'T00:00:00').getDay();
+  const key = `${ctStaffId}|${wd}`;
+  saveColourSetting(() => {
+    const v = colourWeekday.get(key) || { pattern: null, early: false };
+    colourWeekday.set(key, { ...v, pattern: b.dataset.p });
+  }, [['staff_set_colour_pattern', { p_weekday: wd, p_date: null, p_pattern: b.dataset.p }]]);
+});
+document.getElementById('ctWeekEarly').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-on]');
+  if (!b) return;
+  const wd = new Date(ctDate + 'T00:00:00').getDay();
+  const key = `${ctStaffId}|${wd}`;
+  const on = b.dataset.on === '1';
+  saveColourSetting(() => {
+    const v = colourWeekday.get(key) || { pattern: null, early: false };
+    colourWeekday.set(key, { ...v, early: on });
+  }, [['staff_set_colour_early_hour', { p_weekday: wd, p_date: null, p_on: on }]]);
+});
+document.getElementById('ctClose').addEventListener('click', closeColourTimes);
+ctModal.addEventListener('click', (e) => { if (e.target === ctModal) closeColourTimes(); });
+gridWrap.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-colour-staff]');
+  if (!chip) return;
+  e.stopPropagation();
+  openColourTimes(chip.dataset.colourStaff);
+}, true);
+
+// ── THE WAITING LIST ── (asked 8 December 2026, 0091)
+// Everyone waiting for a time, oldest first: what for, with whom, which days,
+// and how many times they have been emailed about an opening. Staff can add
+// someone who asked in the salon, book them (New booking, filled in - they
+// come off the list once it is saved) or take them off.
+const wlModal = document.getElementById('waitlistModal');
+let waitlistRows = null;
+
+function waitlistWindowText(r) {
+  const f = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (r.latest_date) return `${f(r.earliest_date)} – ${f(r.latest_date)}`;
+  return r.earliest_date > todayStr() ? `from ${f(r.earliest_date)}` : 'any day';
+}
+function renderWaitlist() {
+  const list = document.getElementById('wlList');
+  const count = document.getElementById('wlCountText');
+  if (waitlistRows == null) { list.innerHTML = '<div class="hano-skel"></div>'.repeat(3); count.textContent = ''; return; }
+  count.textContent = waitlistRows.length ? `${waitlistRows.length} waiting` : '';
+  if (!waitlistRows.length) {
+    list.innerHTML = '<div class="hano-empty"><i class="fa-regular fa-bell"></i><p>Nobody is on the waiting list.</p></div>';
+    return;
+  }
+  list.innerHTML = waitlistRows.map((r) => {
+    const phone = r.customer_phone ? String(r.customer_phone) : '';
+    const email = r.customer_email ? String(r.customer_email) : '';
+    const since = new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return `<div class="wl-row" data-id="${escHtml(r.id)}">
+      <div class="wl-main">
+        <div class="wl-name">${escHtml(r.customer_name)}${r.added_by_staff ? ' <span class="wl-tag">added by the salon</span>' : ''}</div>
+        <div class="wl-what">${escHtml(r.service_name)} · ${escHtml(r.staff_name || 'any stylist')} · ${escHtml(waitlistWindowText(r))}</div>
+        <div class="hano-contact">${phone ? `<span class="hano-field"><a href="tel:${escHtml(phone)}">${escHtml(phone)}</a></span>` : ''}${
+          email ? `<span class="hano-field"><a href="mailto:${escHtml(email)}">${escHtml(email)}</a></span>` : '<span class="wl-noemail">No email - gets no automatic offers</span>'}</div>
+        ${r.notes ? `<div class="hano-note">${escHtml(r.notes)}</div>` : ''}
+        <div class="wl-meta">On the list since ${escHtml(since)}${r.offers ? ` · emailed about ${r.offers} opening${r.offers === 1 ? '' : 's'}` : ''}</div>
+      </div>
+      <div class="wl-actions">
+        <button type="button" class="owner-action-btn confirm" data-wl-book="${escHtml(r.id)}"><i class="fa-solid fa-calendar-plus"></i> Book</button>
+        <button type="button" class="hano-undo" data-wl-remove="${escHtml(r.id)}">Remove</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+async function refreshWaitlist({ quiet = false } = {}) {
+  if (!currentPin) return;
+  const { data, error } = await supabase.rpc('staff_waitlist', { p_pin: currentPin });
+  const badge = document.getElementById('waitlistCount');
+  if (error) {
+    if (badge) badge.hidden = true;
+    if (!quiet && wlModal.style.display !== 'none') {
+      document.getElementById('wlList').innerHTML = `<p class="req-mail-warn">${
+        /could not find the function/i.test(error.message || '') || error.code === 'PGRST202'
+          ? 'The waiting list needs a database update (0091) that has not been run yet.'
+          : 'Could not load the waiting list: ' + escHtml(error.message)}</p>`;
+    }
+    return;
+  }
+  waitlistRows = data || [];
+  if (badge) { badge.hidden = !waitlistRows.length; badge.textContent = waitlistRows.length || ''; }
+  if (wlModal.style.display !== 'none') renderWaitlist();
+}
+function openWaitlist() {
+  closeMoreMenu();
+  wlModal.style.display = 'flex';
+  document.getElementById('wlAddForm').hidden = true;
+  renderWaitlist();
+  refreshWaitlist();
+}
+function closeWaitlist() { wlModal.style.display = 'none'; }
+document.getElementById('btnWaitlist').addEventListener('click', openWaitlist);
+document.getElementById('waitlistClose').addEventListener('click', closeWaitlist);
+wlModal.addEventListener('click', (e) => { if (e.target === wlModal) closeWaitlist(); });
+
+document.getElementById('wlList').addEventListener('click', async (e) => {
+  const book = e.target.closest('[data-wl-book]');
+  if (book) {
+    const r = (waitlistRows || []).find((x) => x.id === book.dataset.wlBook);
+    if (!r) return;
+    closeWaitlist();
+    openAddBookingModal({
+      name: r.customer_name, phone: r.customer_phone || '', email: r.customer_email || '',
+      serviceId: r.service_id, staffId: r.staff_id || undefined,
+      date: r.earliest_date > todayStr() ? r.earliest_date : todayStr(),
+      notes: r.notes || '', waitlistId: r.id,
+    });
+    return;
+  }
+  const rm = e.target.closest('[data-wl-remove]');
+  if (rm) {
+    const r = (waitlistRows || []).find((x) => x.id === rm.dataset.wlRemove);
+    if (!r || !window.confirm(`Take ${r.customer_name} off the waiting list?`)) return;
+    waitlistRows = waitlistRows.filter((x) => x.id !== r.id);
+    renderWaitlist();
+    const { error } = await supabase.rpc('staff_waitlist_remove', { p_pin: currentPin, p_id: r.id, p_reason: 'removed by the salon' });
+    if (error) toast('Could not remove: ' + error.message, 'bad');
+    refreshWaitlist({ quiet: true });
+  }
+});
+
+const wlAdd = (id) => document.getElementById(id);
+prettyPicker(wlAdd('wlAddFrom'));
+prettyPicker(wlAdd('wlAddTo'));
+wlAdd('wlAddOpen').addEventListener('click', () => {
+  const f = wlAdd('wlAddForm');
+  f.hidden = !f.hidden;
+  if (f.hidden) return;
+  ['wlAddName', 'wlAddPhone', 'wlAddEmail', 'wlAddNotes', 'wlAddTo'].forEach((id) => { wlAdd(id).value = ''; });
+  wlAdd('wlAddFrom').value = todayStr();
+  wlAdd('wlAddConfirm').checked = true;
+  wlAdd('wlAddStatus').textContent = '';
+  const services = (currentServices[0]?.duration_minutes != null ? currentServices : FALLBACK_SERVICES_ADMIN)
+    .filter((s) => s.active !== false && !/consultation/i.test(s.name || ''));
+  wlAdd('wlAddService').innerHTML = services.map((s) => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('');
+  wlAdd('wlAddStaff').innerHTML = '<option value="">Any stylist</option>'
+    + currentStaff.map((s) => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('');
+  wlAdd('wlAddName').focus();
+});
+wlAdd('wlAddCancel').addEventListener('click', () => { wlAdd('wlAddForm').hidden = true; });
+wlAdd('wlAddSave').addEventListener('click', async () => {
+  const status = wlAdd('wlAddStatus');
+  const name = wlAdd('wlAddName').value.trim();
+  const phone = wlAdd('wlAddPhone').value.trim();
+  const email = wlAdd('wlAddEmail').value.trim();
+  const from = wlAdd('wlAddFrom').value || todayStr();
+  const to = wlAdd('wlAddTo').value || null;
+  if (!name || !phone) {
+    status.textContent = 'A name and a phone number are needed.';
+    status.style.color = '#dc2626';
+    return;
+  }
+  if (to && to < from) {
+    status.textContent = 'The last day is before the first.';
+    status.style.color = '#dc2626';
+    return;
+  }
+  const btn = wlAdd('wlAddSave');
+  btn.disabled = true;
+  status.textContent = 'Saving…';
+  status.style.color = 'var(--sched-text-muted)';
+  const { error } = await supabase.rpc('staff_waitlist_add', {
+    p_pin: currentPin, p_name: name, p_phone: phone, p_email: email || null,
+    p_service_id: wlAdd('wlAddService').value, p_staff_id: wlAdd('wlAddStaff').value || null,
+    p_earliest: from, p_latest: to, p_notes: wlAdd('wlAddNotes').value.trim() || null,
+    p_lang: 'no', p_confirm: wlAdd('wlAddConfirm').checked,
+  });
+  btn.disabled = false;
+  if (error) {
+    status.textContent = 'Not saved: ' + error.message;
+    status.style.color = '#dc2626';
+    return;
+  }
+  wlAdd('wlAddForm').hidden = true;
+  toast(email ? '✓ On the waiting list' : '✓ On the waiting list - without an email they get no automatic offers');
+  refreshWaitlist();
+});
 
 // ── HOLD THE PAGE STILL BEHIND AN OPEN MODAL ──
 // Every modal here is shown by setting style.display on its overlay, so one

@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=61">
+    <link rel="stylesheet" href="/css/schedule.css?v=62">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -45,6 +45,7 @@
                 <button id="btnBlockTime" class="topbar-menu-item"><i class="fa-solid fa-ban"></i> Block time</button>
                 <button id="btnWorkDays" class="topbar-menu-item" hidden><i class="fa-regular fa-calendar-check"></i> <span id="workDaysMenuLabel">Working days</span></button>
                 <button id="btnHano" class="topbar-menu-item"><i class="fa-solid fa-list-check"></i> Hano list <span id="hanoBadge" class="topbar-menu-badge" hidden></span></button>
+                <button id="btnWaitlist" class="topbar-menu-item"><i class="fa-regular fa-bell"></i> Waiting list <span id="waitlistCount" class="topbar-menu-count" hidden></span></button>
                 <button id="btnExtensions" class="topbar-menu-item"><i class="fa-solid fa-boxes-stacked"></i> Extensions <span id="extBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnFees" class="topbar-menu-item"><i class="fa-solid fa-file-invoice"></i> Cancellation fees <span id="feesBadge" class="topbar-menu-badge" hidden></span></button>
                 <button id="btnServiceColors" class="topbar-menu-item"><i class="fa-solid fa-palette"></i> Service colours</button>
@@ -375,6 +376,92 @@
         </div>
     </div>
 
+    <!-- WAITING LIST (8 December 2026)
+         Everyone waiting for a time, oldest first. Clients join on the booking
+         page; staff can add someone here. When an appointment is cancelled the
+         3 who fit it best are emailed, the next 3 two hours later while it is
+         still free (waitlist_sweep, 0091). -->
+    <div id="waitlistModal" class="appt-popup-overlay" style="display:none;">
+        <div class="appt-popup ext-panel wl-panel">
+            <button type="button" class="appt-popup-close" id="waitlistClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title">Waiting list</h3>
+            <p class="block-modal-sub">When an appointment is cancelled, the 3 people who fit it best get an email straight away, and 2 hours later the next 3 if it is still free. Whoever books first gets it.</p>
+            <div class="wl-toolbar">
+                <button type="button" class="owner-action-btn confirm" id="wlAddOpen"><i class="fa-solid fa-plus"></i> Add someone</button>
+                <span class="wl-count" id="wlCountText"></span>
+            </div>
+            <div class="wl-add-wrap">
+                <div class="wl-add" id="wlAddForm" hidden>
+                    <div class="addbk-grid">
+                        <div class="block-field addbk-span2"><label for="wlAddName">Name</label><input type="text" id="wlAddName" autocomplete="off" /></div>
+                        <div class="block-field addbk-span2"><label for="wlAddPhone">Phone</label><input type="tel" id="wlAddPhone" autocomplete="off" /></div>
+                        <div class="block-field addbk-span2"><label for="wlAddEmail">Email</label><input type="email" id="wlAddEmail" autocomplete="off" /></div>
+                        <div class="block-field addbk-span3"><label for="wlAddService">Service</label><select id="wlAddService"></select></div>
+                        <div class="block-field addbk-span3"><label for="wlAddStaff">Stylist</label><select id="wlAddStaff"></select></div>
+                        <div class="block-field addbk-span3"><label for="wlAddFrom">From</label><input type="date" id="wlAddFrom" /></div>
+                        <div class="block-field addbk-span3"><label for="wlAddTo">Until (optional)</label><input type="date" id="wlAddTo" /></div>
+                        <div class="block-field addbk-full"><label for="wlAddNotes">Notes (optional)</label><input type="text" id="wlAddNotes" placeholder="Mornings only, prefers Kani&hellip;" /></div>
+                    </div>
+                    <label class="block-allday-check"><input type="checkbox" id="wlAddConfirm" checked /> Email them that they are on the list</label>
+                    <div class="wl-add-actions">
+                        <button type="button" class="block-save-btn" id="wlAddSave"><i class="fa-solid fa-check"></i> Add to the list</button>
+                        <button type="button" class="owner-action-btn" id="wlAddCancel">Cancel</button>
+                    </div>
+                    <div class="block-status" id="wlAddStatus"></div>
+                </div>
+            </div>
+            <div class="wl-list" id="wlList"></div>
+        </div>
+    </div>
+
+    <!-- KANI'S COLOUR TIMES (8 December 2026)
+         Which start times the website offers for her 4-hour colours: per
+         weekday, and any single day can be changed. Opened from the chip in
+         her column heading. Booking by hand is never limited by it. -->
+    <div id="colourTimesModal" class="appt-popup-overlay" style="display:none;">
+        <div class="appt-popup ct-popup">
+            <button type="button" class="appt-popup-close" id="ctClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title" id="ctTitle">Colour times</h3>
+            <p class="block-modal-sub">The times the website offers for 4-hour colours. Booking by hand is never limited by this.</p>
+            <div class="ct-body">
+                <div class="ct-group">
+                    <div class="ct-label" id="ctDayLabel">This day</div>
+                    <div class="ct-seg" id="ctDaySeg" role="group" aria-label="This day">
+                        <button type="button" data-p="11-15">11:00 &amp; 15:00</button>
+                        <button type="button" data-p="12-16">12:00 &amp; 16:00</button>
+                        <button type="button" data-p="either">Either</button>
+                    </div>
+                    <div class="ct-early" id="ctDayEarlyRow">
+                        <span class="ct-early-text">A short appointment at 11:00 before a 12:00 colour</span>
+                        <div class="ct-seg ct-seg-sm" id="ctDayEarly" role="group" aria-label="11:00 before a 12:00 colour, this day">
+                            <button type="button" data-on="1">Yes</button>
+                            <button type="button" data-on="0">No</button>
+                        </div>
+                    </div>
+                    <button type="button" class="ct-reset" id="ctDayReset">Same as every week</button>
+                </div>
+                <div class="ct-group">
+                    <div class="ct-label" id="ctWeekLabel">Every week</div>
+                    <div class="ct-seg" id="ctWeekSeg" role="group" aria-label="Every week">
+                        <button type="button" data-p="11-15">11:00 &amp; 15:00</button>
+                        <button type="button" data-p="12-16">12:00 &amp; 16:00</button>
+                        <button type="button" data-p="either">Either</button>
+                    </div>
+                    <div class="ct-early" id="ctWeekEarlyRow">
+                        <span class="ct-early-text">A short appointment at 11:00 before a 12:00 colour</span>
+                        <div class="ct-seg ct-seg-sm" id="ctWeekEarly" role="group" aria-label="11:00 before a 12:00 colour, every week">
+                            <button type="button" data-on="1">Yes</button>
+                            <button type="button" data-on="0">No</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="ct-note">Either: the website shows 11:00, 12:00, 15:00 and 16:00. Once one is booked, only its partner stays (11:00 with 15:00, 12:00 with 16:00).</p>
+                <p class="ct-note">11:00 before a 12:00 colour: Yes lets the website book a short appointment (finished by 12:00) at 11:00. No keeps 11:00 free.</p>
+                <div class="block-status" id="ctStatus"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- WORKING DAYS
          For stylists who choose their own days (Hadi): not bookable except on
          the days and hours opened here. Tap days, set the hours, save. A day
@@ -639,16 +726,20 @@
                  that padding applied to its own box - the dark fill ran edge
                  to edge instead of sitting inset like the fields above it. -->
             <div class="addbk-body">
-                <p class="block-modal-sub">For a client who called, texted or messaged. Tip: tapping an empty time on the schedule fills in the stylist, day and time for you.</p>
+                <p class="block-modal-sub">For a client who called, texted or messaged. Any day, time and length works here - the website's booking rules don't apply. Tip: tapping an empty time on the schedule fills in the stylist, day and time for you.</p>
 
                 <!-- Six columns, so the fields pair the way they are read:
                      who she is across the top, what and with whom, then when.
                      As a wrapping flexbox this left Time stranded alone on a
                      row of its own with a gap beside it. -->
                 <div class="addbk-grid">
-                    <div class="block-field addbk-span2"><label>Client name</label><input type="text" id="addBkName" /></div>
-                    <div class="block-field addbk-span2"><label>Phone</label><input type="tel" id="addBkPhone" /></div>
-                    <div class="block-field addbk-span2"><label>Email</label><input type="email" id="addBkEmail" /></div>
+                    <div class="block-field addbk-span2"><label for="addBkName">Client name</label><input type="text" id="addBkName" autocomplete="off" /></div>
+                    <div class="block-field addbk-span2"><label for="addBkPhone">Phone</label><input type="tel" id="addBkPhone" autocomplete="off" /></div>
+                    <div class="block-field addbk-span2"><label for="addBkEmail">Email</label><input type="email" id="addBkEmail" autocomplete="off" /></div>
+                    <!-- Clients already in the system whose name, phone or
+                         email matches what is being typed: tap one to fill
+                         in all three (8 December 2026). -->
+                    <div class="addbk-full addbk-suggest" id="addBkSuggest" hidden></div>
 
                     <div class="block-field addbk-span3"><label>Service</label><select id="addBkService"></select></div>
                     <div class="block-field addbk-span3"><label>Stylist</label><select id="addBkStaff"></select></div>
@@ -659,7 +750,7 @@
                         <div class="addbk-addons" id="addBkAddons" role="group" aria-label="Add-ons"></div>
                     </div>
 
-                    <div class="block-field addbk-span3">
+                    <div class="block-field addbk-span2">
                         <label>Date</label>
                         <div class="calendar-pick-wrap">
                             <button type="button" id="btnAddBkDatePick" class="owner-date-pick-btn"><i class="fa-regular fa-calendar-days"></i> <span id="addBkDateLabel">Pick a date</span></button>
@@ -674,7 +765,11 @@
                             </div>
                         </div>
                     </div>
-                    <div class="block-field addbk-span3"><label>Time</label><input type="time" id="addBkTime" /></div>
+                    <div class="block-field addbk-span2 addbk-time"><label for="addBkTime">Starts</label><input type="time" id="addBkTime" step="300" /></div>
+                    <!-- The end, so the length can be anything (8 December
+                         2026). It follows the service until it is changed. -->
+                    <div class="block-field addbk-span2 addbk-time"><label for="addBkEnd">Ends</label><input type="time" id="addBkEnd" step="300" /></div>
+                    <span class="block-field-hint addbk-full addbk-len" id="addBkLenHint"></span>
 
                     <div class="block-field addbk-full"><label>Notes (optional)</label><input type="text" id="addBkNotes" placeholder="Allergies, preferences&hellip;" /></div>
                 </div>
@@ -702,7 +797,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=53"></script>
+    <script type="module" src="/js/schedule.js?v=54"></script>
 </body>
 
 </html>

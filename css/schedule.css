@@ -3857,3 +3857,206 @@ input.field-bad { border-color: #d92d20 !important; }
   background: #fff;
   color: #3f3632;
 }
+
+/* ══ 8 DECEMBER 2026 BATCH (0091) ══ */
+
+/* Online or salon: a small word after the time on each appointment. */
+.sched-src {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0 0.3rem;
+  border-radius: 4px;
+  background: rgba(39,39,42,0.07);
+  color: var(--sched-text-muted);
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.35;
+  vertical-align: baseline;
+}
+.sched-src-online { background: rgba(5,150,105,0.12); color: #047857; }
+.popup-source { display: flex; align-items: center; gap: 0.35rem; }
+
+/* The column heading holds the stylist's name and, for Kani, her colour times. */
+.sched-col-header { gap: 0.4rem; padding: 0 0.3rem; min-width: 0; }
+.sched-col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.col-pattern {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid rgba(255,255,255,0.35);
+  border-radius: 999px;
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.col-pattern i { font-size: 0.55rem; opacity: 0.8; }
+.col-pattern:hover { background: rgba(255,255,255,0.2); }
+.col-pattern.is-changed { background: var(--gold, #c9a96e); border-color: var(--gold, #c9a96e); color: #27272a; }
+
+/* Colour times screen. */
+.appt-popup.ct-popup { width: 100%; max-width: 460px; min-width: 0; }
+.ct-group {
+  padding: 0.8rem 0.9rem;
+  margin-bottom: 0.7rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 10px;
+  background: var(--sched-surface);
+}
+.ct-label { font-size: 0.8rem; font-weight: 600; color: var(--sched-text); margin-bottom: 0.5rem; }
+.ct-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+.ct-seg button {
+  padding: 0.55rem 0.4rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 8px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  line-height: 1.25;
+  min-width: 0;
+  white-space: normal;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ct-seg button:hover { border-color: var(--sched-accent-strong); }
+.ct-seg button.is-on { background: var(--sched-accent-strong); border-color: var(--sched-accent-strong); color: #fff; }
+.ct-seg-sm { grid-template-columns: repeat(2, 3.2rem); flex: 0 0 auto; }
+.ct-seg-sm button { padding: 0.4rem 0.3rem; font-size: 0.76rem; }
+.ct-early {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--sched-border);
+}
+.ct-early[hidden] { display: none; }
+.ct-early-text { flex: 1; min-width: 0; font-size: 0.78rem; color: var(--sched-text); line-height: 1.35; }
+.ct-reset {
+  margin-top: 0.55rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  color: var(--sched-text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ct-reset[hidden] { display: none; }
+.ct-note { font-size: 0.74rem; line-height: 1.5; color: var(--sched-text-muted); margin: 0 0 0.5rem; }
+
+/* New booking: clients already in the system, to tap instead of typing. */
+.addbk-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: -0.3rem 0 0.8rem;
+  padding: 0.45rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 10px;
+  background: var(--sched-bg);
+}
+.addbk-suggest[hidden] { display: none; }
+.addbk-suggest-title { font-size: 0.7rem; color: var(--sched-text-muted); padding: 0 0.3rem 0.1rem; }
+.addbk-suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 8px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.addbk-suggest-row:hover, .addbk-suggest-row:focus-visible { border-color: var(--sched-accent-strong); outline: none; }
+.addbk-suggest-name { font-size: 0.84rem; font-weight: 600; }
+.addbk-suggest-contact { font-size: 0.76rem; color: var(--sched-text-muted); overflow-wrap: anywhere; }
+.addbk-suggest-last { flex-basis: 100%; font-size: 0.7rem; color: var(--sched-text-muted); }
+
+/* New booking: the length under Starts / Ends. */
+.addbk-grid > .addbk-len { margin: -0.4rem 0 0.8rem; }
+.addbk-len.bad { color: #b42318; }
+.addbk-len:empty { display: none; }
+@media (max-width: 560px) {
+  /* Starts and Ends side by side on a phone - two short times, one row. */
+  .addbk-grid > .addbk-time { grid-column: span 3; }
+}
+
+/* The waiting list. */
+.appt-popup.wl-panel { width: min(760px, calc(100vw - 2.5rem)); min-width: 0; }
+@media (max-width: 700px) {
+  .appt-popup.wl-panel { width: calc(100vw - 1rem); }
+}
+.wl-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin: 0.3rem 0 0.8rem; }
+.wl-count { font-size: 0.78rem; color: var(--sched-text-muted); }
+.wl-add {
+  padding: 0.9rem;
+  margin-bottom: 0.9rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 10px;
+  background: var(--sched-bg);
+}
+.wl-add[hidden] { display: none; }
+.wl-add-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.3rem; }
+.wl-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.wl-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 10px;
+  background: var(--sched-surface);
+}
+.wl-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 0.2rem; }
+.wl-name { font-size: 0.9rem; font-weight: 600; color: var(--sched-text); }
+.wl-tag {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: var(--sched-accent-light);
+  color: var(--sched-text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.wl-what { font-size: 0.8rem; color: var(--sched-text); }
+.wl-meta { font-size: 0.72rem; color: var(--sched-text-muted); }
+.wl-noemail { font-size: 0.74rem; color: #b45309; }
+.wl-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; flex: 0 0 auto; }
+@media (max-width: 480px) {
+  .wl-row { flex-direction: column; }
+  .wl-actions { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
+}
+
+/* A count beside "Waiting list" in the menu - grey, not the red "needs you". */
+.topbar-menu-count {
+  display: inline-block;
+  min-width: 1.25rem;
+  padding: 0 0.3rem;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--sched-accent-light);
+  color: var(--sched-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.25rem;
+}
+.topbar-menu-count[hidden] { display: none; }
