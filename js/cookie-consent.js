@@ -87,38 +87,30 @@ function initCookieConsent() {
     });
   }
 
+  // The map is a picture first (shown at once, no cookies). With consent the
+  // Google map loads behind it - only as it scrolls near, since it is heavy -
+  // and fades in once it has finished, so nobody watches an empty box.
   function loadMap() {
     var iframe = document.querySelector('.map-frame');
-    if (iframe && !iframe.src && iframe.dataset.src) iframe.src = iframe.dataset.src;
-    var ph = document.getElementById('map-blocked-placeholder');
-    if (ph) ph.remove();
-    if (iframe) iframe.style.display = '';
-  }
-
-  function showMapBlocked() {
-    var iframe = document.querySelector('.map-frame');
-    if (!iframe) return;
-    iframe.style.display = 'none';
-    if (document.getElementById('map-blocked-placeholder')) return;
-    var ph = document.createElement('div');
-    ph.id = 'map-blocked-placeholder';
-    ph.className = 'map-blocked';
-    ph.innerHTML =
-      '<p class="map-blocked-title">Map not loaded</p>' +
-      '<p>You declined cookies, so Google Maps is disabled to protect your privacy.</p>' +
-      '<button class="map-enable-btn" id="mapEnableBtn">Enable map</button>';
-    iframe.parentNode.insertBefore(ph, iframe);
-    var enableBtn = document.getElementById('mapEnableBtn');
-    if (enableBtn) {
-      enableBtn.addEventListener('click', function () {
-        try {
-          localStorage.setItem(CONSENT_KEY, 'accepted');
-          localStorage.setItem(CONSENT_TS_KEY, new Date().toISOString());
-        } catch (e) {}
-        loadMap();
-      });
+    if (!iframe || iframe.src || !iframe.dataset.src) return;
+    var card = iframe.closest('.map-card');
+    iframe.addEventListener('load', function () {
+      if (card) card.classList.add('map-live');
+      iframe.removeAttribute('tabindex');
+    }, { once: true });
+    var start = function () { if (!iframe.src) iframe.src = iframe.dataset.src; };
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        if (entries.some(function (e) { return e.isIntersecting; })) { io.disconnect(); start(); }
+      }, { rootMargin: '600px 0px' });
+      io.observe(card || iframe);
+    } else {
+      start();
     }
   }
+
+  // Declined: the picture stays, with its link to Google Maps.
+  function showMapBlocked() {}
 }
 
 if (document.querySelector('[data-include]')) {

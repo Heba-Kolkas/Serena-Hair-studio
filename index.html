@@ -88,7 +88,7 @@
     <link rel="preload" href="/css/fontawesome/webfonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/home.css?v=8">
+    <link rel="stylesheet" href="/css/home.css?v=9">
     <link rel="stylesheet" href="/css/team-page.css?v=4">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
@@ -334,10 +334,20 @@
                     </div>
                 </div>
                 <div class="reveal">
+                    <!-- The map shows at once as a picture (our own file, no
+                         cookies). With cookies accepted, the Google map loads
+                         behind it and takes over once it has finished. -->
                     <div class="map-card">
+                        <a class="map-static" href="https://www.google.com/maps/search/?api=1&amp;query=Torshovgata+5H%2C+0476+Oslo" target="_blank" rel="noopener noreferrer">
+                            <picture>
+                                <source srcset="/html/images/map-studio.webp" type="image/webp">
+                                <img src="/html/images/map-studio.jpg" alt="Map: Torshovgata 5H, 0476 Oslo" width="1200" height="760" decoding="async">
+                            </picture>
+                            <span class="map-open"><i class="fa-solid fa-location-arrow"></i> <span data-en="Open in Google Maps" data-no="Åpne i Google Maps">Open in Google Maps</span></span>
+                        </a>
                         <iframe class="map-frame" title="Studio Serena location map"
-                            data-src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2000.0!2d10.7690!3d59.9308!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x46416dc1e41e0ebd%3A0x1!2sTorshovgata+5%2C+0476+Oslo!5e0!3m2!1sen!2sno!4v1"
-                            allowfullscreen="" loading="lazy"></iframe>
+                            data-src="https://www.google.com/maps?q=Torshovgata+5H,+0476+Oslo&amp;z=16&amp;output=embed"
+                            allowfullscreen="" loading="lazy" tabindex="-1"></iframe>
                     </div>
                     <p style="margin-top:1rem;font-size:0.8rem;color:var(--greige);">Torshovgata 5H, Oslo · <a href="mailto:info@studioserena.no" style="color:var(--taupe);text-decoration:none;">info@studioserena.no</a> · <a href="https://wa.me/4745397631" target="_blank" rel="noopener noreferrer" style="color:var(--taupe);text-decoration:none;">WhatsApp +47 45 39 76 31</a></p>
                 </div>
@@ -416,7 +426,7 @@
 
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
-    <script src="/js/cookie-consent.js" defer></script>
+    <script src="/js/cookie-consent.js?v=2" defer></script>
     <script src="/js/location-page.js" defer></script>
     <script type="module" src="/js/home.js?v=3"></script>
     <script type="module" src="/js/team.js?v=6"></script>
