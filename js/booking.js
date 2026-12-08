@@ -376,7 +376,7 @@ const ADDON_HAIRCUT = { id: 'addon-haircut', name: 'Haircut', name_no: 'Klipp', 
 // A haircut with a toner costs more (the salon, 8 December 2026).
 const ADDON_HAIRCUT_TONER = { ...ADDON_HAIRCUT, id: 'addon-haircut-toner', price: 950 };
 const ADDON_GREY = { id: 'addon-grey', name: 'Grey Coverage', name_no: 'Grådekking', price: 1000, kind: 'addon' };
-const ADDON_TONER = { id: 'addon-toner', name: 'Toner', name_no: 'Toner', price: 1250, price_is_from: true, kind: 'combo' };
+const ADDON_TONER = { id: 'addon-toner', name: 'Toner', name_no: 'Toner', price: 500, kind: 'addon' };
 
 // Every balayage service - the three lightening ones and reverse balayage.
 // No toner: toning is part of how the work is finished rather than something
@@ -477,15 +477,15 @@ function totalLabel({ total, isEstimate, unpricedBase }) {
 // line-for-line transcription of the owner's printed price list.
 const FALLBACK_SERVICES = [
   // Balayage & Highlights — 4 hours each, add-ons never extend them.
-  { id: 'svc-balayage', name: 'Balayage / Highlights', name_no: 'Balayage / Striper', category: 'Balayage & Highlights', price_from: 3750, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
-  { id: 'svc-half-foil', name: 'Half Head Foil', name_no: 'Halv Folie', category: 'Balayage & Highlights', price_from: 3000, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
-  { id: 'svc-full-foil', name: 'Full Head Foil', name_no: 'Hel Folie', category: 'Balayage & Highlights', price_from: 3750, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
+  { id: 'svc-balayage', name: 'Balayage / Highlights', name_no: 'Balayage / Striper', category: 'Balayage & Highlights', description: 'Toner and soft styling included', description_no: 'Toner og lett styling inkludert', price_from: 3750, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
+  { id: 'svc-half-foil', name: 'Half Head Foil', name_no: 'Halv Folie', category: 'Balayage & Highlights', description: 'Toner and soft styling included', description_no: 'Toner og lett styling inkludert', price_from: 3000, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
+  { id: 'svc-full-foil', name: 'Full Head Foil', name_no: 'Hel Folie', category: 'Balayage & Highlights', description: 'Toner and soft styling included', description_no: 'Toner og lett styling inkludert', price_from: 3750, price_is_from: true, duration_minutes: 240, image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: LIGHTENING_ADDONS },
   // Two hours: Hassan at 13:00 / 17:00, Kani as a shorter appointment (0094).
-  { id: 'svc-face-framing', name: 'Face Framing Highlights', name_no: 'Face framing-striper', category: 'Balayage & Highlights', price_from: 1750, price_is_from: true, duration_minutes: 120, description: 'Toner included', description_no: 'Toner er inkludert', image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT, ADDON_GREY] },
+  { id: 'svc-face-framing', name: 'Face Framing Highlights', name_no: 'Face framing-striper', category: 'Balayage & Highlights', price_from: 1750, price_is_from: true, duration_minutes: 120, description: 'Toner and soft styling included', description_no: 'Toner og lett styling inkludert', image_url: './html/Pics/Covers/balayage-and-highlights.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT, ADDON_GREY] },
   // Colour — root touch-up and all-over stretch to 120 min with any add-on.
   { id: 'svc-root', name: 'Root Touch-Up', name_no: 'Ansatsfarge', category: 'Color', price_from: 1600, price_is_from: true, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
   { id: 'svc-allover', name: 'All-Over Color', name_no: 'Helfarge', category: 'Color', price_from: 2100, price_is_from: true, duration_minutes: 90, duration_with_addons_minutes: 120, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: COLOR_ADDONS },
-  { id: 'svc-reverse', name: 'Reverse Balayage', name_no: 'Omvendt Balayage', category: 'Color', price_from: 3000, duration_minutes: 240, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: REVERSE_ADDONS },
+  { id: 'svc-reverse', name: 'Reverse Balayage', name_no: 'Omvendt Balayage', category: 'Color', description: 'Toner and soft styling included', description_no: 'Toner og lett styling inkludert', price_from: 3000, duration_minutes: 240, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, balayageSchedule: true, addons: REVERSE_ADDONS },
   { id: 'svc-toner', name: 'Toner', name_no: 'Toner', category: 'Color', price_from: 1250, price_is_from: true, duration_with_addons_minutes: 90, duration_minutes: 60, image_url: './html/Pics/Covers/color.jpeg', staff: STAFF_GENERAL, addons: [ADDON_HAIRCUT_TONER] },
   // Haircuts — every combination is its own priced line, so nothing bolts on.
   { id: 'svc-cut-blowdry', name: 'Haircut + Blowdry (without wash)', name_no: 'Klipp + Føn (uten vask)', category: 'Haircuts & Styling', price_from: 950, duration_minutes: 60, image_url: './html/Pics/Covers/haircuts-and-styling.jpeg', staff: STAFF_GENERAL },
