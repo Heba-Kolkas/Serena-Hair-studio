@@ -1609,7 +1609,9 @@ function renderCalendar() {
   const no = lang() === 'no';
   const labelFor = (iso) => (calendarReason[iso] === 'unavailable'
     ? (no ? 'Stengt - vi er borte' : 'Closed - we are away')
-    : (no ? 'Fullbooket' : 'Fully booked'));
+    : calendarReason[iso] === 'consultation-none'
+      ? (no ? 'Ingen konsultasjonstider denne dagen' : 'No consultation times this day')
+      : (no ? 'Fullbooket' : 'Fully booked'));
   let cells = '';
   for (let i = 0; i < leadingBlanks; i++) cells += '<span class="calendar-day calendar-day-blank"></span>';
   for (let d = 1; d <= daysInMonth; d++) {
@@ -1852,7 +1854,9 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
       if (policy.maxLimited != null && limitedToday.length >= policy.maxLimited) {
         return { slots: [], reason: 'colour-taken' };
       }
-    } else {
+    } else if (!svc.consultationRule) {
+      // (A consultation sits inside an appointment already booked, so it takes
+      // no place of her own: none of this applies to it.)
       // Colours only, until the date is close enough that the colour probably
       // isn't coming — from then on the day is an ordinary mixed one and
       // everything below applies unchanged.
@@ -1861,7 +1865,8 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
           return { slots: [], reason: 'colour-only-day' };
         }
       }
-      if (policy.maxOther != null && !colourHoldOver && otherToday.length >= policy.maxOther) {
+      if (policy.maxOther != null && !colourHoldOver
+          && otherToday.filter((b) => !consultIds.has(String(b.service_id))).length >= policy.maxOther) {
         return { slots: [], reason: 'others-full' };
       }
     }
@@ -1871,7 +1876,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     if (colourStart != null) {
       if ((colourStart <= open || (colourPattern && colourStart < 13 * 60)) && policy.closeAfterEarly) close = parseTime(policy.closeAfterEarly);
       else if (colourStart > open && policy.openBeforeLate) open = parseTime(policy.openBeforeLate);
-    } else if (!isFourHourBooking(svc) && policy.otherOpen
+    } else if (!isFourHourBooking(svc) && !svc.consultationRule && policy.otherOpen
                && !colourHoldOver && !freeShortWork) {
       // A colour can still happen today, so the day has to leave room for one.
       open = parseTime(policy.otherOpen);
@@ -1896,6 +1901,17 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   if (svc.consultationRule) {
     const existing = busyRanges.filter(([s, e]) => (e - s) === CONSULTATION_DURATION).length;
     if (existing >= CONSULTATION_DAILY_CAP) return { slots: [], reason: 'consultation-cap' };
+  }
+  // A consultation goes only inside an appointment the stylist already has
+  // (the salon, 8 December 2026): during a colour there is time to talk, while
+  // on a day with nothing booked she would come in for ten minutes. Not in the
+  // first half hour of that appointment - the client is being greeted and
+  // started - and finished before it ends. book_appointment refuses the rest.
+  let consultHosts = null;
+  if (svc.consultationRule) {
+    consultHosts = (busy || []).filter((b) => !consultIds.has(String(b.service_id)))
+      .map((b) => [parseTime(b.start_time), parseTime(b.end_time)]);
+    if (!consultHosts.length) return { slots: [], reason: 'consultation-none' };
   }
 
   // Some services (haircuts/toner/colour touch-ups) only run at two fixed
@@ -2064,6 +2080,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
 
   const slots = candidates.filter((t) => {
     if (isToday && t <= nowMins) return false;
+    if (consultHosts && !consultHosts.some(([s, e]) => t >= s + CONSULTATION_CLEARANCE && t + duration <= e)) return false;
     if (noColourAt13 && t === 13 * 60) return false;
     if (morningAt12 && shortWork && t < 12 * 60
         && !(earlyHour && t + duration <= 12 * 60)) return false;
@@ -2524,7 +2541,14 @@ async function generateSlots() {
     return;
   }
   if (reason === 'consultation-cap') {
-    grid.innerHTML = '<p class="slot-empty" data-en="This stylist already has 2 consultations booked today - please try another date." data-no="Denne stylisten har allerede 2 konsultasjoner booket i dag - prøv en annen dato.">This stylist already has 2 consultations booked today - please try another date.</p>';
+    grid.innerHTML = '<p class="slot-empty" data-en="This stylist has no more consultation times this day - please try another date." data-no="Denne stylisten har ingen flere konsultasjonstider denne dagen - prøv en annen dato.">This stylist has no more consultation times this day - please try another date.</p>';
+    return;
+  }
+  if (reason === 'consultation-none') {
+    const who = state.staff ? state.staff.name.split(' ')[0] : '';
+    grid.innerHTML = `<p class="slot-empty">${lang() === 'no'
+      ? `En konsultasjon legges inn mens ${who} allerede har en kunde, og ${who} har ingen timer denne dagen ennå. Velg gjerne en annen dato.`
+      : `A consultation is fitted in while ${who} is already with a client, and ${who} has nothing booked this day yet. Please pick another date.`}</p>`;
     return;
   }
   if (reason === 'unavailable') {

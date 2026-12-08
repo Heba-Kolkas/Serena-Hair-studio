@@ -5944,6 +5944,7 @@ function enterApp(pin, pendingWindow) {
     // the only thing that says it is there.
     refreshFeesBadge();
     refreshHanoBadge();
+    refreshNewToday();
     refreshExtBadge();
     refreshEmailProblems();
     syncWorkDaysButton();
@@ -5987,6 +5988,7 @@ async function refreshNow() {
     }
     if (windowSignature() !== before) renderGrid();
     refreshHanoBadge();
+    refreshNewToday();
     // The other counts change less often; every five minutes keeps the red
     // mark on the menu honest without a request every half minute.
     if (Date.now() - countsAt > 5 * 60 * 1000) {
@@ -7713,6 +7715,61 @@ addSwipe(document.getElementById('workDaysGrid'),
 document.getElementById('workDaysSave').addEventListener('click', () => saveOrClearWorkDays(false));
 document.getElementById('workDaysClear').addEventListener('click', () => saveOrClearWorkDays(true));
 
+// ── BOOKED TODAY ── (asked 8 December 2026: "a button saying how many new
+// appointments we get today"). Every appointment made today, online or in the
+// panel, for any day. The count leaves out ones cancelled again; the list
+// shows them crossed out. Refreshed with the schedule, every half minute.
+let newTodayRows = [];
+async function refreshNewToday() {
+  const btn = document.getElementById('btnNewToday');
+  if (!btn || !currentPin) return;
+  const { data, error } = await supabase.rpc('staff_new_today', { p_pin: currentPin });
+  if (error || !Array.isArray(data)) { btn.hidden = true; return; } // before 0092
+  newTodayRows = data;
+  const n = data.filter((r) => r.status !== 'cancelled').length;
+  document.getElementById('newTodayCount').textContent = n;
+  btn.classList.toggle('has-new', n > 0);
+  btn.setAttribute('aria-label', `${n} new appointment${n === 1 ? '' : 's'} booked today`);
+  btn.hidden = false;
+  if (document.getElementById('newTodayModal').style.display === 'flex') renderNewToday();
+}
+function renderNewToday() {
+  const rows = newTodayRows;
+  const live = rows.filter((r) => r.status !== 'cancelled');
+  const online = live.filter((r) => r.booked_online).length;
+  document.getElementById('newTodaySub').textContent = !rows.length
+    ? 'Nothing booked yet today.'
+    : `${live.length} new appointment${live.length === 1 ? '' : 's'} - ${online} online, ${live.length - online} by the salon.`;
+  const today = todayStr();
+  const hm = (t) => String(t || '').slice(0, 5);
+  document.getElementById('newTodayList').innerHTML = rows.map((r) => {
+    const gone = r.status === 'cancelled';
+    const day = r.date === today ? 'Today'
+      : new Date(r.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    const at = r.booked_at ? new Date(r.booked_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' }) : '';
+    return `<button type="button" class="nt-row${gone ? ' is-cancelled' : ''}" data-date="${escHtml(r.date)}" title="Show this day">
+      <span class="nt-when">${escHtml(day)} · ${hm(r.start_time)}-${hm(r.end_time)}</span>
+      <span class="nt-who"><strong>${escHtml(r.customer_name || '')}</strong> · ${escHtml(r.service_name || '')}</span>
+      <span class="nt-meta">${escHtml((r.staff_name || '').split(' ')[0])} · ${r.booked_online
+        ? '<span class="sched-src sched-src-online">Online</span>' : '<span class="sched-src">Salon</span>'}${at ? ` · booked ${at}` : ''}${gone ? ' · <strong class="nt-cancelled">Cancelled</strong>' : ''}</span>
+    </button>`;
+  }).join('');
+}
+const newTodayModal = document.getElementById('newTodayModal');
+function closeNewToday() { newTodayModal.style.display = 'none'; }
+document.getElementById('btnNewToday').addEventListener('click', () => {
+  renderNewToday();
+  newTodayModal.style.display = 'flex';
+  refreshNewToday();
+});
+document.getElementById('newTodayClose').addEventListener('click', closeNewToday);
+newTodayModal.addEventListener('click', (e) => {
+  if (e.target === newTodayModal) { closeNewToday(); return; }
+  const row = e.target.closest('.nt-row');
+  if (row) { closeNewToday(); selectDate(row.dataset.date); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && newTodayModal.style.display === 'flex') closeNewToday(); });
+
 // ── KANI'S COLOUR TIMES ── (asked 8 December 2026, 0091)
 // Which times the website offers for her 4-hour colours: 11:00 & 15:00,
 // 12:00 & 16:00, or Either (all four until one is booked, then its partner).
@@ -7775,7 +7832,15 @@ const ctModal = document.getElementById('colourTimesModal');
 let ctStaffId = null;
 let ctYear = 0;
 let ctMonth = 0;
+let ctTab = 'cal'; // 'cal' (single days) or 'week' (the usual week)
 const ctSelected = new Set();
+const CT_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// One plain sentence for what each choice means to a client.
+const CT_EXPLAIN = {
+  '11-15': 'Clients can start a colour at 11:00 or 15:00.',
+  '12-16': 'Clients can start a colour at 12:00 or 16:00.',
+  either: 'Clients see 11:00, 12:00, 15:00 and 16:00. Once one is booked, only its pair stays (11 with 15, 12 with 16).',
+};
 
 function colourStaffList() {
   return (currentStaff || []).filter((s) => [0, 1, 2, 3, 4, 5, 6].some((wd) => colourWeekday.has(`${s.id}|${wd}`)));
@@ -7792,6 +7857,22 @@ function ctStatus(msg, color) {
   const el = document.getElementById('ctStatus');
   el.textContent = msg || '';
   el.style.color = color || 'var(--sched-text-muted)';
+  ctFooterFit();
+}
+// On the usual week the bottom bar only carries "Saved", so it goes when empty.
+function ctFooterFit() {
+  const empty = ctTab === 'week' && !document.getElementById('ctStatus').textContent;
+  document.getElementById('ctFooter').hidden = empty;
+}
+function setColourTab(tab) {
+  ctTab = tab;
+  document.getElementById('ctPaneCal').hidden = tab !== 'cal';
+  document.getElementById('ctPaneWeek').hidden = tab !== 'week';
+  document.querySelectorAll('.ct-tabs [data-tab]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  });
+  ctStatus('');
+  renderColourFooter();
 }
 function ctUsable(iso) {
   return iso >= todayStr() && !!colourPatternInfo(ctStaffId, iso).pattern;
@@ -7817,9 +7898,10 @@ function renderColourTimes() {
       info.changed && info.pattern ? 'is-changed' : '',
       ctSelected.has(iso) ? 'selected' : '',
       iso === today ? 'today' : ''].filter(Boolean).join(' ');
-    html += `<button type="button" class="${cls}" data-ct="${iso}" ${usable ? '' : 'disabled'} aria-pressed="${ctSelected.has(iso)}">`
+    const label = `${d}: ${info.pattern ? COLOUR_PATTERN_LABEL[info.pattern] : 'no colours'}${early ? ', 11:00 client allowed' : ''}${info.changed ? ', changed from the usual week' : ''}`;
+    html += `<button type="button" class="${cls}" data-ct="${iso}" ${usable ? '' : 'disabled'} aria-pressed="${ctSelected.has(iso)}" aria-label="${label}">`
       + `<span class="workdays-num">${d}</span>`
-      + (info.pattern ? `<span class="ct-day-p">${COLOUR_PATTERN_SHORT[info.pattern] || ''}</span>` : '')
+      + (info.pattern ? `<span class="ct-pill p-${info.pattern}">${COLOUR_PATTERN_SHORT[info.pattern] || ''}</span>` : '')
       + (early ? '<span class="ct-day-e">+11</span>' : '')
       + '</button>';
   }
@@ -7836,43 +7918,61 @@ function renderColourTimes() {
 }
 
 function renderColourFooter() {
+  const onCal = ctTab === 'cal';
   const sel = [...ctSelected].sort();
   const n = sel.length;
   const infos = sel.map((iso) => colourPatternInfo(ctStaffId, iso));
   const shared = (f) => (infos.length && infos.every((i) => f(i) === f(infos[0])) ? f(infos[0]) : undefined);
   const pat = shared((i) => i.pattern);
   const early = shared((i) => !!i.early);
+  // The choices appear once there are days to apply them to - no greyed-out
+  // buttons waiting at the bottom.
+  document.getElementById('ctHint').hidden = !onCal;
+  document.getElementById('ctActions').hidden = !onCal || !n;
   document.querySelectorAll('#ctDaySeg [data-p]').forEach((b) => {
-    b.classList.toggle('is-on', n > 0 && b.dataset.p === pat);
-    b.disabled = !n;
+    b.classList.toggle('is-on', b.dataset.p === pat);
+    b.setAttribute('aria-pressed', String(b.dataset.p === pat));
   });
+  document.getElementById('ctExplain').textContent = pat
+    ? CT_EXPLAIN[pat] || ''
+    : 'These days have different times now. Tap one to give them all the same.';
   document.querySelectorAll('#ctDayEarly [data-on]').forEach((b) => {
-    b.classList.toggle('is-on', n > 0 && early !== undefined && (b.dataset.on === '1') === early);
-    b.disabled = !n;
+    const on = early !== undefined && (b.dataset.on === '1') === early;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
   });
   // The 11:00 question only matters where the morning colour can be at 12:00.
-  document.getElementById('ctEarlyRow').hidden = n > 0 && pat === '11-15';
+  document.getElementById('ctEarlyRow').hidden = pat === '11-15';
   document.getElementById('ctDayReset').hidden = !infos.some((i) => i.changed);
-  document.getElementById('ctClearSel').hidden = !n;
-  const fmt = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  document.getElementById('ctHint').textContent = !n
-    ? 'Tap the days to change - or a weekday letter for all of them this month.'
-    : n === 1 ? `${fmt(sel[0])} chosen - pick its times below.`
-    : `${n} days chosen (${fmt(sel[0])} to ${fmt(sel[n - 1])}) - pick their times below.`;
+  const fmt = (iso, o) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', o);
+  const hint = document.getElementById('ctHint');
+  if (!n) {
+    hint.innerHTML = '<i class="fa-regular fa-hand-pointer"></i> Tap the days to change - or <strong>Mo, Tu, We…</strong> for every such day this month.';
+  } else {
+    const first = fmt(sel[0], { weekday: 'short', day: 'numeric', month: 'short' });
+    const last = fmt(sel[n - 1], { weekday: 'short', day: 'numeric', month: 'short' });
+    hint.innerHTML = n === 1
+      ? `<strong>${escHtml(first)}</strong> chosen`
+      : `<strong>${n} days chosen</strong> · ${escHtml(first)} to ${escHtml(last)}`;
+  }
+  ctFooterFit();
 }
 
 function renderColourWeekly() {
-  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   document.getElementById('ctWeekRows').innerHTML = [1, 2, 3, 4, 5, 6, 0]
     .filter((wd) => colourWeekday.has(`${ctStaffId}|${wd}`))
     .map((wd) => {
       const v = colourWeekday.get(`${ctStaffId}|${wd}`);
-      return `<div class="ct-week-row">
-        <div class="ct-week-head"><span class="ct-week-name">${names[wd]}</span>
-          <button type="button" class="ct-early-chip${v.early ? ' is-on' : ''}" data-week-early="${wd}" ${v.pattern === '11-15' ? 'hidden' : ''}
-            title="A short appointment at 11:00 before a 12:00 colour">11:00 before 12:00: <strong>${v.early ? 'Yes' : 'No'}</strong></button></div>
-        <div class="ct-seg" data-week="${wd}">${['11-15', '12-16', 'either'].map((p) =>
-          `<button type="button" data-p="${p}" class="${v.pattern === p ? 'is-on' : ''}">${COLOUR_PATTERN_LABEL[p]}</button>`).join('')}</div>
+      // No 12:00 colour on an 11 & 15 day, so nothing to switch.
+      const sw = v.pattern === '11-15'
+        ? '<span class="ct-switch-na" title="Not needed: no 12:00 colour on 11 &amp; 15 days">-</span>'
+        : `<button type="button" class="ct-switch${v.early ? ' is-on' : ''}" role="switch" aria-checked="${!!v.early}" data-week-early="${wd}"
+            aria-label="${CT_DAY_NAMES[wd]}: 1-hour client at 11:00 before a 12:00 colour"><span class="ct-switch-knob"></span></button>`;
+      return `<div class="ct-wk-row">
+        <span class="ct-wk-name">${CT_DAY_NAMES[wd].slice(0, 3)}</span>
+        <div class="ct-seg ct-seg-week" data-week="${wd}" role="group" aria-label="${CT_DAY_NAMES[wd]}">${['11-15', '12-16', 'either'].map((p) =>
+          `<button type="button" data-p="${p}" class="${v.pattern === p ? 'is-on' : ''}" aria-pressed="${v.pattern === p}">${COLOUR_PATTERN_LABEL[p]}</button>`).join('')}</div>
+        ${sw}
       </div>`;
     }).join('');
 }
@@ -7891,7 +7991,7 @@ function openColourTimes(staffId, iso) {
   ctMonth = at.getMonth();
   ctSelected.clear();
   if (iso && ctUsable(iso)) ctSelected.add(iso);
-  ctStatus('');
+  setColourTab('cal');
   renderColourTimes();
   ctModal.style.display = 'flex';
   // Fresh from the database behind what is shown.
@@ -7955,7 +8055,7 @@ async function applyColourToDays({ pattern, early, reset = false }) {
   });
   renderColourTimes();
   renderGrid();
-  if (!perDay.length) { ctStatus('Already like that'); return; }
+  if (!perDay.length) { ctStatus('No change - already set like that'); return; }
   ctStatus('Saving…');
   const error = await runDayCalls(perDay);
   if (error) {
@@ -7966,7 +8066,7 @@ async function applyColourToDays({ pattern, early, reset = false }) {
     ctStatus('Not everything was saved: ' + (/could not find the function/i.test(error.message || '') ? 'needs a database update (0091)' : error.message), '#dc2626');
     return;
   }
-  ctStatus(`✓ Saved for ${days.length} day${days.length === 1 ? '' : 's'} - the website follows this now`);
+  ctStatus(`✓ Saved for ${days.length} day${days.length === 1 ? '' : 's'} - the website uses it now`);
 }
 
 async function saveColourWeek(wd, change) {
@@ -7987,7 +8087,7 @@ async function saveColourWeek(wd, change) {
     ctStatus('Not saved: ' + error.message, '#dc2626');
     return;
   }
-  ctStatus('✓ Saved - every such day not changed in the calendar follows it');
+  ctStatus(`✓ Saved - every ${CT_DAY_NAMES[wd]} uses this, except days changed in the calendar`);
 }
 
 document.getElementById('ctGrid').addEventListener('click', (e) => {
@@ -8020,6 +8120,10 @@ document.getElementById('ctDayEarly').addEventListener('click', (e) => {
 });
 document.getElementById('ctDayReset').addEventListener('click', () => applyColourToDays({ reset: true }));
 document.getElementById('ctClearSel').addEventListener('click', () => { ctSelected.clear(); ctStatus(''); renderColourTimes(); });
+document.querySelector('#colourTimesModal .ct-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (b && b.dataset.tab !== ctTab) setColourTab(b.dataset.tab);
+});
 document.getElementById('ctWeekRows').addEventListener('click', (e) => {
   const p = e.target.closest('[data-week] [data-p]');
   if (p) { saveColourWeek(Number(p.closest('[data-week]').dataset.week), { pattern: p.dataset.p }); return; }

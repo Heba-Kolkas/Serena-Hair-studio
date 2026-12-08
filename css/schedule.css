@@ -2840,6 +2840,31 @@ input.field-bad { border-color: #d92d20 !important; }
   cursor: pointer;
 }
 .topbar-new-btn i { font-size: 0.75em; }
+/* Booked today: a count beside New booking. */
+.topbar-today-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2.2rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 999px;
+  background: var(--sched-surface);
+  color: var(--sched-text);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.topbar-today-btn[hidden] { display: none; }
+.topbar-today-btn i { font-size: 0.8em; color: var(--sched-text-muted); }
+.topbar-today-btn.has-new { border-color: rgba(5, 150, 105, 0.45); background: rgba(5, 150, 105, 0.1); color: #047857; }
+.topbar-today-btn.has-new i { color: #047857; }
+@media (max-width: 520px) {
+  .topbar-today-btn { padding: 0 0.65rem; }
+  .topbar-today-label { display: none; }
+}
 .topbar-new-btn:hover { opacity: 0.9; }
 @media (max-width: 359px) {
   .topbar-new-btn { width: 2.2rem; padding: 0; justify-content: center; }
@@ -4071,41 +4096,134 @@ input.field-bad { border-color: #d92d20 !important; }
 }
 .ct-weekdays button:hover:not(:disabled) { background: var(--sched-accent-light); }
 .ct-weekdays button:disabled { color: var(--sched-text-muted); font-weight: 400; cursor: default; }
-.ct-day .ct-day-p { font-size: 0.56rem; line-height: 1.1; color: var(--sched-text-muted); white-space: nowrap; }
-.ct-day .ct-day-e { font-size: 0.52rem; line-height: 1; font-weight: 700; color: #a07a2c; }
-.ct-day.is-changed { background: rgba(201, 169, 110, 0.16); border-color: rgba(201, 169, 110, 0.6); }
-.ct-day.is-changed .ct-day-p { color: var(--sched-text); font-weight: 600; }
+/* Each day: its number and a coloured tag for its times. */
+.ct-pill {
+  display: inline-block;
+  padding: 0.05rem 0.3rem;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ct-pill.p-11-15 { background: #ececef; color: #3f3f46; }
+.ct-pill.p-12-16 { background: #dfeaff; color: #1d4ed8; }
+.ct-pill.p-either { background: #dcf3e6; color: #047857; }
+.ct-day-e { font-size: 0.54rem; line-height: 1; font-weight: 700; color: #a07a2c; }
+/* Changed from the usual week: a gold dot in the corner. */
+.ct-day.is-changed::after,
+.ct-legend-dot {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c9a96e;
+}
+.ct-day.is-changed::after { position: absolute; top: 4px; right: 4px; }
+.ct-legend-dot { display: inline-block; }
 .ct-day.selected { outline: 2px solid var(--sched-accent-strong); outline-offset: -2px; background: var(--sched-accent-light); }
 .ct-day:disabled { cursor: default; }
-.ct-key { flex-wrap: wrap; }
-.ct-key-changed {
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 3px;
-  background: rgba(201, 169, 110, 0.16);
-  border: 1px solid rgba(201, 169, 110, 0.6);
+.ct-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0.15rem 0 0.2rem;
+  font-size: 0.7rem;
+  color: var(--sched-text-muted);
 }
-.ct-key-e { margin-left: 0.5rem; font-weight: 700; color: #a07a2c; }
-.ct-weekly { margin: 0.7rem 0 0.2rem; border: 1px solid var(--sched-border); border-radius: 10px; padding: 0.55rem 0.8rem; }
-.ct-weekly summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--sched-text); }
-.ct-weekly[open] summary { margin-bottom: 0.4rem; }
-.ct-week-row { padding: 0.55rem 0; border-top: 1px dashed var(--sched-border); }
-.ct-week-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
-.ct-week-name { font-size: 0.8rem; font-weight: 600; color: var(--sched-text); }
-.ct-early-chip {
-  padding: 0.2rem 0.55rem;
-  border: 1px solid var(--sched-border);
-  border-radius: 999px;
-  background: var(--sched-surface);
+.ct-legend > span { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+.ct-intro { margin: 0 0 0.75rem; font-size: 0.8rem; line-height: 1.45; color: var(--sched-text-muted); }
+/* Calendar | Every week */
+.ct-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin: 0 0 0.85rem;
+  border-radius: 10px;
+  background: var(--sched-border);
+}
+.ct-tabs button {
+  padding: 0.5rem 0.4rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   font-family: var(--font-body);
-  font-size: 0.68rem;
+  font-size: 0.82rem;
+  font-weight: 600;
   color: var(--sched-text-muted);
   cursor: pointer;
 }
-.ct-early-chip.is-on { border-color: #a07a2c; color: #7a5a1c; background: rgba(201, 169, 110, 0.14); }
-.ct-early-chip[hidden] { display: none; }
-.ct-foot-links { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
-.ct-popup .ct-early { margin-top: 0.5rem; padding-top: 0.45rem; }
+.ct-tabs button i { margin-right: 0.25rem; font-size: 0.75rem; }
+.ct-tabs button[aria-selected="true"] { background: var(--sched-surface); color: var(--sched-text); box-shadow: 0 1px 3px rgba(20, 20, 30, 0.12); }
+#ctPaneCal[hidden], #ctPaneWeek[hidden], .ct-actions[hidden], .ct-footer[hidden], .workdays-hint[hidden] { display: none; }
+
+/* The usual week: one line per day. */
+.ct-wk-head,
+.ct-wk-row {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ct-wk-head { padding: 0 0 0.3rem; font-size: 0.66rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--sched-text-muted); }
+.ct-wk-head span:last-child { text-align: center; }
+.ct-wk-row { padding: 0.45rem 0; border-top: 1px solid var(--sched-border); }
+.ct-wk-name { font-size: 0.82rem; font-weight: 600; color: var(--sched-text); }
+.ct-seg-week button { padding: 0.45rem 0.2rem; font-size: 0.76rem; }
+.ct-switch {
+  justify-self: center;
+  position: relative;
+  width: 2.5rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #d4d4d8;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ct-switch-knob {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+.ct-switch.is-on { background: #a07a2c; }
+.ct-switch.is-on .ct-switch-knob { transform: translateX(1.05rem); }
+.ct-switch-na { justify-self: center; color: var(--sched-text-muted); }
+.ct-defs { margin: 0.8rem 0 0.2rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--sched-accent-light); }
+.ct-defs div { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 0.5rem; padding: 0.2rem 0; }
+.ct-defs dt { font-size: 0.74rem; font-weight: 700; color: var(--sched-text); }
+.ct-defs dd { margin: 0; font-size: 0.74rem; line-height: 1.4; color: var(--sched-text-muted); }
+
+/* The bottom bar for the days tapped. */
+.ct-footer .workdays-hint { font-size: 0.78rem; color: var(--sched-text); }
+.ct-footer .workdays-hint i { color: var(--sched-text-muted); margin-right: 0.2rem; }
+.ct-label { margin: 0 0 0.3rem; font-size: 0.66rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--sched-text-muted); }
+.ct-explain { margin: 0.4rem 0 0; font-size: 0.74rem; line-height: 1.4; color: var(--sched-text-muted); }
+.ct-foot-links { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.3rem 1rem; margin-top: 0.55rem; }
+.ct-foot-links .ct-reset { margin-top: 0; }
+.ct-done {
+  margin-left: auto;
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sched-accent-strong);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ct-done i { margin-right: 0.25rem; font-size: 0.7rem; }
+.ct-popup .ct-early { margin-top: 0.6rem; padding-top: 0.55rem; }
 
 /* A swiped strip or month slides in from the side it came from. */
 @keyframes swipe-in-next { from { opacity: 0.35; transform: translateX(18px); } to { opacity: 1; transform: none; } }
@@ -4114,3 +4232,28 @@ input.field-bad { border-color: #d92d20 !important; }
 .swipe-in-prev { animation: swipe-in-prev 0.2s ease-out; }
 /* Sideways swipes are ours on these; up-and-down still scrolls. */
 #hanoStrip, #workDaysGrid, #ctGrid { touch-action: pan-y; }
+
+/* ── BOOKED TODAY LIST ── */
+.appt-popup.nt-popup { width: 100%; max-width: 460px; min-width: 0; }
+.nt-list { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.7rem; }
+.nt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 10px;
+  background: var(--sched-surface);
+  font-family: var(--font-body);
+  text-align: left;
+  color: var(--sched-text);
+  cursor: pointer;
+}
+.nt-row:hover { border-color: var(--sched-accent-strong); }
+.nt-when { font-size: 0.74rem; font-weight: 600; color: var(--sched-text-muted); }
+.nt-who { font-size: 0.86rem; line-height: 1.35; }
+.nt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: var(--sched-text-muted); }
+.nt-row.is-cancelled { opacity: 0.6; }
+.nt-row.is-cancelled .nt-who { text-decoration: line-through; }
+.nt-cancelled { color: #b42318; }

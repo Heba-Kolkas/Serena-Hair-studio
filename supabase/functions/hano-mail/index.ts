@@ -6,7 +6,8 @@
 //   * The day's report (0090): at 20:00, everything booked since the last
 //     one - online or in the panel, for any upcoming day - and the moves and
 //     changes, in one email. Nothing booked, nothing sent.
-//   * Cancellations (and late cancellations) the moment they happen.
+//   * Cancellations (and late cancellations) of appointments in the next 7
+//     days the moment they happen; later ones in the 20:00 report (0092).
 //   * Email limit (0089): a warning when the booking system is close to
 //     Resend's daily or monthly limit, and the morning after, how many emails
 //     the limit stopped (email_limit_due decides; each goes once).
@@ -121,7 +122,7 @@ function digestEmail(d: { dates: string[]; rows: Row[] }, site: string | null, t
     : `<p style="margin:0 0 6px;">Put these into Hano so the clients get their reminder text. Tick each one off in the staff panel as you go.</p>`;
 
   body += rowsByDay(d.dates, d.rows);
-  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">New bookings and changes for ${d.dates.length === 1 ? 'this day' : 'these days'} after this email come in the 20:00 report; cancellations come straight away.</p>`;
+  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">New bookings and changes for ${d.dates.length === 1 ? 'this day' : 'these days'} after this email come in the 20:00 report; cancellations for the coming week come straight away.</p>`;
   return { subject, html: shell(`Hano list – ${span}`, body, site) };
 }
 
@@ -170,10 +171,15 @@ function rowsByDay(dates: string[], all: Row[], withSource = false) {
 // instead of one per booking.
 function reportEmail(rep: { date: string; rows: Row[]; changes: Alert[] }, site: string | null) {
   const n = rep.rows.length;
-  const c = rep.changes.length;
+  // Cancellations more than a week ahead come here rather than at once (0092).
+  const cancelled = rep.changes.filter((a) => a.kind === 'cancelled');
+  const changed = rep.changes.filter((a) => a.kind !== 'cancelled');
+  const c = changed.length;
+  const x = cancelled.length;
   const parts = [
     n ? (n === 1 ? '1 new appointment' : `${n} new appointments`) : '',
     c ? (c === 1 ? '1 change' : `${c} changes`) : '',
+    x ? (x === 1 ? '1 cancellation' : `${x} cancellations`) : '',
   ].filter(Boolean).join(', ');
   const subject = `Booked today (${shortDay(rep.date)}) – ${parts}`;
 
@@ -185,13 +191,21 @@ function reportEmail(rep: { date: string; rows: Row[]; changes: Alert[] }, site:
 
   if (c) {
     body += `<h2 style="margin:22px 0 8px;font-size:15px;border-bottom:1px solid ${C.rule};padding-bottom:4px;">Moved or changed – update them in Hano</h2>`;
-    for (const a of rep.changes) {
+    for (const a of changed) {
       body += `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid ${C.rule};border-radius:10px;background:#fff;">
         <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:${C.gold};">${esc(ACTION[a.kind] ?? a.kind)}</div>
         <div style="margin-top:3px;">${lines(a.detail)}</div></div>`;
     }
   }
-  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">Cancellations are not in this report – they come to you the moment they happen.</p>`;
+  if (x) {
+    body += `<h2 style="margin:22px 0 8px;font-size:15px;border-bottom:1px solid ${C.rule};padding-bottom:4px;">Cancelled – more than a week ahead</h2>`;
+    for (const a of cancelled) {
+      body += `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid ${C.rule};border-radius:10px;background:#fff;">
+        <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#9b3b2e;">${esc(ACTION.cancelled)}</div>
+        <div style="margin-top:3px;">${lines(a.detail)}</div></div>`;
+    }
+  }
+  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">Cancellations for the coming week are not in this report – they come to you the moment they happen.</p>`;
   return { subject, html: shell(`Booked today – ${longDay(rep.date)}`, body, site, 'Daily report') };
 }
 

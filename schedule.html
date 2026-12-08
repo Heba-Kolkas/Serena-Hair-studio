@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=63">
+    <link rel="stylesheet" href="/css/schedule.css?v=64">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -33,6 +33,8 @@
             <!-- Online booking is paused, so every appointment is typed in here.
                  Tapping an empty slot still works, but nobody finds that on
                  their own - the button is the way in that explains itself. -->
+            <!-- How many appointments were booked today (online or here); tap for the list. -->
+            <button type="button" id="btnNewToday" class="topbar-today-btn" hidden title="Appointments booked today"><i class="fa-regular fa-calendar-plus"></i> <span id="newTodayCount">0</span><span class="topbar-today-label"> new today</span></button>
             <button type="button" id="btnNewBooking" class="topbar-new-btn"><i class="fa-solid fa-plus"></i> <span>New booking</span></button>
             <!-- The red "!" shows when something in the menu is waiting: a count on
                  the Hano list, Extensions or Cancellation fees, or emails that
@@ -426,48 +428,84 @@
             <button type="button" class="appt-popup-close" id="ctClose" aria-label="Close">&times;</button>
             <h3 class="block-modal-title" id="ctTitle">Colour times</h3>
             <div class="workdays-body">
-                <p class="workdays-only">The start times the website offers for 4-hour colours. Tap the days, or a weekday letter for every one of them in the month, then choose below. Booking by hand is never limited by this.</p>
+                <p class="ct-intro">When clients can start a 4-hour colour on the website. Bookings made here in the panel can go at any time.</p>
                 <div class="block-field" id="ctWhoField" hidden>
                     <label for="ctWho">Stylist</label>
                     <select id="ctWho"></select>
                 </div>
-                <div class="hano-daynav workdays-nav">
-                    <button type="button" class="day-strip-nav-btn" id="ctPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
-                    <div class="hano-daylabel" id="ctMonth"></div>
-                    <button type="button" class="day-strip-nav-btn" id="ctNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+                <div class="ct-tabs" role="tablist" aria-label="Colour times">
+                    <button type="button" role="tab" id="ctTabCal" data-tab="cal" aria-selected="true"><i class="fa-regular fa-calendar"></i> Calendar</button>
+                    <button type="button" role="tab" id="ctTabWeek" data-tab="week" aria-selected="false"><i class="fa-solid fa-repeat"></i> Every week</button>
                 </div>
-                <div class="calendar-weekdays workdays-weekdays ct-weekdays" id="ctWeekdays">
-                    <button type="button" data-wd="1" title="Every Monday this month">Mo</button><button type="button" data-wd="2" title="Every Tuesday this month">Tu</button><button type="button" data-wd="3" title="Every Wednesday this month">We</button><button type="button" data-wd="4" title="Every Thursday this month">Th</button><button type="button" data-wd="5" title="Every Friday this month">Fr</button><button type="button" data-wd="6" title="Every Saturday this month">Sa</button><button type="button" data-wd="0" title="Every Sunday this month">Su</button>
-                </div>
-                <div id="ctGrid" class="workdays-grid ct-grid"></div>
-                <p class="workdays-key ct-key"><span class="ct-key-changed"></span> Not the usual week <span class="ct-key-e">+11</span> 11:00 open before a 12:00 colour</p>
-                <details class="ct-weekly" id="ctWeekly">
-                    <summary>The usual week</summary>
-                    <p class="ct-note">Every day not changed in the calendar follows this.</p>
-                    <div id="ctWeekRows"></div>
-                </details>
-            </div>
-            <!-- Pinned to the bottom, so the choices are in reach while days are tapped. -->
-            <div class="workdays-footer">
-                <p class="workdays-hint" id="ctHint">Tap the days to change.</p>
-                <div class="ct-seg" id="ctDaySeg" role="group" aria-label="Colour times for the chosen days">
-                    <button type="button" data-p="11-15">11:00 &amp; 15:00</button>
-                    <button type="button" data-p="12-16">12:00 &amp; 16:00</button>
-                    <button type="button" data-p="either">Either</button>
-                </div>
-                <div class="ct-early" id="ctEarlyRow">
-                    <span class="ct-early-text">A short appointment at 11:00 before a 12:00 colour</span>
-                    <div class="ct-seg ct-seg-sm" id="ctDayEarly" role="group" aria-label="11:00 before a 12:00 colour, chosen days">
-                        <button type="button" data-on="1">Yes</button>
-                        <button type="button" data-on="0">No</button>
+
+                <!-- Single days: tap any number of them, or a weekday letter. -->
+                <div id="ctPaneCal" role="tabpanel" aria-labelledby="ctTabCal">
+                    <div class="hano-daynav workdays-nav">
+                        <button type="button" class="day-strip-nav-btn" id="ctPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
+                        <div class="hano-daylabel" id="ctMonth"></div>
+                        <button type="button" class="day-strip-nav-btn" id="ctNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                    <div class="calendar-weekdays workdays-weekdays ct-weekdays" id="ctWeekdays">
+                        <button type="button" data-wd="1" title="Every Monday this month">Mo</button><button type="button" data-wd="2" title="Every Tuesday this month">Tu</button><button type="button" data-wd="3" title="Every Wednesday this month">We</button><button type="button" data-wd="4" title="Every Thursday this month">Th</button><button type="button" data-wd="5" title="Every Friday this month">Fr</button><button type="button" data-wd="6" title="Every Saturday this month">Sa</button><button type="button" data-wd="0" title="Every Sunday this month">Su</button>
+                    </div>
+                    <div id="ctGrid" class="workdays-grid ct-grid"></div>
+                    <div class="ct-legend">
+                        <span><span class="ct-pill p-11-15">11&middot;15</span> 11:00 or 15:00</span>
+                        <span><span class="ct-pill p-12-16">12&middot;16</span> 12:00 or 16:00</span>
+                        <span><span class="ct-pill p-either">Either</span> all four</span>
+                        <span><span class="ct-legend-dot"></span> Not the usual week</span>
+                        <span><span class="ct-day-e">+11</span> 11:00 client allowed</span>
                     </div>
                 </div>
-                <div class="ct-foot-links">
-                    <button type="button" class="ct-reset" id="ctDayReset">Back to the usual week</button>
-                    <button type="button" class="ct-reset" id="ctClearSel">Clear the chosen days</button>
+
+                <!-- The usual week: what every Monday, Tuesday... looks like. -->
+                <div id="ctPaneWeek" role="tabpanel" aria-labelledby="ctTabWeek" hidden>
+                    <p class="ct-note">What every week looks like. A day changed in the calendar keeps its own times.</p>
+                    <div class="ct-wk-head"><span></span><span>Colours start at</span><span>11:00 client</span></div>
+                    <div id="ctWeekRows"></div>
+                    <dl class="ct-defs">
+                        <div><dt>11 &amp; 15</dt><dd>Colours start at 11:00 or 15:00.</dd></div>
+                        <div><dt>12 &amp; 16</dt><dd>Colours start at 12:00 or 16:00.</dd></div>
+                        <div><dt>Either</dt><dd>Clients see all four times. Once one is booked, only its pair stays (11 with 15, 12 with 16).</dd></div>
+                        <div><dt>11:00 client</dt><dd>When the colour starts at 12:00, the website may give 11:00 to a 1-hour appointment. Not needed on 11 &amp; 15 days.</dd></div>
+                    </dl>
+                </div>
+            </div>
+            <!-- Pinned to the bottom: the choices for the days tapped. -->
+            <div class="workdays-footer ct-footer" id="ctFooter">
+                <p class="workdays-hint" id="ctHint"></p>
+                <div class="ct-actions" id="ctActions" hidden>
+                    <div class="ct-label">Colours start at</div>
+                    <div class="ct-seg" id="ctDaySeg" role="group" aria-label="Colour times for the chosen days">
+                        <button type="button" data-p="11-15">11:00 &amp; 15:00</button>
+                        <button type="button" data-p="12-16">12:00 &amp; 16:00</button>
+                        <button type="button" data-p="either">Either</button>
+                    </div>
+                    <p class="ct-explain" id="ctExplain"></p>
+                    <div class="ct-early" id="ctEarlyRow">
+                        <span class="ct-early-text"><strong>11:00 client?</strong> When the colour starts at 12:00, may the website give 11:00 to a 1-hour appointment?</span>
+                        <div class="ct-seg ct-seg-sm" id="ctDayEarly" role="group" aria-label="11:00 client, chosen days">
+                            <button type="button" data-on="1">Yes</button>
+                            <button type="button" data-on="0">No</button>
+                        </div>
+                    </div>
+                    <div class="ct-foot-links">
+                        <button type="button" class="ct-reset" id="ctDayReset">Back to the usual week</button>
+                        <button type="button" class="ct-done" id="ctClearSel"><i class="fa-solid fa-check"></i> Done</button>
+                    </div>
                 </div>
                 <div id="ctStatus" class="block-status" aria-live="polite"></div>
             </div>
+        </div>
+    </div>
+
+    <!-- BOOKED TODAY: every appointment made today, online or in the panel. -->
+    <div id="newTodayModal" class="appt-popup-overlay" style="display:none;">
+        <div class="appt-popup workdays-popup nt-popup">
+            <button type="button" class="appt-popup-close" id="newTodayClose" aria-label="Close">&times;</button>
+            <h3 class="block-modal-title">Booked today</h3>
+            <p class="block-modal-sub" id="newTodaySub"></p>
+            <div id="newTodayList" class="nt-list"></div>
         </div>
     </div>
 
@@ -806,7 +844,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=55"></script>
+    <script type="module" src="/js/schedule.js?v=56"></script>
 </body>
 
 </html>
