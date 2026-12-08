@@ -3902,14 +3902,9 @@ input.field-bad { border-color: #d92d20 !important; }
 
 /* Colour times screen. */
 .appt-popup.ct-popup { width: 100%; max-width: 460px; min-width: 0; }
-.ct-group {
-  padding: 0.8rem 0.9rem;
-  margin-bottom: 0.7rem;
-  border: 1px solid var(--sched-border);
-  border-radius: 10px;
-  background: var(--sched-surface);
-}
-.ct-label { font-size: 0.8rem; font-weight: 600; color: var(--sched-text); margin-bottom: 0.5rem; }
+.ct-popup .workdays-footer .ct-seg { margin-top: 0.1rem; }
+.ct-seg button:disabled { opacity: 0.45; cursor: default; }
+.ct-seg button:disabled:hover { border-color: var(--sched-border); }
 .ct-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
 .ct-seg button {
   padding: 0.55rem 0.4rem;
@@ -4060,3 +4055,62 @@ input.field-bad { border-color: #d92d20 !important; }
   line-height: 1.25rem;
 }
 .topbar-menu-count[hidden] { display: none; }
+
+/* ── COLOUR TIMES CALENDAR ── */
+.ct-weekdays button {
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--sched-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ct-weekdays button:hover:not(:disabled) { background: var(--sched-accent-light); }
+.ct-weekdays button:disabled { color: var(--sched-text-muted); font-weight: 400; cursor: default; }
+.ct-day .ct-day-p { font-size: 0.56rem; line-height: 1.1; color: var(--sched-text-muted); white-space: nowrap; }
+.ct-day .ct-day-e { font-size: 0.52rem; line-height: 1; font-weight: 700; color: #a07a2c; }
+.ct-day.is-changed { background: rgba(201, 169, 110, 0.16); border-color: rgba(201, 169, 110, 0.6); }
+.ct-day.is-changed .ct-day-p { color: var(--sched-text); font-weight: 600; }
+.ct-day.selected { outline: 2px solid var(--sched-accent-strong); outline-offset: -2px; background: var(--sched-accent-light); }
+.ct-day:disabled { cursor: default; }
+.ct-key { flex-wrap: wrap; }
+.ct-key-changed {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+  background: rgba(201, 169, 110, 0.16);
+  border: 1px solid rgba(201, 169, 110, 0.6);
+}
+.ct-key-e { margin-left: 0.5rem; font-weight: 700; color: #a07a2c; }
+.ct-weekly { margin: 0.7rem 0 0.2rem; border: 1px solid var(--sched-border); border-radius: 10px; padding: 0.55rem 0.8rem; }
+.ct-weekly summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--sched-text); }
+.ct-weekly[open] summary { margin-bottom: 0.4rem; }
+.ct-week-row { padding: 0.55rem 0; border-top: 1px dashed var(--sched-border); }
+.ct-week-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
+.ct-week-name { font-size: 0.8rem; font-weight: 600; color: var(--sched-text); }
+.ct-early-chip {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 999px;
+  background: var(--sched-surface);
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  color: var(--sched-text-muted);
+  cursor: pointer;
+}
+.ct-early-chip.is-on { border-color: #a07a2c; color: #7a5a1c; background: rgba(201, 169, 110, 0.14); }
+.ct-early-chip[hidden] { display: none; }
+.ct-foot-links { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+.ct-popup .ct-early { margin-top: 0.5rem; padding-top: 0.45rem; }
+
+/* A swiped strip or month slides in from the side it came from. */
+@keyframes swipe-in-next { from { opacity: 0.35; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes swipe-in-prev { from { opacity: 0.35; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+.swipe-in-next { animation: swipe-in-next 0.2s ease-out; }
+.swipe-in-prev { animation: swipe-in-prev 0.2s ease-out; }
+/* Sideways swipes are ours on these; up-and-down still scrolls. */
+#hanoStrip, #workDaysGrid, #ctGrid { touch-action: pan-y; }

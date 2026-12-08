@@ -766,6 +766,50 @@ gridWrap.addEventListener('touchend', (e) => {
   selectDate(addDays(selectedDate, dx < 0 ? 1 : -1), null);
 }, { passive: true });
 
+// ── SWIPE A STRIP OR A MONTH ──
+// The arrows were the only way to move the Hano list's week, Hadi's working
+// days and the colour times calendar (8 December 2026: "must be swipable, not
+// only by arrows"). A clearly sideways finger swipe moves them; up-and-down is
+// left to scroll. A laptop touchpad's sideways two-finger swipe does the same.
+function addSwipe(el, onNext, onPrev) {
+  if (!el) return;
+  let x0 = null;
+  let y0 = null;
+  let swipedAt = 0;
+  const go = (next) => {
+    swipedAt = Date.now();
+    (next ? onNext : onPrev)();
+    el.classList.remove('swipe-in-next', 'swipe-in-prev');
+    void el.offsetWidth;
+    el.classList.add(next ? 'swipe-in-next' : 'swipe-in-prev');
+  };
+  el.addEventListener('touchstart', (e) => {
+    x0 = e.touches.length === 1 ? e.touches[0].clientX : null;
+    y0 = e.touches.length === 1 ? e.touches[0].clientY : null;
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    const dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    go(dx < 0);
+  }, { passive: true });
+  // The tap a swipe ends on is not a tap on that day.
+  el.addEventListener('click', (e) => {
+    if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  let wheel = 0;
+  let wheelLock = 0;
+  el.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    if (Date.now() < wheelLock) return;
+    wheel += e.deltaX;
+    if (Math.abs(wheel) > 50) { go(wheel > 0); wheel = 0; wheelLock = Date.now() + 500; }
+  }, { passive: false });
+}
+
 // ── NO "GO BACK A PAGE" FROM THE STYLISTS' EDGE ──
 // Scrolled all the way to Hassan (or Hadi), a further sideways swipe had
 // nothing left to scroll, and the browser took it as "go back a page" -
@@ -7323,6 +7367,7 @@ document.getElementById('hanoModal').addEventListener('click', (e) => {
 });
 document.getElementById('hanoPrev').addEventListener('click', () => hanoGoTo(addDays(hanoDate, -HANO_STRIP_DAYS)));
 document.getElementById('hanoNext').addEventListener('click', () => hanoGoTo(addDays(hanoDate, HANO_STRIP_DAYS)));
+addSwipe(document.getElementById('hanoStrip'), () => hanoGoTo(addDays(hanoDate, HANO_STRIP_DAYS)), () => hanoGoTo(addDays(hanoDate, -HANO_STRIP_DAYS)));
 document.getElementById('hanoStrip').addEventListener('click', (e) => {
   const b = e.target.closest('[data-day]');
   if (b) hanoGoTo(b.dataset.day);
@@ -7662,6 +7707,9 @@ document.getElementById('workDaysNext').addEventListener('click', () => {
   if (wdMonth === 11) { wdMonth = 0; wdYear += 1; } else wdMonth += 1;
   wdSelected.clear(); wdStatus(''); loadWorkDays();
 });
+addSwipe(document.getElementById('workDaysGrid'),
+  () => document.getElementById('workDaysNext').click(),
+  () => document.getElementById('workDaysPrev').click());
 document.getElementById('workDaysSave').addEventListener('click', () => saveOrClearWorkDays(false));
 document.getElementById('workDaysClear').addEventListener('click', () => saveOrClearWorkDays(true));
 
@@ -7691,6 +7739,7 @@ async function loadColourPatterns() {
     else if (r.weekday != null) colourWeekday.set(`${r.staff_id}|${r.weekday}`, v);
   });
   colourPatternsLoaded = true;
+  updateColourMenu();
   return JSON.stringify([...colourWeekday, ...colourDate]) !== before;
 }
 function colourPatternInfo(staffId, iso) {
@@ -7716,132 +7765,288 @@ function colourChipHtml(staff) {
     title="Colour times on the website${early ? ', and 11:00 open for a short appointment' : ''} - tap to change">${escHtml(COLOUR_PATTERN_LABEL[info.pattern] || info.pattern)}${early ? ' +11' : ''} <i class="fa-solid fa-chevron-down"></i></button>`;
 }
 
+// ── THE COLOUR TIMES SCREEN ──
+// A month calendar (asked 8 December 2026: "set it according to the calendar
+// for most of the days, not day by day"). Each day shows the times the
+// website offers; tap any number of days - or a weekday letter for all of
+// them in the month - and choose once. The usual week is underneath.
+const COLOUR_PATTERN_SHORT = { '11-15': '11·15', '12-16': '12·16', either: 'Either' };
 const ctModal = document.getElementById('colourTimesModal');
 let ctStaffId = null;
-let ctDate = null;
+let ctYear = 0;
+let ctMonth = 0;
+const ctSelected = new Set();
+
+function colourStaffList() {
+  return (currentStaff || []).filter((s) => [0, 1, 2, 3, 4, 5, 6].some((wd) => colourWeekday.has(`${s.id}|${wd}`)));
+}
+function updateColourMenu() {
+  const btn = document.getElementById('btnColourTimes');
+  if (!btn) return;
+  const list = colourStaffList();
+  btn.hidden = !list.length;
+  document.getElementById('colourMenuLabel').textContent = list.length === 1
+    ? `${list[0].name.split(' ')[0]}'s colour times` : 'Colour times';
+}
+function ctStatus(msg, color) {
+  const el = document.getElementById('ctStatus');
+  el.textContent = msg || '';
+  el.style.color = color || 'var(--sched-text-muted)';
+}
+function ctUsable(iso) {
+  return iso >= todayStr() && !!colourPatternInfo(ctStaffId, iso).pattern;
+}
+
 function renderColourTimes() {
   const st = currentStaff.find((s) => s.id === ctStaffId);
-  const info = colourPatternInfo(ctStaffId, ctDate);
-  const dayName = new Date(ctDate + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
-  document.getElementById('ctTitle').textContent = `${st ? st.name.split(' ')[0] + "'s" : 'Colour'} colour times`;
-  document.getElementById('ctDayLabel').textContent = new Date(ctDate + 'T00:00:00')
-    .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (info.changed ? ' (changed)' : '');
-  document.getElementById('ctWeekLabel').textContent = `Every ${dayName}`;
-  document.getElementById('ctDayReset').textContent = `Same as every ${dayName}`;
-  document.getElementById('ctDayReset').hidden = !info.changed;
-  document.querySelectorAll('#ctDaySeg [data-p]').forEach((b) => b.classList.toggle('is-on', b.dataset.p === info.pattern));
-  document.querySelectorAll('#ctWeekSeg [data-p]').forEach((b) => b.classList.toggle('is-on', b.dataset.p === info.weekly));
-  // The 11:00 switch only matters when the morning colour can be at 12:00.
-  document.getElementById('ctDayEarlyRow').hidden = info.pattern === '11-15';
-  document.getElementById('ctWeekEarlyRow').hidden = info.weekly === '11-15';
-  document.querySelectorAll('#ctDayEarly [data-on]').forEach((b) => b.classList.toggle('is-on', (b.dataset.on === '1') === info.early));
-  document.querySelectorAll('#ctWeekEarly [data-on]').forEach((b) => b.classList.toggle('is-on', (b.dataset.on === '1') === info.weeklyEarly));
+  document.getElementById('ctTitle').textContent = st ? `${st.name.split(' ')[0]}'s colour times` : 'Colour times';
+  const first = new Date(ctYear, ctMonth, 1);
+  document.getElementById('ctMonth').textContent = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const daysInMonth = new Date(ctYear, ctMonth + 1, 0).getDate();
+  const leading = (first.getDay() + 6) % 7; // Monday first
+  const today = todayStr();
+  let html = '';
+  for (let i = 0; i < leading; i++) html += '<span class="workdays-blank"></span>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = toDateStr(new Date(ctYear, ctMonth, d));
+    const info = colourPatternInfo(ctStaffId, iso);
+    const usable = ctUsable(iso);
+    const early = info.early && info.pattern && info.pattern !== '11-15';
+    const cls = ['workdays-day', 'ct-day',
+      usable ? '' : 'past',
+      info.changed && info.pattern ? 'is-changed' : '',
+      ctSelected.has(iso) ? 'selected' : '',
+      iso === today ? 'today' : ''].filter(Boolean).join(' ');
+    html += `<button type="button" class="${cls}" data-ct="${iso}" ${usable ? '' : 'disabled'} aria-pressed="${ctSelected.has(iso)}">`
+      + `<span class="workdays-num">${d}</span>`
+      + (info.pattern ? `<span class="ct-day-p">${COLOUR_PATTERN_SHORT[info.pattern] || ''}</span>` : '')
+      + (early ? '<span class="ct-day-e">+11</span>' : '')
+      + '</button>';
+  }
+  document.getElementById('ctGrid').innerHTML = html;
+  // A weekday letter works only where that weekday has days to change.
+  document.querySelectorAll('#ctWeekdays [data-wd]').forEach((b) => {
+    const wd = Number(b.dataset.wd);
+    const any = Array.from({ length: daysInMonth }, (_, i) => new Date(ctYear, ctMonth, i + 1))
+      .some((dt) => dt.getDay() === wd && ctUsable(toDateStr(dt)));
+    b.disabled = !any;
+  });
+  renderColourFooter();
+  renderColourWeekly();
 }
-function openColourTimes(staffId) {
-  ctStaffId = staffId;
-  ctDate = selectedDate;
-  document.getElementById('ctStatus').textContent = '';
+
+function renderColourFooter() {
+  const sel = [...ctSelected].sort();
+  const n = sel.length;
+  const infos = sel.map((iso) => colourPatternInfo(ctStaffId, iso));
+  const shared = (f) => (infos.length && infos.every((i) => f(i) === f(infos[0])) ? f(infos[0]) : undefined);
+  const pat = shared((i) => i.pattern);
+  const early = shared((i) => !!i.early);
+  document.querySelectorAll('#ctDaySeg [data-p]').forEach((b) => {
+    b.classList.toggle('is-on', n > 0 && b.dataset.p === pat);
+    b.disabled = !n;
+  });
+  document.querySelectorAll('#ctDayEarly [data-on]').forEach((b) => {
+    b.classList.toggle('is-on', n > 0 && early !== undefined && (b.dataset.on === '1') === early);
+    b.disabled = !n;
+  });
+  // The 11:00 question only matters where the morning colour can be at 12:00.
+  document.getElementById('ctEarlyRow').hidden = n > 0 && pat === '11-15';
+  document.getElementById('ctDayReset').hidden = !infos.some((i) => i.changed);
+  document.getElementById('ctClearSel').hidden = !n;
+  const fmt = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  document.getElementById('ctHint').textContent = !n
+    ? 'Tap the days to change - or a weekday letter for all of them this month.'
+    : n === 1 ? `${fmt(sel[0])} chosen - pick its times below.`
+    : `${n} days chosen (${fmt(sel[0])} to ${fmt(sel[n - 1])}) - pick their times below.`;
+}
+
+function renderColourWeekly() {
+  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  document.getElementById('ctWeekRows').innerHTML = [1, 2, 3, 4, 5, 6, 0]
+    .filter((wd) => colourWeekday.has(`${ctStaffId}|${wd}`))
+    .map((wd) => {
+      const v = colourWeekday.get(`${ctStaffId}|${wd}`);
+      return `<div class="ct-week-row">
+        <div class="ct-week-head"><span class="ct-week-name">${names[wd]}</span>
+          <button type="button" class="ct-early-chip${v.early ? ' is-on' : ''}" data-week-early="${wd}" ${v.pattern === '11-15' ? 'hidden' : ''}
+            title="A short appointment at 11:00 before a 12:00 colour">11:00 before 12:00: <strong>${v.early ? 'Yes' : 'No'}</strong></button></div>
+        <div class="ct-seg" data-week="${wd}">${['11-15', '12-16', 'either'].map((p) =>
+          `<button type="button" data-p="${p}" class="${v.pattern === p ? 'is-on' : ''}">${COLOUR_PATTERN_LABEL[p]}</button>`).join('')}</div>
+      </div>`;
+    }).join('');
+}
+
+function openColourTimes(staffId, iso) {
+  const list = colourStaffList();
+  if (!list.length) { toast('Colour times need the database update (0091)', 'bad'); return; }
+  ctStaffId = (staffId && list.some((s) => s.id === staffId)) ? staffId
+    : (list.some((s) => s.id === currentActorStaffId) ? currentActorStaffId : list[0].id);
+  const who = document.getElementById('ctWho');
+  who.innerHTML = list.map((s) => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('');
+  who.value = ctStaffId;
+  document.getElementById('ctWhoField').hidden = list.length < 2;
+  const at = new Date((iso || todayStr()) + 'T00:00:00');
+  ctYear = at.getFullYear();
+  ctMonth = at.getMonth();
+  ctSelected.clear();
+  if (iso && ctUsable(iso)) ctSelected.add(iso);
+  ctStatus('');
   renderColourTimes();
   ctModal.style.display = 'flex';
+  // Fresh from the database behind what is shown.
+  loadColourPatterns().then((changed) => { if (changed) { renderColourTimes(); renderGrid(); } }, () => {});
 }
 function closeColourTimes() { ctModal.style.display = 'none'; }
+function ctShiftMonth(step) {
+  ctMonth += step;
+  if (ctMonth < 0) { ctMonth = 11; ctYear--; }
+  if (ctMonth > 11) { ctMonth = 0; ctYear++; }
+  renderColourTimes();
+}
 
-// Shown at once, saved behind; put back if a save fails.
-async function saveColourSetting(change, calls) {
-  const status = document.getElementById('ctStatus');
-  const snapshot = [new Map(colourWeekday), new Map(colourDate)].map((m) => new Map([...m].map(([k, v]) => [k, { ...v }])));
-  change();
+// Many days at once: one or two calls per day, a few days at a time.
+async function runDayCalls(perDay) {
+  let firstError = null;
+  let i = 0;
+  const worker = async () => {
+    while (i < perDay.length) {
+      const calls = perDay[i++];
+      for (const [fn, args] of calls) {
+        const { error } = await supabase.rpc(fn, { p_pin: currentPin, p_staff_id: ctStaffId, ...args });
+        if (error) { if (!firstError) firstError = error; break; }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, perDay.length) }, worker));
+  return firstError;
+}
+
+// pattern / early: undefined leaves it alone. A value the same as the usual
+// week is stored as "follow the week", so a later change to the week reaches it.
+async function applyColourToDays({ pattern, early, reset = false }) {
+  const days = [...ctSelected].sort();
+  if (!days.length) return;
+  const perDay = [];
+  days.forEach((iso) => {
+    const key = `${ctStaffId}|${iso}`;
+    const info = colourPatternInfo(ctStaffId, iso);
+    const had = colourDate.get(key) || { pattern: null, early: null };
+    const v = { ...had };
+    const calls = [];
+    if (reset) {
+      if (had.pattern != null) calls.push(['staff_set_colour_pattern', { p_weekday: null, p_date: iso, p_pattern: null }]);
+      if (had.early != null) calls.push(['staff_set_colour_early_hour', { p_weekday: null, p_date: iso, p_on: null }]);
+      v.pattern = null;
+      v.early = null;
+    }
+    if (pattern !== undefined) {
+      const val = pattern === info.weekly ? null : pattern;
+      if (val !== had.pattern) calls.push(['staff_set_colour_pattern', { p_weekday: null, p_date: iso, p_pattern: val }]);
+      v.pattern = val;
+    }
+    if (early !== undefined) {
+      const val = early === info.weeklyEarly ? null : early;
+      if (val !== had.early) calls.push(['staff_set_colour_early_hour', { p_weekday: null, p_date: iso, p_on: val }]);
+      v.early = val;
+    }
+    if (v.pattern == null && v.early == null) colourDate.delete(key); else colourDate.set(key, v);
+    if (calls.length) perDay.push(calls);
+  });
   renderColourTimes();
   renderGrid();
-  status.textContent = 'Saving…';
-  status.style.color = 'var(--sched-text-muted)';
-  let error = null;
-  for (const [fn, args] of calls) {
-    ({ error } = await supabase.rpc(fn, { p_pin: currentPin, p_staff_id: ctStaffId, ...args }));
-    if (error) break;
-  }
+  if (!perDay.length) { ctStatus('Already like that'); return; }
+  ctStatus('Saving…');
+  const error = await runDayCalls(perDay);
   if (error) {
-    colourWeekday.clear(); snapshot[0].forEach((v, k) => colourWeekday.set(k, v));
-    colourDate.clear(); snapshot[1].forEach((v, k) => colourDate.set(k, v));
+    // Show what the database really holds now.
+    await loadColourPatterns();
     renderColourTimes();
     renderGrid();
-    status.textContent = 'Not saved: ' + (/could not find the function/i.test(error.message || '') ? 'needs a database update (0091)' : error.message);
-    status.style.color = '#dc2626';
+    ctStatus('Not everything was saved: ' + (/could not find the function/i.test(error.message || '') ? 'needs a database update (0091)' : error.message), '#dc2626');
     return;
   }
-  status.textContent = '✓ Saved - the website follows this now';
-  status.style.color = 'var(--sched-text-muted)';
+  ctStatus(`✓ Saved for ${days.length} day${days.length === 1 ? '' : 's'} - the website follows this now`);
 }
-// Drop a day's row once it says nothing the week does not.
-function tidyColourDate(key) {
-  const v = colourDate.get(key);
-  if (v && v.pattern == null && v.early == null) colourDate.delete(key);
+
+async function saveColourWeek(wd, change) {
+  const key = `${ctStaffId}|${wd}`;
+  const before = colourWeekday.get(key);
+  if (!before) return;
+  colourWeekday.set(key, { ...before, ...change });
+  renderColourTimes();
+  renderGrid();
+  ctStatus('Saving…');
+  const { error } = change.pattern !== undefined
+    ? await supabase.rpc('staff_set_colour_pattern', { p_pin: currentPin, p_staff_id: ctStaffId, p_weekday: wd, p_date: null, p_pattern: change.pattern })
+    : await supabase.rpc('staff_set_colour_early_hour', { p_pin: currentPin, p_staff_id: ctStaffId, p_weekday: wd, p_date: null, p_on: change.early });
+  if (error) {
+    colourWeekday.set(key, before);
+    renderColourTimes();
+    renderGrid();
+    ctStatus('Not saved: ' + error.message, '#dc2626');
+    return;
+  }
+  ctStatus('✓ Saved - every such day not changed in the calendar follows it');
 }
-function setDayPattern(pattern) {
-  const key = `${ctStaffId}|${ctDate}`;
-  saveColourSetting(() => {
-    const v = colourDate.get(key) || { pattern: null, early: null };
-    colourDate.set(key, { ...v, pattern });
-    tidyColourDate(key);
-  }, [['staff_set_colour_pattern', { p_weekday: null, p_date: ctDate, p_pattern: pattern }]]);
-}
-function setDayEarly(on) {
-  const key = `${ctStaffId}|${ctDate}`;
-  saveColourSetting(() => {
-    const v = colourDate.get(key) || { pattern: null, early: null };
-    colourDate.set(key, { ...v, early: on });
-    tidyColourDate(key);
-  }, [['staff_set_colour_early_hour', { p_weekday: null, p_date: ctDate, p_on: on }]]);
-}
+
+document.getElementById('ctGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ct]');
+  if (!b || b.disabled) return;
+  const iso = b.dataset.ct;
+  if (ctSelected.has(iso)) ctSelected.delete(iso); else ctSelected.add(iso);
+  ctStatus('');
+  renderColourTimes();
+});
+document.getElementById('ctWeekdays').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-wd]');
+  if (!b || b.disabled) return;
+  const wd = Number(b.dataset.wd);
+  const days = Array.from({ length: new Date(ctYear, ctMonth + 1, 0).getDate() }, (_, i) => new Date(ctYear, ctMonth, i + 1))
+    .filter((dt) => dt.getDay() === wd).map(toDateStr).filter(ctUsable);
+  // All of them chosen already: the letter takes them off again.
+  const all = days.every((iso) => ctSelected.has(iso));
+  days.forEach((iso) => (all ? ctSelected.delete(iso) : ctSelected.add(iso)));
+  ctStatus('');
+  renderColourTimes();
+});
 document.getElementById('ctDaySeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-p]');
-  if (!b) return;
-  const info = colourPatternInfo(ctStaffId, ctDate);
-  // The same as the week: no change kept for the day.
-  setDayPattern(b.dataset.p === info.weekly ? null : b.dataset.p);
+  if (b && !b.disabled) applyColourToDays({ pattern: b.dataset.p });
 });
 document.getElementById('ctDayEarly').addEventListener('click', (e) => {
   const b = e.target.closest('[data-on]');
-  if (!b) return;
-  const on = b.dataset.on === '1';
-  const info = colourPatternInfo(ctStaffId, ctDate);
-  setDayEarly(on === info.weeklyEarly ? null : on);
+  if (b && !b.disabled) applyColourToDays({ early: b.dataset.on === '1' });
 });
-document.getElementById('ctDayReset').addEventListener('click', () => {
-  const key = `${ctStaffId}|${ctDate}`;
-  saveColourSetting(() => colourDate.delete(key), [
-    ['staff_set_colour_pattern', { p_weekday: null, p_date: ctDate, p_pattern: null }],
-    ['staff_set_colour_early_hour', { p_weekday: null, p_date: ctDate, p_on: null }],
-  ]);
+document.getElementById('ctDayReset').addEventListener('click', () => applyColourToDays({ reset: true }));
+document.getElementById('ctClearSel').addEventListener('click', () => { ctSelected.clear(); ctStatus(''); renderColourTimes(); });
+document.getElementById('ctWeekRows').addEventListener('click', (e) => {
+  const p = e.target.closest('[data-week] [data-p]');
+  if (p) { saveColourWeek(Number(p.closest('[data-week]').dataset.week), { pattern: p.dataset.p }); return; }
+  const chip = e.target.closest('[data-week-early]');
+  if (chip) {
+    const wd = Number(chip.dataset.weekEarly);
+    const v = colourWeekday.get(`${ctStaffId}|${wd}`);
+    if (v) saveColourWeek(wd, { early: !v.early });
+  }
 });
-document.getElementById('ctWeekSeg').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-p]');
-  if (!b) return;
-  const wd = new Date(ctDate + 'T00:00:00').getDay();
-  const key = `${ctStaffId}|${wd}`;
-  saveColourSetting(() => {
-    const v = colourWeekday.get(key) || { pattern: null, early: false };
-    colourWeekday.set(key, { ...v, pattern: b.dataset.p });
-  }, [['staff_set_colour_pattern', { p_weekday: wd, p_date: null, p_pattern: b.dataset.p }]]);
+document.getElementById('ctWho').addEventListener('change', (e) => {
+  ctStaffId = e.target.value;
+  ctSelected.clear();
+  ctStatus('');
+  renderColourTimes();
 });
-document.getElementById('ctWeekEarly').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-on]');
-  if (!b) return;
-  const wd = new Date(ctDate + 'T00:00:00').getDay();
-  const key = `${ctStaffId}|${wd}`;
-  const on = b.dataset.on === '1';
-  saveColourSetting(() => {
-    const v = colourWeekday.get(key) || { pattern: null, early: false };
-    colourWeekday.set(key, { ...v, early: on });
-  }, [['staff_set_colour_early_hour', { p_weekday: wd, p_date: null, p_on: on }]]);
-});
+document.getElementById('ctPrev').addEventListener('click', () => ctShiftMonth(-1));
+document.getElementById('ctNext').addEventListener('click', () => ctShiftMonth(1));
+addSwipe(document.getElementById('ctGrid'), () => ctShiftMonth(1), () => ctShiftMonth(-1));
+document.getElementById('btnColourTimes').addEventListener('click', () => { closeMoreMenu(); openColourTimes(null, null); });
 document.getElementById('ctClose').addEventListener('click', closeColourTimes);
 ctModal.addEventListener('click', (e) => { if (e.target === ctModal) closeColourTimes(); });
 gridWrap.addEventListener('click', (e) => {
   const chip = e.target.closest('[data-colour-staff]');
   if (!chip) return;
   e.stopPropagation();
-  openColourTimes(chip.dataset.colourStaff);
+  openColourTimes(chip.dataset.colourStaff, selectedDate);
 }, true);
 
 // ── THE WAITING LIST ── (asked 8 December 2026, 0091)
