@@ -353,13 +353,16 @@ select pg_temp.patch_fn('book_appointment_core(uuid, uuid, date, time, text, tex
   end if;');
 
 -- No colour booked yet: the day is held for one only while a colour start is still free.
+-- (Anchored on the line after that block. The SQL editor's "enable RLS" step
+-- misread the block's own last line as creating a table.)
 select pg_temp.patch_fn('book_appointment_core(uuid, uuid, date, time, text, text, text, text, uuid[], boolean, boolean, boolean)'::regprocedure,
-  ') or v_colour_hold_over into v_colour_hold_over;',
-  ') or v_colour_hold_over into v_colour_hold_over;
-    if v_pattern is not null then
-      v_colour_hold_over := (v_pol.colour_hold_days is not null and p_date - current_date <= v_pol.colour_hold_days)
-                            or not colour_start_survives(p_staff_id, p_date, time ''00:00'', time ''00:00'');
-    end if;');
+  'if v_has_pol and not p_allow_overlap then',
+  'if v_has_pol and v_colour_start is null and v_pattern is not null then
+    v_colour_hold_over := (v_pol.colour_hold_days is not null and p_date - current_date <= v_pol.colour_hold_days)
+                          or not colour_start_survives(p_staff_id, p_date, time ''00:00'', time ''00:00'');
+  end if;
+
+  if v_has_pol and not p_allow_overlap then');
 
 -- A four-hour colour starts only at one of the day's colour times.
 select pg_temp.patch_fn('book_appointment_core(uuid, uuid, date, time, text, text, text, text, uuid[], boolean, boolean, boolean)'::regprocedure,
