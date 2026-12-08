@@ -3,8 +3,10 @@
 //   * The Hano list: at 16:00 every day, the appointments for the day after
 //     tomorrow (0085; hano_days_ahead), so someone can type them into Hano
 //     (Hano then texts the reminder and takes the payment).
-//   * Alerts: when something on a list that has already gone out changes -
-//     a new booking, a cancellation, a move - so Hano can be updated too.
+//   * The day's report (0090): at 20:00, everything booked since the last
+//     one - online or in the panel, for any upcoming day - and the moves and
+//     changes, in one email. Nothing booked, nothing sent.
+//   * Cancellations (and late cancellations) the moment they happen.
 //   * Email limit (0089): a warning when the booking system is close to
 //     Resend's daily or monthly limit, and the morning after, how many emails
 //     the limit stopped (email_limit_due decides; each goes once).
@@ -28,12 +30,14 @@ type Row = {
   date: string; start: string; end: string; staff: string; client: string;
   phone: string | null; client_email?: string | null; service: string; addons: string | null;
   notes: string | null; ref: string | null;
+  source?: 'online' | 'panel'; booked_at?: string;
 };
 type Alert = { id: string; kind: 'new' | 'moved' | 'cancelled' | 'edited' | 'late_cancelled'; date: string; detail: string };
 type Due = {
   email: string | null;
   site?: string | null;
   digest: { dates: string[]; rows: Row[] } | null;
+  report?: { date: string; rows: Row[]; changes: Alert[]; alert_ids: string[] } | null;
   alerts: Alert[];
 };
 
@@ -116,17 +120,18 @@ function digestEmail(d: { dates: string[]; rows: Row[] }, site: string | null, t
     ? `<p style="margin:0;">Nothing is booked for ${esc(span)}, so there is nothing to put into Hano.</p>`
     : `<p style="margin:0 0 6px;">Put these into Hano so the clients get their reminder text. Tick each one off in the staff panel as you go.</p>`;
 
-  for (const date of d.dates) {
-    const rows = d.rows.filter((r) => r.date === date);
-    if (!rows.length) continue;
-    body += `<h2 style="margin:18px 0 6px;font-size:15px;border-bottom:1px solid ${C.rule};padding-bottom:4px;">${esc(longDay(date))}</h2>`;
-    let lastStaff = '';
-    for (const r of rows) {
-      if (r.staff !== lastStaff) {
-        body += `<div style="margin:10px 0 4px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:${C.gold};">${esc(r.staff)}</div>`;
-        lastStaff = r.staff;
-      }
-      body += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 6px;">
+  body += rowsByDay(d.dates, d.rows);
+  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">New bookings and changes for ${d.dates.length === 1 ? 'this day' : 'these days'} after this email come in the 20:00 report; cancellations come straight away.</p>`;
+  return { subject, html: shell(`Hano list – ${span}`, body, site) };
+}
+
+// One appointment: time, client, phone and email, service. `withSource`
+// adds where and when it was booked (the day's report).
+function rowHtml(r: Row, withSource = false) {
+  const booked = withSource && r.source
+    ? `<div style="color:${C.soft};font-size:12px;">${r.source === 'online' ? 'Booked online' : 'Added in the panel'}${r.booked_at ? ` at ${esc(r.booked_at)}` : ''}</div>`
+    : '';
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 6px;">
         <tr><td style="width:96px;vertical-align:top;font-weight:600;white-space:nowrap;">${esc(r.start)}–${esc(r.end)}</td>
         <td style="vertical-align:top;">
           <div><strong>${esc(r.client)}</strong></div>
@@ -136,11 +141,58 @@ function digestEmail(d: { dates: string[]; rows: Row[] }, site: string | null, t
           ].filter(Boolean).join(' · ')}</div>` : ''}
           <div style="color:${C.soft};">${esc(r.service)}${r.addons ? ` + ${esc(r.addons)}` : ''}${r.ref ? ` · #${esc(r.ref)}` : ''}</div>
           ${r.notes ? `<div style="color:${C.soft};font-style:italic;">Note: ${esc(r.notes)}</div>` : ''}
+          ${booked}
         </td></tr></table>`;
+}
+
+// Grouped by day, then by stylist.
+function rowsByDay(dates: string[], all: Row[], withSource = false) {
+  let html = '';
+  for (const date of dates) {
+    const rows = all.filter((r) => r.date === date);
+    if (!rows.length) continue;
+    html += `<h2 style="margin:18px 0 6px;font-size:15px;border-bottom:1px solid ${C.rule};padding-bottom:4px;">${esc(longDay(date))}</h2>`;
+    let lastStaff = '';
+    for (const r of rows) {
+      if (r.staff !== lastStaff) {
+        html += `<div style="margin:10px 0 4px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:${C.gold};">${esc(r.staff)}</div>`;
+        lastStaff = r.staff;
+      }
+      html += rowHtml(r, withSource);
     }
   }
-  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">Anything booked, moved or cancelled for ${d.dates.length === 1 ? 'this day' : 'these days'} after this email will come to you as a separate "Update Hano" email.</p>`;
-  return { subject, html: shell(`Hano list – ${span}`, body, site) };
+  return html;
+}
+
+// ── THE DAY'S REPORT (0090) ──
+// Everything booked since the last report, for any upcoming day, plus the
+// moves and changes to appointments already in Hano - one email at 20:00
+// instead of one per booking.
+function reportEmail(rep: { date: string; rows: Row[]; changes: Alert[] }, site: string | null) {
+  const n = rep.rows.length;
+  const c = rep.changes.length;
+  const parts = [
+    n ? (n === 1 ? '1 new appointment' : `${n} new appointments`) : '',
+    c ? (c === 1 ? '1 change' : `${c} changes`) : '',
+  ].filter(Boolean).join(', ');
+  const subject = `Booked today (${shortDay(rep.date)}) – ${parts}`;
+
+  let body = n
+    ? `<p style="margin:0 0 6px;">Everything booked today for the coming days. Put these into Hano and tick them off in the staff panel.</p>`
+    : '';
+  const dates = [...new Set(rep.rows.map((r) => r.date))].sort();
+  body += rowsByDay(dates, rep.rows, true);
+
+  if (c) {
+    body += `<h2 style="margin:22px 0 8px;font-size:15px;border-bottom:1px solid ${C.rule};padding-bottom:4px;">Moved or changed – update them in Hano</h2>`;
+    for (const a of rep.changes) {
+      body += `<div style="margin:0 0 10px;padding:10px 12px;border:1px solid ${C.rule};border-radius:10px;background:#fff;">
+        <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:${C.gold};">${esc(ACTION[a.kind] ?? a.kind)}</div>
+        <div style="margin-top:3px;">${lines(a.detail)}</div></div>`;
+    }
+  }
+  body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">Cancellations are not in this report – they come to you the moment they happen.</p>`;
+  return { subject, html: shell(`Booked today – ${longDay(rep.date)}`, body, site, 'Daily report') };
 }
 
 const ACTION: Record<Alert['kind'], string> = {
@@ -278,6 +330,18 @@ Deno.serve(async (req) => {
       if (r.ok) await rpc('hano_mail_sent', { p_dates: due.digest.dates, p_alert_ids: [], p_recipient: due.email, p_count: due.digest.rows.length });
       else await rpc('hano_mail_failed', { p_dates: due.digest.dates });
       out.digest = { ...r, dates: due.digest.dates, rows: due.digest.rows.length };
+    }
+
+    if (due.report) {
+      const m = reportEmail(due.report, due.site ?? null);
+      const r = await sendEmail(due.email, m.subject, m.html);
+      if (r.ok) {
+        await rpc('hano_report_sent', {
+          p_date: due.report.date, p_alert_ids: due.report.alert_ids ?? [],
+          p_recipient: due.email, p_count: due.report.rows.length,
+        });
+      } else await rpc('hano_report_failed', { p_date: due.report.date });
+      out.report = { ...r, rows: due.report.rows.length, changes: due.report.changes.length };
     }
 
     // Late cancellations in an email of their own, so the subject says so.

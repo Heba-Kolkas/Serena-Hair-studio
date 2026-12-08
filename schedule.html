@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=60">
+    <link rel="stylesheet" href="/css/schedule.css?v=61">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -447,6 +447,17 @@
                 <span class="block-field-hint" id="editServiceHint">Changing this updates the length and the expected price.</span>
             </div>
 
+            <!-- The time (5 December 2026): the day, the start and the end.
+                 Moving the start keeps the length; the end can be changed
+                 on its own to make it longer or shorter. -->
+            <div class="edit-when">
+                <div class="block-field"><label for="editDate">Day</label><input type="date" id="editDate" /></div>
+                <div class="block-field"><label for="editStart">Starts</label><input type="time" id="editStart" step="300" /></div>
+                <div class="block-field"><label for="editEnd">Ends</label><input type="time" id="editEnd" step="300" /></div>
+            </div>
+            <span class="block-field-hint edit-when-hint" id="editWhenHint"></span>
+            <div id="editAvailability" class="reschedule-availability compact"></div>
+
             <div class="block-field">
                 <label for="editNotes">Note for this appointment</label>
                 <textarea id="editNotes" rows="2" placeholder="Anything about today - running late, allergies, what was asked for."></textarea>
@@ -691,7 +702,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=52"></script>
+    <script type="module" src="/js/schedule.js?v=53"></script>
 </body>
 
 </html>

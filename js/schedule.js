@@ -22,6 +22,7 @@ import {
   fetchWorkingDays, setWorkingDays, clearWorkingDays,
   fetchBookingChanges, forgetClient, warmRpc,
   fetchEmailProblemCount, fetchEmailProblems, resolveEmailProblem, fetchReminderEmail,
+  supabase,
 } from '/js/supabase-client.js?v=80';
 import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js?v=2';
 import {
@@ -1868,7 +1869,7 @@ function prettyPicker(input) {
   });
   draw();
 }
-['blockDate', 'blockDateTo', 'blockStart', 'blockEnd', 'workDaysFrom', 'workDaysTo']
+['blockDate', 'blockDateTo', 'blockStart', 'blockEnd', 'workDaysFrom', 'workDaysTo', 'editDate', 'editStart', 'editEnd']
   .forEach((id) => prettyPicker(document.getElementById(id)));
 
 // ── BLOCK TIME MODAL ── (one modal for everyone; since 0077 anyone with the
@@ -2162,7 +2163,9 @@ function renderBusyRangesInto(el, busyRanges) {
 function staffAllowsManualOverlap() {
   const sel = document.getElementById('addBkStaff');
   const resel = document.getElementById('rescheduleStaffSelect');
-  const id = (resel && resel.offsetParent && resel.value)
+  const edit = document.getElementById('editModal');
+  const id = (edit && edit.style.display !== 'none' && editTarget && editTarget.staff_id)
+    || (resel && resel.offsetParent && resel.value)
     || (sel && sel.offsetParent && sel.value)
     || null;
   if (!id) return false;
@@ -2644,6 +2647,17 @@ async function openEditModal(booking) {
   document.getElementById('editClientNote').disabled = false;
   document.getElementById('editClientNoteMeta').textContent =
     'Shown on every future booking for this client, until someone changes it.';
+  // The time as it is now. The busy list for the day only appears once
+  // someone starts changing it, so a note or a name stays a short screen.
+  editDateEl.value = booking.date;
+  editStartEl.value = fmtTime(booking.start_time);
+  editEndEl.value = fmtTime(booking.end_time);
+  editLen = timeToMinutes(editEndEl.value) - timeToMinutes(editStartEl.value);
+  editTimeTouched = false;
+  editBusy = [];
+  editLastDate = booking.date;
+  document.getElementById('editAvailability').innerHTML = '';
+  renderEditWhen();
   modal.style.display = 'flex';
 
   // Every active service, not just this stylist's. The obvious alternative -
@@ -2684,6 +2698,100 @@ function closeEditModal() {
   if (modal) modal.style.display = 'none';
   editTarget = null;
 }
+
+// ── THE TIME, IN EDIT ── (5 December 2026)
+// The day, the start and the end. Moving the start moves the end with it, so
+// the length stays; changing the end makes it longer or shorter. Saved by
+// staff_update_booking_time (0090), which refuses an overlap or blocked time
+// for a stylist who may not overlap - the same rule as New booking, shown
+// here before Save as it is there.
+const editDateEl = document.getElementById('editDate');
+const editStartEl = document.getElementById('editStart');
+const editEndEl = document.getElementById('editEnd');
+let editLen = 0;            // minutes, kept when the start moves
+let editTimeTouched = false;
+let editBusy = [];
+let editLastDate = null;
+
+function editTimeChanged() {
+  const b = editTarget;
+  if (!b || !editTimeTouched) return false;
+  return editDateEl.value !== b.date
+    || editStartEl.value !== fmtTime(b.start_time)
+    || editEndEl.value !== fmtTime(b.end_time);
+}
+
+function renderEditWhen() {
+  const hint = document.getElementById('editWhenHint');
+  const s = editStartEl.value;
+  const e = editEndEl.value;
+  hint.classList.remove('bad');
+  if (!editDateEl.value || !s || !e) { hint.textContent = 'Give the day, the start and the end.'; hint.classList.add('bad'); return; }
+  const len = timeToMinutes(e) - timeToMinutes(s);
+  if (len <= 0) { hint.textContent = 'The end has to be after the start.'; hint.classList.add('bad'); return; }
+  const b = editTarget;
+  const moved = b && (editDateEl.value !== b.date || s !== fmtTime(b.start_time));
+  hint.textContent = fmtDuration(len) + (moved ? ' · the client is emailed the new time when you save.' : '');
+}
+
+async function loadEditBusy() {
+  const b = editTarget;
+  const date = editDateEl.value;
+  const box = document.getElementById('editAvailability');
+  if (!b || !date) { box.innerHTML = ''; editBusy = []; return; }
+  box.innerHTML = '<p class="reschedule-availability-title">Checking availability…</p>';
+  const ranges = await fetchBusyRangesFor(date, b.staff_id, b.id);
+  if (editTarget !== b || editDateEl.value !== date) return; // changed meanwhile
+  editBusy = ranges;
+  renderBusyRangesInto(box, ranges);
+  checkEditConflict();
+}
+
+function checkEditConflict() {
+  const box = document.getElementById('editAvailability');
+  const save = document.getElementById('editSave');
+  const s = editStartEl.value;
+  const e = editEndEl.value;
+  // An unchanged time is never in the way of saving a note or a name.
+  if (!editTimeChanged() || !s || !e) return markConflictsIn(box, [], 0, 0, save);
+  return markConflictsIn(box, editBusy, timeToMinutes(s), timeToMinutes(e), save);
+}
+
+function editTimeInput(which) {
+  if (!editTarget) return;
+  if (which === 'start' && editStartEl.value && editLen > 0) {
+    editEndEl.value = minutesToTimeStr(Math.min(timeToMinutes(editStartEl.value) + editLen, 23 * 60 + 55));
+  }
+  if (which === 'end' && editStartEl.value && editEndEl.value) {
+    const len = timeToMinutes(editEndEl.value) - timeToMinutes(editStartEl.value);
+    if (len > 0) editLen = len;
+  }
+  const first = !editTimeTouched;
+  editTimeTouched = true;
+  renderEditWhen();
+  const dayChanged = editDateEl.value !== editLastDate;
+  editLastDate = editDateEl.value;
+  if (first || dayChanged) loadEditBusy(); else checkEditConflict();
+}
+editStartEl.addEventListener('input', () => editTimeInput('start'));
+editEndEl.addEventListener('input', () => editTimeInput('end'));
+editDateEl.addEventListener('input', () => editTimeInput('date'));
+editDateEl.addEventListener('change', () => { if (editDateEl.value !== editLastDate) editTimeInput('date'); });
+
+// A different service has a different length: the end follows it. Not
+// counted as a change of time, so if nobody touches the time the database
+// works the length out itself (add-ons included).
+document.getElementById('editService').addEventListener('change', (e) => {
+  if (!editTarget || editTimeTouched) return;
+  const svc = (currentServices || []).find((s) => String(s.id) === String(e.target.value));
+  if (!svc || !svc.duration_minutes || !editStartEl.value) return;
+  const minutes = String(svc.id) === String(editTarget.service_id)
+    ? timeToMinutes(fmtTime(editTarget.end_time)) - timeToMinutes(fmtTime(editTarget.start_time))
+    : Number(svc.duration_minutes);
+  editLen = minutes;
+  editEndEl.value = minutesToTimeStr(Math.min(timeToMinutes(editStartEl.value) + minutes, 23 * 60 + 55));
+  renderEditWhen();
+});
 
 // ── FEES WAITING FOR A DECISION ──
 //
@@ -6376,6 +6484,29 @@ document.getElementById('editSave').addEventListener('click', async () => {
   const name = document.getElementById('editName').value.replace(/\s+/g, ' ').trim();
   const phone = document.getElementById('editPhone').value.trim();
 
+  // A new time is checked before anything is saved, so a wrong one never
+  // leaves half the edit behind.
+  const timeChanged = editTimeChanged();
+  const newDate = editDateEl.value;
+  const newStart = editStartEl.value;
+  const newEnd = editEndEl.value;
+  if (timeChanged) {
+    if (!newDate || !newStart || !newEnd || timeToMinutes(newEnd) <= timeToMinutes(newStart)) {
+      status.textContent = !newDate || !newStart || !newEnd
+        ? 'Give the day, the start and the end.'
+        : 'The end has to be after the start.';
+      status.style.color = '#dc2626';
+      btn.disabled = false;
+      return;
+    }
+    if (checkEditConflict().length) {
+      status.textContent = 'That time overlaps something already booked - pick another time.';
+      status.style.color = '#dc2626';
+      return;
+    }
+    btn.disabled = true; // the check above sets the button; it stays off while saving
+  }
+
   // Name and number first: if the number is refused, nothing else has been
   // saved yet, so fixing it and pressing Save again is all it takes.
   if (name !== (booking.customer_name || '') || phone !== (booking.customer_phone || '')) {
@@ -6428,6 +6559,29 @@ document.getElementById('editSave').addEventListener('click', async () => {
     btn.disabled = false;
     return;
   }
+  if (serviceChanged) booking.service_id = serviceId;
+  if (noteChanged && !(noteRes && noteRes.error)) noteBox.dataset.original = clientNote;
+
+  // The time last: if it is refused, everything else has been saved and
+  // pressing Save again only tries the time.
+  if (timeChanged) {
+    const { error: timeErr } = await supabase.rpc('staff_update_booking_time', {
+      p_pin: currentPin, p_booking_id: booking.id,
+      p_date: newDate, p_start: newStart, p_end: newEnd,
+    });
+    if (timeErr) {
+      status.textContent = /staff_update_booking_time|schema cache/i.test(timeErr.message)
+        ? 'Saved, except the time: changing it needs a database update (0090) that has not been run yet.'
+        : 'Saved, except the time: ' + timeErr.message;
+      status.style.color = '#dc2626';
+      btn.disabled = false;
+      return;
+    }
+    const local = currentBookings.find((x) => x.id === booking.id);
+    [booking, local].forEach((x) => {
+      if (x) Object.assign(x, { date: newDate, start_time: newStart + ':00', end_time: newEnd + ':00' });
+    });
+  }
   // A failure on the note must not make the stylist think the appointment
   // change did not land, because it did.
   if (noteRes && noteRes.error) {
@@ -6442,7 +6596,7 @@ document.getElementById('editSave').addEventListener('click', async () => {
   status.textContent = '';
   btn.disabled = false;
   closeEditModal();
-  toast('✓ Saved');
+  toast(timeChanged ? '✓ Saved with the new time' : '✓ Saved');
   // The new note shows on the grid at once; the reload brings the rest
   // (a changed service changes the length and the colour).
   const local = currentBookings.find((x) => x.id === booking.id);
