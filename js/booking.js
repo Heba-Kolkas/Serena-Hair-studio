@@ -2246,20 +2246,18 @@ function switchToStylist(staffId, dateIso) {
 }
 
 // ── THE WAITING LIST ──
-// Offered at the dead end, because that is the only moment a client is both
-// disappointed and still on the page. A link somewhere else on the site would
-// be found by nobody.
+// A small link under the times (and on a day with none). It does not open a
+// form of its own: it takes the client to the Details step, where she gives
+// her name, email and phone once, as for a booking, and the last button there
+// says "Join the waiting list" instead of going on to confirm a booking
+// (8 December 2026: the old form under the times asked for the same details
+// twice and filled the screen).
 //
-// The consent wording is sent with the request and stored verbatim against her
-// row. Norwegian law treats an unsolicited electronic message as marketing
-// needing prior consent; a message she asked for is not that - but only if the
-// asking was recorded, which is what makes the list an asset rather than a
-// liability.
-const WAITLIST_CONSENT = {
-  no: 'Jeg vil gjerne få beskjed på e-post hvis en time blir ledig. Jeg kan melde meg av når som helst.',
-  en: 'Please let me know by email if a time becomes free. I can unsubscribe at any time.',
-};
-
+// The sentence above that button is sent with the request and stored verbatim
+// against her row. Norwegian law treats an unsolicited electronic message as
+// marketing needing prior consent; a message she asked for is not that - but
+// only if the asking was recorded, which is what makes the list an asset
+// rather than a liability.
 function renderWaitlistOffer(grid) {
   if (!state.service || !state.staff) return;
   // The waiting list stays closed while booking is paused, test link or not.
@@ -2272,103 +2270,105 @@ function renderWaitlistOffer(grid) {
   el.innerHTML = `
     <button type="button" class="waitlist-open" id="waitlistOpen">
       <i class="fa-regular fa-bell"></i>
-      ${no ? 'Si fra hvis noe blir ledig' : 'Tell me if something opens up'}
-    </button>
-    <div class="waitlist-form" id="waitlistForm" hidden>
-      <p class="waitlist-lead">${no
-        ? 'Avlyser noen og det blir ledig en tid som passer, sender vi deg en e-post med en gang. Vi sender ikke SMS, så følg med i innboksen.'
-        : 'If someone cancels and a time that suits you opens up, we will email you straight away. We do not send text messages, so keep an eye on your inbox.'}</p>
-
-      <div class="waitlist-nudge">
-        <strong>${no ? 'Men vent med å regne med det' : 'One thing worth knowing'}</strong>
-        ${no
-          ? 'En plass på ventelisten er ikke en time. Det kan hende ingen avlyser. Vil du være sikker, book en tid som er ledig nå - står du på ventelisten i tillegg, tilbyr vi deg å bytte hvis noe bedre dukker opp.'
-          : 'A place on the list is not an appointment. It is possible that nobody cancels. If you want to be sure, book a time that is free now - stay on the list as well and we will offer you the swap if something better opens up.'}
-      </div>
-
-      <div class="waitlist-fields">
-        <label>${no ? 'Navn' : 'Name'}<input type="text" id="wlName" autocomplete="name" /></label>
-        <label>${no ? 'Telefon' : 'Phone'}<input type="tel" id="wlPhone" autocomplete="tel" placeholder="+47 …" /></label>
-        <label>${no ? 'E-post' : 'Email'}<input type="email" id="wlEmail" autocomplete="email" /></label>
-        <label>${no ? 'Fra dato' : 'From'}<input type="date" id="wlFrom" /></label>
-        <label>${no ? 'Til dato (valgfritt)' : 'Until (optional)'}<input type="date" id="wlTo" /></label>
-      </div>
-
-      <label class="waitlist-check">
-        <input type="checkbox" id="wlAnyStaff" />
-        <span>${no ? 'Hvilken som helst stylist passer for meg' : 'Any stylist is fine'}</span>
-      </label>
-
-      <label class="waitlist-check">
-        <input type="checkbox" id="wlConsent" />
-        <span>${WAITLIST_CONSENT[no ? 'no' : 'en']}</span>
-      </label>
-
-      <button type="button" class="waitlist-submit" id="wlSubmit">${no ? 'Sett meg på ventelisten' : 'Add me to the list'}</button>
-      <div class="waitlist-status" id="wlStatus"></div>
-    </div>`;
+      ${no ? 'Ingen tid som passer? Sett deg på ventelisten' : 'No time that suits you? Join the waiting list'}
+    </button>`;
   grid.appendChild(el);
+  el.querySelector('#waitlistOpen').addEventListener('click', startWaitlist);
+}
 
-  document.getElementById('waitlistOpen').addEventListener('click', () => {
-    const f = document.getElementById('waitlistForm');
-    f.hidden = !f.hidden;
-    if (!f.hidden) {
-      // Anything already typed into the booking form belongs here too.
-      if (state.name) document.getElementById('wlName').value = state.name;
-      if (state.phone) document.getElementById('wlPhone').value = state.phone;
-      if (state.email) document.getElementById('wlEmail').value = state.email;
-      if (state.date) document.getElementById('wlFrom').value = state.date;
-      document.getElementById('wlName').focus();
-    }
-  });
+function startWaitlist() {
+  state.waitlist = true;
+  // A time picked before is not part of a waiting-list request.
+  state.startTime = null;
+  document.querySelectorAll('#slotGrid .slot-btn.selected').forEach((b) => b.classList.remove('selected'));
+  document.getElementById('next3').disabled = true;
+  const from = document.getElementById('wlFrom');
+  const today = toLocalISO(new Date());
+  if (from) {
+    from.min = today;
+    from.value = state.date && state.date >= today ? state.date : today;
+  }
+  const to = document.getElementById('wlTo');
+  if (to) { to.min = today; to.value = ''; }
+  const any = document.getElementById('wlAnyStaff');
+  if (any) any.checked = false;
+  preloadPhoneCheck();
+  applyWaitlistMode();
+  showPanel('4');
+}
 
-  document.getElementById('wlSubmit').addEventListener('click', async () => {
-    const status = document.getElementById('wlStatus');
-    const val = (id) => document.getElementById(id).value.trim();
-    if (!val('wlName') || !val('wlPhone')) {
-      status.textContent = no ? 'Vi trenger navn og telefonnummer.' : 'We need your name and a phone number.';
-      status.className = 'waitlist-status bad';
-      return;
-    }
-    const contact = await checkContactFields({
-      phoneInput: document.getElementById('wlPhone'),
-      emailInput: document.getElementById('wlEmail'),
-      lang: no ? 'no' : 'en',
-      emailRequired: false,
-    });
-    if (!contact) { status.textContent = ''; status.className = 'waitlist-status'; return; }
-    if (!document.getElementById('wlConsent').checked) {
-      status.textContent = no
-        ? 'Kryss av for at vi får lov til å si fra.'
-        : 'Please tick the box so we are allowed to let you know.';
-      status.className = 'waitlist-status bad';
-      return;
-    }
-    status.textContent = no ? 'Sender…' : 'Sending…';
-    status.className = 'waitlist-status';
+// The Details step in either mode: a booking, or joining the waiting list.
+const NEXT4_LABEL = { en: 'Review Booking', no: 'Se Gjennom Bestilling' };
+const NEXT4_WAITLIST = { en: 'Join the waiting list', no: 'Sett meg på ventelisten' };
+function applyWaitlistMode() {
+  const on = !!state.waitlist;
+  const no = lang() === 'no';
+  const show = (id, yes) => { const el = document.getElementById(id); if (el) el.hidden = !yes; };
+  show('waitlistBanner', on);
+  show('waitlistPrefs', on);
+  show('waitlistConsent', on);
+  // Offers and Instagram belong to a booking; the waiting list needs neither.
+  show('rowEmailOffers', !on);
+  show('rowInstagram', !on);
+  // "Any stylist" only means something when more than one does the service.
+  show('wlAnyStaffRow', on && (state.staffOptions || []).length > 1);
+  if (on && state.service) {
+    const who = state.staff ? state.staff.name.split(' ')[0] : '';
+    document.getElementById('waitlistWhat').textContent = (no ? 'Venteliste: ' : 'Waiting list: ')
+      + localName(state.service, 'name') + (who ? (no ? ' hos ' : ' with ') + who : '');
+  }
+  const btn = document.getElementById('next4');
+  const label = on ? NEXT4_WAITLIST : NEXT4_LABEL;
+  btn.dataset.en = label.en;
+  btn.dataset.no = label.no;
+  btn.textContent = label[no ? 'no' : 'en'];
+}
 
-    const { error } = await joinWaitlist({
-      name: val('wlName'), phone: contact.phone, email: contact.email,
+async function submitWaitlist() {
+  const no = lang() === 'no';
+  const from = document.getElementById('wlFrom').value || null;
+  const to = document.getElementById('wlTo').value || null;
+  if (from && to && to < from) {
+    showError(no ? '«Til»-datoen er før «Fra»-datoen.' : 'The "until" date is before the "from" date.');
+    return;
+  }
+  const consent = document.getElementById('waitlistConsent');
+  const anyStaff = !document.getElementById('wlAnyStaffRow').hidden && document.getElementById('wlAnyStaff').checked;
+  const btn = document.getElementById('next4');
+  checkingDetails = true;
+  btn.disabled = true;
+  btn.textContent = no ? 'Sender…' : 'Sending…';
+  let error = null;
+  try {
+    ({ error } = await joinWaitlist({
+      name: state.name, phone: state.phone, email: state.email,
       serviceId: state.service.id,
-      staffId: (state.staff && !document.getElementById('wlAnyStaff').checked) ? state.staff.id : null,
-      earliest: val('wlFrom') || null,
-      latest: val('wlTo') || null,
-      consentText: WAITLIST_CONSENT[no ? 'no' : 'en'],
+      staffId: (state.staff && !anyStaff) ? state.staff.id : null,
+      earliest: from, latest: to,
+      consentText: consent.dataset[no ? 'no' : 'en'],
       // The salon sends no SMS: openings go by email only.
       consentSms: false,
       lang: no ? 'no' : 'en',
-    });
-    if (error) {
-      status.textContent = (no ? 'Noe gikk galt: ' : 'Something went wrong: ') + error.message;
-      status.className = 'waitlist-status bad';
-      return;
-    }
-    document.getElementById('waitlistForm').innerHTML = `
-      <p class="waitlist-done"><i class="fa-solid fa-check"></i>
-        ${no
-          ? 'Du står på ventelisten. Vi sender deg en e-post så snart noe blir ledig.'
-          : 'You are on the list. We will email you as soon as something opens up.'}</p>`;
-  });
+      notes: state.notes || null,
+    }));
+  } catch (e) {
+    error = e;
+  } finally {
+    checkingDetails = false;
+    btn.disabled = false;
+    applyWaitlistMode();
+  }
+  if (error) {
+    showError((no ? 'Noe gikk galt: ' : 'Something went wrong: ') + (error.message || error));
+    return;
+  }
+  const who = (state.staff && !anyStaff) ? state.staff.name.split(' ')[0] : (no ? 'hvilken som helst stylist' : 'any stylist');
+  const fromTxt = from ? prettyDate(from) : '';
+  document.getElementById('waitlistDoneWhat').textContent = localName(state.service, 'name')
+    + (no ? ' hos ' : ' with ') + who
+    + (fromTxt ? (no ? ', fra ' : ', from ') + fromTxt : '')
+    + (to ? (no ? ' til ' : ' to ') + prettyDate(to) : '');
+  showPanel('waitlist-done');
 }
 
 async function renderDeadEndHelp(grid, dateIso, opts) {
@@ -2975,7 +2975,15 @@ document.getElementById('next2').addEventListener('click', () => {
 document.getElementById('next3').addEventListener('click', () => {
   // The phone rules are fetched while she types her name, not when she presses Next.
   preloadPhoneCheck();
+  // A time was picked: this is a booking, not the waiting list.
+  state.waitlist = false;
+  applyWaitlistMode();
   showPanel('4');
+});
+document.getElementById('wlBackToTimes').addEventListener('click', () => {
+  state.waitlist = false;
+  applyWaitlistMode();
+  showPanel('3');
 });
 
 // A message under a field goes as soon as she starts correcting it.
@@ -3044,6 +3052,9 @@ document.getElementById('next4').addEventListener('click', async function onDeta
   state.firstName = firstName; state.lastName = lastName; state.instagram = instagram;
   state.smsConsent = smsConsent;
   state.emailOffers = emailOffers;
+
+  // Joining the waiting list ends here: no summary, no booking.
+  if (state.waitlist) { submitWaitlist(); return; }
 
   // A gated client is told here, not at the last step. She has given her phone
   // number, which is the first moment we can know — and being turned away after
@@ -3123,6 +3134,7 @@ document.addEventListener('lang:changed', () => {
   renderCalendar();
   applyNotesPlaceholder();
   renderBridalTimeNote();
+  applyWaitlistMode();
 });
 applyNotesPlaceholder();
 
