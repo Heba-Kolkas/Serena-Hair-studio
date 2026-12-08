@@ -199,6 +199,8 @@ button.wizard-step-dot.active { background: var(--taupe); }
 /* The add-on prompt goes on its own line under the price, so it reads as an
    instruction rather than a third statistic in the same row. */
 .option-card-meta > .option-card-addcount { flex-basis: 100%; }
+/* A short line under the name, e.g. "Toner included" (services.description). */
+.option-card-desc { display: block; margin-top: 0.15rem; font-size: 0.74rem; color: var(--taupe); }
 .option-card-dur { font-size: 0.72rem; color: var(--greige); }
 .option-card-price {
   font-size: 0.78rem;
