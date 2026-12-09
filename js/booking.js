@@ -2580,6 +2580,7 @@ async function submitWaitlist() {
     showError((no ? 'Noe gikk galt: ' : 'Something went wrong: ') + (error.message || error));
     return;
   }
+  state.waitlistJoinedPlan = { from, to, anyStaff };
   state.waitlistJoined = state.service.id;
   const who = (state.staff && !anyStaff) ? state.staff.name.split(' ')[0] : (no ? 'hvilken som helst stylist' : 'any stylist');
   const fromTxt = from ? prettyDate(from) : '';
@@ -2993,9 +2994,14 @@ async function confirmBooking() {
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
     showOtherBookingNote();
     const card = document.getElementById('soonerCard');
-    const plan = state.wlPlan && state.wlPlan.alsoBook ? state.wlPlan : null;
+    // Booking takes her off the waiting list for this service (0100). If she
+    // asked to stay on for an earlier time - the popup's "book a time as
+    // well", or joining the list first and then booking a free time too - she
+    // is put back on straight after, for the days before this appointment.
+    const plan = state.wlPlan && state.wlPlan.alsoBook ? state.wlPlan
+      : (state.waitlistJoined === state.service.id && state.waitlistJoinedPlan ? state.waitlistJoinedPlan : null);
     const wantsSooner = !plan && !!card && !card.hidden && document.getElementById('soonerToggle').checked;
-    renderSoonerDone(plan || wantsSooner ? 'adding' : (state.waitlistJoined === state.service.id ? 'still' : null));
+    renderSoonerDone(plan || wantsSooner ? 'adding' : null);
     showPanel('success');
     // After the booking, never before it: the appointment is what matters.
     if (plan) joinSooner(plan);
@@ -3093,8 +3099,8 @@ function renderSoonerDone(mode) {
       : `<strong>You are also on the waiting list.</strong> If a time ${any ? '' : `with ${escHtml(who)} `}opens up before ${escHtml(prettyDate(state.date))}, we will email you. Your appointment stays as it is unless you swap.`) + '</span>';
   } else if (mode === 'nothing-earlier') {
     box.innerHTML = bell + '<span>' + (no
-      ? 'Timen din er før datoene du valgte for ventelisten, så det er ingenting tidligere å vente på. Du er ikke satt på ventelisten.'
-      : 'Your appointment is before the dates you chose for the waiting list, so there is nothing earlier to wait for. You have not been added to the list.') + '</span>';
+      ? 'Timen din er før datoene du valgte for ventelisten, så det er ingenting tidligere å vente på, og du står ikke på listen.'
+      : 'Your appointment is before the dates you chose for the waiting list, so there is nothing earlier to wait for, and you are not on the list.') + '</span>';
   } else if (mode === 'error') {
     box.innerHTML = bell + '<span>' + (no ? 'Vi fikk ikke satt deg på ventelisten. ' : 'We could not add you to the waiting list. ')
       + `<button type="button" class="sooner-retry" id="soonerRetry">${no ? 'Prøv igjen' : 'Try again'}</button></span>`;
