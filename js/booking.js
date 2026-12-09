@@ -143,6 +143,20 @@ function colourPatternFor(staffId, iso) {
 }
 
 const COLOUR_PATTERN_STARTS = { '11-15': [660, 900], '12-16': [720, 960], either: [660, 720, 900, 960] };
+// A colour already booked decides the day (0099): the first one at 11:00 or
+// 15:00 makes it 11 & 15, at 12:00 or 16:00 12 & 16, whatever the colour times
+// say - so changing a day after a colour was booked keeps that colour's times.
+function bookedColourPattern(pattern, busy, bridalIds) {
+  if (!pattern) return null;
+  const first = (busy || [])
+    .filter((b) => parseTime(b.end_time) - parseTime(b.start_time) >= FOUR_HOUR_MINUTES
+      && !bridalIds.has(String(b.service_id)))
+    .map((b) => parseTime(b.start_time))
+    .filter((t) => [660, 720, 900, 960].includes(t))
+    .sort((a, b) => a - b)[0];
+  if (first == null) return pattern;
+  return first === 660 || first === 900 ? '11-15' : '12-16';
+}
 // The day's colour starts still open: the pattern's, and once a colour (not
 // bridal or an updo) is booked at one of them, only its partner.
 function colourStartsFor(pattern, busy, bridalIds) {
@@ -1829,7 +1843,8 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     .filter((x) => BRIDAL_CATEGORIES.includes(x.category)).map((x) => String(x.id)));
   const consultIds = new Set((state.services || [])
     .filter((x) => x.consultationRule).map((x) => String(x.id)));
-  const { pattern: colourPattern, early: earlyHour } = colourPatternFor(staff.id, dateIso);
+  const { pattern: chosenPattern, early: earlyHour } = colourPatternFor(staff.id, dateIso);
+  const colourPattern = bookedColourPattern(chosenPattern, busy, bridalIds);
   const colourStarts = colourPattern ? colourStartsFor(colourPattern, busy, bridalIds) : null;
   const solidRanges = blockedRanges.concat((busy || [])
     .filter((b) => !consultIds.has(String(b.service_id)))
