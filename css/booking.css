@@ -1747,16 +1747,6 @@ body.other-booking-open { overflow: hidden; }
   color: var(--greige, #9f948e); margin: 0.9rem 0 0.5rem;
 }
 .waitlist-q-you { margin: 0 0 0.9rem; }
-.waitlist-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-.waitlist-date { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; font-size: 0.74rem; color: var(--greige, #9f948e); }
-.waitlist-date input {
-  width: 100%; min-width: 0; min-height: 2.75rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--warmgrey, #e9e3db); border-radius: 10px;
-  background: #fff; color: var(--espresso, #3f3632);
-  font-family: var(--font-body); font-size: 0.86rem;
-}
-.waitlist-date input:focus { outline: none; border-color: var(--taupe, #B5A89A); }
 .waitlist-chip {
   display: inline-flex; align-items: center; gap: 0.5rem;
   margin-top: 0.75rem; padding: 0.45rem 0.85rem;
@@ -1774,6 +1764,60 @@ body.other-booking-open { overflow: hidden; }
 .is-waitlist .name-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.7rem; }
 /* No "5. Confirm" on the waiting list: it ends on the Details step. */
 .is-waitlist .wizard-step-dot[data-step="5"] { display: none; }
+/* ── THE WAITING-LIST POPUP (9 December 2026) ──
+   Same frame as the "already have an appointment" popup; the inside is left
+   aligned because it is a small form rather than a question. */
+.wl-box { text-align: left; max-width: 430px; }
+.wl-box-head { text-align: center; margin-bottom: 0.4rem; }
+.wl-box .wl-box-what { margin: -0.2rem 0 0.4rem; font-size: 0.84rem; color: var(--greige, #9f948e); }
+.wl-q {
+  font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--greige, #9f948e); margin: 1rem 0 0.5rem;
+}
+.wl-box p.wl-q { margin: 1rem 0 0.5rem; font-size: 0.68rem; line-height: 1.4; }
+.wl-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.wl-dates label { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; font-size: 0.74rem; color: var(--greige, #9f948e); }
+.wl-dates input {
+  width: 100%; min-width: 0; min-height: 2.75rem; padding: 0.55rem 0.7rem;
+  border: 1px solid var(--warmgrey, #e9e3db); border-radius: 10px;
+  background: #fff; color: var(--espresso, #3f3632);
+  font-family: var(--font-body); font-size: 0.86rem;
+}
+.wl-dates input:focus { outline: none; border-color: var(--taupe, #B5A89A); }
+.wl-choices { display: flex; flex-direction: column; gap: 0.55rem; }
+.wl-choice {
+  display: flex; gap: 0.7rem; align-items: flex-start;
+  padding: 0.8rem 0.9rem; border: 1px solid var(--warmgrey, #e9e3db); border-radius: 14px;
+  background: #fff; cursor: pointer; font-size: 0.78rem; line-height: 1.5; color: var(--greige, #9f948e);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.wl-choice strong { display: block; font-size: 0.9rem; font-weight: 500; color: var(--espresso, #3f3632); margin-bottom: 0.1rem; }
+.wl-choice input { margin: 0.2rem 0 0; flex: none; accent-color: var(--gold, #C9A96E); width: 1.05rem; height: 1.05rem; }
+.wl-choice:has(input:checked) { border-color: var(--gold, #C9A96E); background: rgba(201, 169, 110, 0.1); }
+.wl-box p.wl-consent-line { font-size: 0.74rem; line-height: 1.5; margin: 0.9rem 0 0.9rem; text-align: center; }
+.wl-box p.wl-error { color: #a64a3a; font-size: 0.8rem; margin: -0.3rem 0 0.8rem; text-align: center; }
+.wl-error[hidden] { display: none; }
+/* The note above the times, and on the Confirm step, after "Yes, book one too". */
+.wl-plan-note {
+  display: flex; gap: 0.7rem; align-items: flex-start; text-align: left;
+  max-width: 22rem; margin: 1rem auto 0.2rem; padding: 0.85rem 1rem;
+  border-radius: 14px; background: rgba(201, 169, 110, 0.1); border: 1px solid rgba(201, 169, 110, 0.35);
+  font-size: 0.8rem; line-height: 1.5; color: var(--espresso, #3f3632);
+}
+.wl-plan-note[hidden] { display: none; }
+.wl-plan-note > i { color: var(--gold, #C9A96E); margin-top: 0.2rem; }
+.wl-plan-note strong { display: block; font-weight: 500; font-size: 0.86rem; }
+.wl-plan-note span { display: block; color: var(--greige, #9f948e); }
+.wl-plan-confirm { max-width: none; margin: 1.1rem 0 0.3rem; }
+.wl-plan-note.is-warning { background: rgba(196, 120, 92, 0.08); border-color: rgba(196, 120, 92, 0.4); }
+.wl-plan-note.is-warning > i { color: #b8735a; }
+.wl-plan-links { margin-top: 0.35rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+.wl-plan-links button, .waitlist-change {
+  font: inherit; font-size: 0.78rem; background: none; border: none; padding: 0;
+  color: var(--taupe, #9a8577); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.waitlist-change { margin-left: auto; align-self: flex-start; flex: none; }
+
 /* "Want it sooner?" on the Confirm step: book this time and wait for an earlier one. */
 .sooner-card {
   display: flex; align-items: center; gap: 0.8rem;

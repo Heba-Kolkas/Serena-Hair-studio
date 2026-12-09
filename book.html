@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/booking.css?v=27">
+    <link rel="stylesheet" href="/css/booking.css?v=28">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -103,6 +103,8 @@
                         <span class="lg lg-full"><i></i><span data-en="Fully booked" data-no="Fullbooket">Fully booked</span></span>
                     </div>
                 </div>
+                <!-- After "Yes, book one too" in the waiting-list popup. -->
+                <div class="wl-plan-note" id="wlPlanNote" hidden></div>
                 <div class="slot-grid" id="slotGrid"></div>
                 <div class="wizard-nav">
                     <button class="wizard-btn wizard-btn-back" data-back="2" data-en="Back" data-no="Tilbake">Back</button>
@@ -124,13 +126,8 @@
                       <strong id="waitlistWhat"></strong>
                       <span id="waitlistWho"></span>
                     </div>
+                    <button type="button" class="waitlist-change" id="wlChange" data-en="Change" data-no="Endre">Change</button>
                   </div>
-                  <p class="waitlist-q" data-en="Which dates suit you?" data-no="Hvilke datoer passer for deg?">Which dates suit you?</p>
-                  <div class="waitlist-dates">
-                    <label class="waitlist-date" for="wlFrom"><span data-en="From" data-no="Fra">From</span><input type="date" id="wlFrom"></label>
-                    <label class="waitlist-date" for="wlTo"><span data-en="Until (optional)" data-no="Til (valgfritt)">Until (optional)</span><input type="date" id="wlTo"></label>
-                  </div>
-                  <label class="waitlist-chip" id="wlAnyStaffRow"><input type="checkbox" id="wlAnyStaff"><span data-en="Any stylist is fine" data-no="Hvilken som helst stylist passer">Any stylist is fine</span></label>
                   <p class="waitlist-card-note" data-en="Not an appointment yet: we email you the moment a time opens up, and you book it from the email." data-no="Ikke en time ennå: vi sender deg en e-post så snart en tid blir ledig, og du booker den fra e-posten.">Not an appointment yet: we email you the moment a time opens up, and you book it from the email.</p>
                 </div>
                 <p class="waitlist-q waitlist-q-you" id="waitlistYou" hidden data-en="Your details" data-no="Dine detaljer">Your details</p>
@@ -192,6 +189,9 @@
                   </span>
                   <input type="checkbox" id="soonerToggle" class="sooner-switch" role="switch">
                 </label>
+                <!-- Instead of the switch, when she chose "Yes, book one too" in
+                     the waiting-list popup. -->
+                <div class="wl-plan-note wl-plan-confirm" id="wlPlanConfirm" hidden></div>
                 <!-- Never pre-ticked. A pre-ticked box is not agreement, and in
                      a dispute it is worth nothing. -->
                 <label class="terms-check" id="termsCheckWrap">
@@ -273,7 +273,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
     <script src="/js/cookie-consent.js?v=2" defer></script>
-    <script type="module" src="/js/booking.js?v=50"></script>
+    <script type="module" src="/js/booking.js?v=51"></script>
 </body>
 
 </html>

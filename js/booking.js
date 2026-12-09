@@ -659,6 +659,7 @@ function showPanel(name) {
   // list (it hid "5. Confirm" after a Back from the waiting-list details).
   if (state.waitlist && parseInt(name, 10) <= 3) {
     state.waitlist = false;
+    if (state.wlPlan && !state.wlPlan.alsoBook) state.wlPlan = null;
     applyWaitlistMode();
   }
   document.querySelectorAll('.wizard-panel').forEach((p) => p.classList.remove('active'));
@@ -2253,22 +2254,43 @@ function switchToStylist(staffId, dateIso) {
 }
 
 // ── THE WAITING LIST ──
-// A small link under the times (and on a day with none). It does not open a
-// form of its own: it takes the client to the Details step, where she gives
-// her name, email and phone once, as for a booking, and the last button there
-// says "Join the waiting list" instead of going on to confirm a booking
-// (8 December 2026: the old form under the times asked for the same details
-// twice and filled the screen).
+// A small button under the times (and on a day with none) opens a popup
+// (9 December 2026). It asks which dates suit her, whether any stylist is
+// fine, and whether she also wants to book a free time just in case:
 //
-// The sentence above that button is sent with the request and stored verbatim
-// against her row. Norwegian law treats an unsolicited electronic message as
-// marketing needing prior consent; a message she asked for is not that - but
-// only if the asking was recorded, which is what makes the list an asset
-// rather than a liability.
+//   * Yes - she picks a time and books as normal, giving her details once on
+//     the Details step, and is put on the list after the booking (state.wlPlan,
+//     alsoBook). She types nothing twice.
+//   * No - she goes to the Details step to give her name, email and phone, and
+//     the last button there says "Join the waiting list".
+//
+// The consent sentence in the popup is sent with the request and stored
+// verbatim against her row. Norwegian law treats an unsolicited electronic
+// message as marketing needing prior consent; a message she asked for is not
+// that - but only if the asking was recorded.
+const WL_CONSENT = {
+  en: 'By joining, you ask us to email you if a time opens up. You can leave the list at any time.',
+  no: 'Ved å melde deg på ber du oss sende deg en e-post hvis en time blir ledig. Du kan melde deg av når som helst.',
+};
+const wlMulti = () => (state.staffOptions || []).length > 1;
+const wlWho = (plan) => {
+  const no = lang() === 'no';
+  if (plan && plan.anyStaff) return no ? 'hvilken som helst stylist' : 'any stylist';
+  return state.staff ? state.staff.name.split(' ')[0] : '';
+};
+function wlDatesText(plan) {
+  if (!plan) return '';
+  const no = lang() === 'no';
+  return (no ? 'Fra ' : 'From ') + prettyDate(plan.from)
+    + (plan.to ? (no ? ' til ' : ' to ') + prettyDate(plan.to) : '');
+}
+
 function renderWaitlistOffer(grid) {
   if (!state.service || !state.staff) return;
   // The waiting list stays closed while booking is paused, test link or not.
   if (TEST_PASS) return;
+  // Already chose "book one too": the note above the times says so.
+  if (state.wlPlan && state.wlPlan.alsoBook) return;
   if (document.getElementById('waitlistOffer')) return;
   const no = lang() === 'no';
   const el = document.createElement('div');
@@ -2280,28 +2302,129 @@ function renderWaitlistOffer(grid) {
       ${no ? 'Ingen tid som passer? Sett deg på ventelisten' : 'No time that suits you? Join the waiting list'}
     </button>`;
   grid.appendChild(el);
-  el.querySelector('#waitlistOpen').addEventListener('click', startWaitlist);
+  el.querySelector('#waitlistOpen').addEventListener('click', openWaitlistPopup);
 }
 
+function openWaitlistPopup() {
+  if (!state.service || !state.staff) return;
+  const no = lang() === 'no';
+  const plan = state.wlPlan || {};
+  const today = toLocalISO(new Date());
+  // From today: what she is waiting for is something sooner than she can get now.
+  const from0 = plan.from && plan.from >= today ? plan.from : today;
+  const who = state.staff.name.split(' ')[0];
+  const opener = document.activeElement;
+  const wrap = document.createElement('div');
+  wrap.className = 'other-booking-modal';
+  wrap.innerHTML = `
+    <div class="other-booking-box wl-box" role="dialog" aria-modal="true" aria-labelledby="wlpTitle">
+      <div class="wl-box-head">
+        <span class="other-booking-icon"><i class="fa-regular fa-bell"></i></span>
+        <h3 id="wlpTitle">${no ? 'Bli med på ventelisten' : 'Join the waiting list'}</h3>
+        <p class="wl-box-what">${escHtml(localName(state.service, 'name'))} ${no ? 'hos' : 'with'} ${escHtml(who)}</p>
+      </div>
+      <p class="wl-q">${no ? 'Hvilke datoer passer for deg?' : 'Which dates suit you?'}</p>
+      <div class="wl-dates">
+        <label>${no ? 'Fra' : 'From'}<input type="date" id="wlpFrom" min="${today}" value="${from0}"></label>
+        <label>${no ? 'Til (valgfritt)' : 'Until (optional)'}<input type="date" id="wlpTo" min="${today}" value="${plan.to || ''}"></label>
+      </div>
+      ${wlMulti() ? `<label class="waitlist-chip"><input type="checkbox" id="wlpAny"${plan.anyStaff ? ' checked' : ''}><span>${no ? 'Hvilken som helst stylist passer' : 'Any stylist is fine'}</span></label>` : ''}
+      <p class="wl-q">${no ? 'Vil du booke en ledig tid i tillegg, for sikkerhets skyld?' : 'Book a free time as well, just in case?'}</p>
+      <div class="wl-choices" role="radiogroup">
+        <label class="wl-choice"><input type="radio" name="wlpBook" value="yes"${plan.alsoBook === true ? ' checked' : ''}>
+          <span><strong>${no ? 'Ja, book en time også' : 'Yes, book one too'}</strong>
+          ${no ? 'Velg en ledig tid nå, så er du sikret en plass. Blir en tid før den ledig, sender vi deg en e-post.' : 'Pick a free time now, so you are sure of a place. If a time before it opens up, we email you.'}</span></label>
+        <label class="wl-choice"><input type="radio" name="wlpBook" value="no"${plan.alsoBook === false ? ' checked' : ''}>
+          <span><strong>${no ? 'Nei, bare ventelisten' : 'No, just the waiting list'}</strong>
+          ${no ? 'Deretter fyller du inn navn, e-post og telefon. Vi sender deg en e-post når en tid blir ledig.' : 'Next you give your name, email and phone. We email you when a time opens up.'}</span></label>
+      </div>
+      <p class="wl-consent-line">${WL_CONSENT[no ? 'no' : 'en']}</p>
+      <p class="wl-error" id="wlpError" hidden></p>
+      <div class="other-booking-actions">
+        <button type="button" class="wizard-btn wizard-btn-next" id="wlpGo">${no ? 'Fortsett' : 'Continue'}</button>
+        <button type="button" class="other-booking-back" id="wlpCancel">${no ? 'Avbryt' : 'Cancel'}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('other-booking-open');
+  const focusables = () => Array.from(wrap.querySelectorAll('input, button'));
+  (wrap.querySelector('input[name="wlpBook"]:checked') || document.getElementById('wlpGo')).focus();
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey, true);
+    wrap.remove();
+    document.body.classList.remove('other-booking-open');
+    if (opener && opener.focus) opener.focus();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    // Keep the keyboard inside the popup until it is answered.
+    const f = focusables();
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+  document.getElementById('wlpCancel').addEventListener('click', close);
+  document.getElementById('wlpGo').addEventListener('click', () => {
+    const err = document.getElementById('wlpError');
+    const from = document.getElementById('wlpFrom').value || today;
+    const to = document.getElementById('wlpTo').value || null;
+    const choice = wrap.querySelector('input[name="wlpBook"]:checked');
+    const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+    if (from < today) return fail(no ? '«Fra»-datoen har allerede vært.' : 'The "from" date has already passed.');
+    if (to && to < from) return fail(no ? '«Til»-datoen er før «Fra»-datoen.' : 'The "until" date is before the "from" date.');
+    if (!choice) return fail(no ? 'Velg ja eller nei: vil du booke en time i tillegg?' : 'Choose yes or no: do you want to book a time as well?');
+    const any = document.getElementById('wlpAny');
+    state.wlPlan = { from, to, anyStaff: !!(any && any.checked), alsoBook: choice.value === 'yes' };
+    close();
+    if (state.wlPlan.alsoBook) {
+      // Back to the times (from the Details step if "Change" was pressed
+      // there), with a note saying she joins the list when she books.
+      const offer = document.getElementById('waitlistOffer');
+      if (offer) offer.remove();
+      if (state.waitlist) showPanel('3');
+      renderWlPlanNote();
+      const note = document.getElementById('wlPlanNote');
+      if (note) note.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      renderWlPlanNote();
+      startWaitlist();
+    }
+  });
+}
+
+// On the times step after "Yes, book one too".
+function renderWlPlanNote() {
+  const note = document.getElementById('wlPlanNote');
+  if (!note) return;
+  const plan = state.wlPlan;
+  if (!plan || !plan.alsoBook) { note.hidden = true; note.innerHTML = ''; return; }
+  const no = lang() === 'no';
+  note.hidden = false;
+  note.innerHTML = `<i class="fa-regular fa-bell" aria-hidden="true"></i>
+    <div><strong>${no ? 'Du settes på ventelisten når du booker' : 'You join the waiting list when you book'}</strong>
+    <span>${escHtml(wlDatesText(plan))} · ${escHtml(wlWho(plan))}. ${no ? 'Velg en ledig tid under - blir en tid før den ledig, sender vi deg en e-post.' : 'Now pick a free time below - if a time before it opens up, we email you.'}</span>
+    <span class="wl-plan-links"><button type="button" data-wl="change">${no ? 'Endre' : 'Change'}</button>
+    <button type="button" data-wl="remove">${no ? 'Ikke sett meg på listen' : 'Don\u2019t add me to the list'}</button></span></div>`;
+  note.querySelector('[data-wl="change"]').onclick = openWaitlistPopup;
+  note.querySelector('[data-wl="remove"]').onclick = () => {
+    state.wlPlan = null;
+    renderWlPlanNote();
+    renderSoonerCard();
+    renderWaitlistOffer(document.getElementById('slotGrid'));
+  };
+}
+
+// "No, just the waiting list": the Details step, in waiting-list mode.
 function startWaitlist() {
   state.waitlist = true;
   // A time picked before is not part of a waiting-list request.
   state.startTime = null;
   document.querySelectorAll('#slotGrid .slot-btn.selected').forEach((b) => b.classList.remove('selected'));
   document.getElementById('next3').disabled = true;
-  const from = document.getElementById('wlFrom');
-  const today = toLocalISO(new Date());
-  if (from) {
-    from.min = today;
-    from.value = state.date && state.date >= today ? state.date : today;
-  }
-  const to = document.getElementById('wlTo');
-  if (to) { to.min = today; to.value = ''; }
-  const any = document.getElementById('wlAnyStaff');
-  if (any) {
-    any.checked = false;
-    any.onchange = applyWaitlistMode;
-  }
   preloadPhoneCheck();
   applyWaitlistMode();
   showPanel('4');
@@ -2329,8 +2452,6 @@ function applyWaitlistMode() {
   // Offers and Instagram belong to a booking; the waiting list needs neither.
   show('rowEmailOffers', !on);
   show('rowInstagram', !on);
-  // "Any stylist" only means something when more than one does the service.
-  show('wlAnyStaffRow', on && (state.staffOptions || []).length > 1);
   swapCopy(document.getElementById('detailsTitleA'), { en: 'Join the', no: 'Bli med på' }, on);
   swapCopy(document.getElementById('detailsTitleB'), { en: 'Waiting List', no: 'Ventelisten' }, on);
   swapCopy(document.getElementById('custNotesLabel'), { en: 'Anything else? (optional)', no: 'Noe mer? (valgfritt)' }, on);
@@ -2339,11 +2460,11 @@ function applyWaitlistMode() {
   if (on) {
     if (notes) notes.placeholder = no ? 'For eksempel: helst formiddag, eller bare tirsdager' : 'For example: mornings only, or Tuesdays only';
     if (state.service) {
+      const plan = state.wlPlan;
       document.getElementById('waitlistWhat').textContent = localName(state.service, 'name');
-      const anyOk = document.getElementById('wlAnyStaff').checked && !document.getElementById('wlAnyStaffRow').hidden;
-      document.getElementById('waitlistWho').textContent = anyOk
+      document.getElementById('waitlistWho').textContent = (plan && plan.anyStaff
         ? (no ? 'Hvilken som helst stylist' : 'Any stylist')
-        : (state.staff ? (no ? 'hos ' : 'with ') + state.staff.name.split(' ')[0] : '');
+        : (no ? 'hos ' : 'with ') + wlWho(plan)) + (plan ? ' · ' + wlDatesText(plan) : '');
     }
   } else {
     applyNotesPlaceholder();
@@ -2352,14 +2473,10 @@ function applyWaitlistMode() {
 
 async function submitWaitlist() {
   const no = lang() === 'no';
-  const from = document.getElementById('wlFrom').value || null;
-  const to = document.getElementById('wlTo').value || null;
-  if (from && to && to < from) {
-    showError(no ? '«Til»-datoen er før «Fra»-datoen.' : 'The "until" date is before the "from" date.');
-    return;
-  }
-  const consent = document.getElementById('waitlistConsent');
-  const anyStaff = !document.getElementById('wlAnyStaffRow').hidden && document.getElementById('wlAnyStaff').checked;
+  const plan = state.wlPlan || { from: toLocalISO(new Date()), to: null, anyStaff: false };
+  const from = plan.from;
+  const to = plan.to;
+  const anyStaff = !!plan.anyStaff;
   const btn = document.getElementById('next4');
   checkingDetails = true;
   btn.disabled = true;
@@ -2371,7 +2488,7 @@ async function submitWaitlist() {
       serviceId: state.service.id,
       staffId: (state.staff && !anyStaff) ? state.staff.id : null,
       earliest: from, latest: to,
-      consentText: consent.dataset[no ? 'no' : 'en'],
+      consentText: WL_CONSENT[no ? 'no' : 'en'],
       // The salon sends no SMS: openings go by email only.
       consentSms: false,
       lang: no ? 'no' : 'en',
@@ -2773,11 +2890,13 @@ async function confirmBooking() {
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
     showOtherBookingNote();
     const card = document.getElementById('soonerCard');
-    const wantsSooner = !!card && !card.hidden && document.getElementById('soonerToggle').checked;
-    renderSoonerDone(wantsSooner ? 'adding' : (state.waitlistJoined === state.service.id ? 'still' : null));
+    const plan = state.wlPlan && state.wlPlan.alsoBook ? state.wlPlan : null;
+    const wantsSooner = !plan && !!card && !card.hidden && document.getElementById('soonerToggle').checked;
+    renderSoonerDone(plan || wantsSooner ? 'adding' : (state.waitlistJoined === state.service.id ? 'still' : null));
     showPanel('success');
     // After the booking, never before it: the appointment is what matters.
-    if (wantsSooner) joinSooner();
+    if (plan) joinSooner(plan);
+    else if (wantsSooner) joinSooner();
   } catch (e) {
     const msg = (e && e.message) || 'Something went wrong confirming your booking.';
     if (/slot|available|blocked/i.test(msg)) {
@@ -2820,8 +2939,34 @@ function soonerCopy() {
 function renderSoonerCard() {
   const card = document.getElementById('soonerCard');
   if (!card) return;
+  // Chose "Yes, book one too" in the waiting-list popup: say so instead.
+  const plan = state.wlPlan && state.wlPlan.alsoBook ? state.wlPlan : null;
+  const planBox = document.getElementById('wlPlanConfirm');
+  if (planBox) {
+    planBox.hidden = !plan;
+    if (plan) {
+      const no = lang() === 'no';
+      // Only times before this appointment can be offered (0098): if her
+      // dates start on or after it, say so now rather than after booking.
+      const { dayBefore } = soonerWindow();
+      const useless = plan.from > dayBefore;
+      planBox.classList.toggle('is-warning', useless);
+      planBox.innerHTML = `<i class="fa-regular fa-bell" aria-hidden="true"></i>
+        <div><strong>${useless
+          ? (no ? 'Ventelisten blir ikke brukt' : 'The waiting list will not be used')
+          : (no ? 'Du settes også på ventelisten' : 'You also join the waiting list')}</strong>
+        <span>${useless
+          ? (no ? `Datoene du valgte (${escHtml(wlDatesText(plan).toLowerCase())}) starter samme dag som eller etter denne timen, så det er ingenting tidligere å vente på.`
+                : `The dates you chose (${escHtml(wlDatesText(plan).toLowerCase())}) start on or after this appointment, so there is nothing earlier to wait for.`)
+          : `${escHtml(wlDatesText(plan))} · ${escHtml(wlWho(plan))}. ${no ? `Blir en tid før ${escHtml(prettyDate(state.date))} ledig, sender vi deg en e-post. Timen du booker nå står uansett.` : `If a time before ${escHtml(prettyDate(state.date))} opens up, we email you. The appointment you book now stays either way.`}`}</span>
+        <span class="wl-plan-links">${useless ? `<button type="button" data-wl="change">${no ? 'Endre datoene' : 'Change the dates'}</button>` : ''}<button type="button" data-wl="remove">${no ? 'Ikke sett meg på listen' : 'Don’t add me to the list'}</button></span></div>`;
+      planBox.querySelector('[data-wl="remove"]').onclick = () => { state.wlPlan = null; renderWlPlanNote(); renderSoonerCard(); };
+      const ch = planBox.querySelector('[data-wl="change"]');
+      if (ch) ch.onclick = () => openWaitlistPopup();
+    }
+  }
   const { today, dayBefore } = state.date ? soonerWindow() : {};
-  const show = !TEST_PASS && !!state.service && !!state.staff && !!state.date
+  const show = !plan && !TEST_PASS && !!state.service && !!state.staff && !!state.date
     && dayBefore > today && state.waitlistJoined !== state.service.id;
   card.hidden = !show;
   if (!show) { document.getElementById('soonerToggle').checked = false; return; }
@@ -2839,13 +2984,18 @@ function renderSoonerDone(mode) {
   if (mode === 'adding') {
     box.innerHTML = bell + '<span>' + (no ? 'Setter deg på ventelisten…' : 'Adding you to the waiting list…') + '</span>';
   } else if (mode === 'ok') {
+    const any = state.soonerAnyStaff;
     box.innerHTML = bell + '<span>' + (no
-      ? `<strong>Du står også på ventelisten.</strong> Blir en tid hos ${escHtml(who)} ledig før ${escHtml(prettyDate(state.date))}, sender vi deg en e-post. Timen din står som den er til du eventuelt bytter.`
-      : `<strong>You are also on the waiting list.</strong> If a time with ${escHtml(who)} opens up before ${escHtml(prettyDate(state.date))}, we will email you. Your appointment stays as it is unless you swap.`) + '</span>';
+      ? `<strong>Du står også på ventelisten.</strong> Blir en tid ${any ? '' : `hos ${escHtml(who)} `}ledig før ${escHtml(prettyDate(state.date))}, sender vi deg en e-post. Timen din står som den er til du eventuelt bytter.`
+      : `<strong>You are also on the waiting list.</strong> If a time ${any ? '' : `with ${escHtml(who)} `}opens up before ${escHtml(prettyDate(state.date))}, we will email you. Your appointment stays as it is unless you swap.`) + '</span>';
+  } else if (mode === 'nothing-earlier') {
+    box.innerHTML = bell + '<span>' + (no
+      ? 'Timen din er før datoene du valgte for ventelisten, så det er ingenting tidligere å vente på. Du er ikke satt på ventelisten.'
+      : 'Your appointment is before the dates you chose for the waiting list, so there is nothing earlier to wait for. You have not been added to the list.') + '</span>';
   } else if (mode === 'error') {
     box.innerHTML = bell + '<span>' + (no ? 'Vi fikk ikke satt deg på ventelisten. ' : 'We could not add you to the waiting list. ')
       + `<button type="button" class="sooner-retry" id="soonerRetry">${no ? 'Prøv igjen' : 'Try again'}</button></span>`;
-    document.getElementById('soonerRetry').onclick = joinSooner;
+    document.getElementById('soonerRetry').onclick = () => joinSooner(state.wlPlan && state.wlPlan.alsoBook ? state.wlPlan : null);
   } else if (mode === 'still') {
     box.innerHTML = bell + '<span>' + (no
       ? 'Du står fortsatt på ventelisten. Blir en tidligere tid ledig, sender vi deg en e-post.'
@@ -2855,17 +3005,24 @@ function renderSoonerDone(mode) {
     box.innerHTML = '';
   }
 }
-async function joinSooner() {
-  renderSoonerDone('adding');
+// plan: the waiting-list popup's answers ("Yes, book one too"); without it,
+// the "Want it sooner?" switch. Either way only times before this appointment
+// are worth telling her about (and the list only offers those, 0098).
+async function joinSooner(plan) {
   const no = lang() === 'no';
   const { today, dayBefore } = soonerWindow();
   const c = soonerCopy();
+  const earliest = plan ? plan.from : today;
+  const latest = plan && plan.to && plan.to < dayBefore ? plan.to : dayBefore;
+  if (earliest > latest) { renderSoonerDone('nothing-earlier'); return; }
+  state.soonerAnyStaff = !!(plan && plan.anyStaff);
+  renderSoonerDone('adding');
   const { error } = await joinWaitlist({
     name: state.name, phone: state.phone, email: state.email,
-    serviceId: state.service.id, staffId: state.staff.id,
-    earliest: today, latest: dayBefore,
-    // What she read when she switched it on.
-    consentText: c.title + ' ' + c.sub,
+    serviceId: state.service.id, staffId: state.soonerAnyStaff ? null : state.staff.id,
+    earliest, latest,
+    // What she read when she agreed: the popup's sentence, or the switch.
+    consentText: plan ? WL_CONSENT[no ? 'no' : 'en'] : c.title + ' ' + c.sub,
     consentSms: false,
     lang: no ? 'no' : 'en',
   }).catch((e) => ({ error: e }));
@@ -3101,8 +3258,10 @@ document.getElementById('next3').addEventListener('click', () => {
   applyWaitlistMode();
   showPanel('4');
 });
+document.getElementById('wlChange').addEventListener('click', openWaitlistPopup);
 document.getElementById('wlBackToTimes').addEventListener('click', () => {
   state.waitlist = false;
+  state.wlPlan = null;
   applyWaitlistMode();
   showPanel('3');
 });
@@ -3257,6 +3416,7 @@ document.addEventListener('lang:changed', () => {
   renderBridalTimeNote();
   applyWaitlistMode();
   renderSoonerCard();
+  renderWlPlanNote();
 });
 applyNotesPlaceholder();
 
