@@ -2050,7 +2050,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
       // colour hour opens on the same crumb-free chain — and because it takes
       // the existing bookings into account, it keeps chaining as the day
       // fills. His slots at or after the colour hour are untouched.
-      gapFilled = windowSlots(morningEnd, boundary, duration, open, allRanges);
+      gapFilled = windowSlots(morningEnd, boundary, duration, open, solidRanges);
       staffFixed.forEach((ft) => {
         const t = parseTime(ft);
         if (t >= boundary) gapFilled.push(t);
@@ -2071,10 +2071,14 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     if (splitAt != null) packAgainst.add(splitAt);
     limitedToday.forEach((b) => packAgainst.add(parseTime(b.start_time)));
 
+    // Consultations are left out here (0101): they sit inside appointments,
+    // so the times run on past them - 15:00, 16:00, 17:00 rather than
+    // 15:00 and then 16:55 after a 16:45 consultation. The check at the end
+    // still drops a time a consultation would not fit inside.
     policyWindows = splitAt != null
-      ? (sideLock === 'late' ? [] : windowSlots(open, splitAt, duration, dayOpen, allRanges, packAgainst))
-        .concat(sideLock === 'early' ? [] : windowSlots(splitAt, close, duration, dayOpen, allRanges, packAgainst))
-      : windowSlots(open, close, duration, dayOpen, allRanges, packAgainst);
+      ? (sideLock === 'late' ? [] : windowSlots(open, splitAt, duration, dayOpen, solidRanges, packAgainst))
+        .concat(sideLock === 'early' ? [] : windowSlots(splitAt, close, duration, dayOpen, solidRanges, packAgainst))
+      : windowSlots(open, close, duration, dayOpen, solidRanges, packAgainst);
 
     // Consultations nest inside other bookings rather than occupying the day,
     // so they don't count as "she is in the building anyway".
