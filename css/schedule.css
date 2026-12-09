@@ -3960,6 +3960,30 @@ input.field-bad { border-color: #d92d20 !important; }
 }
 .ct-early[hidden] { display: none; }
 .ct-early-text { flex: 1; min-width: 0; font-size: 0.78rem; color: var(--sched-text); line-height: 1.35; }
+.ct-early-text strong { display: block; font-size: 0.82rem; }
+.ct-early-text span { display: block; color: var(--sched-text-muted); font-size: 0.74rem; margin-top: 0.1rem; }
+/* The 11:00 client switch: a real on/off switch with its state written next to it. */
+.ct-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+  padding: 0.3rem 0.6rem 0.3rem 0.32rem;
+  border: 1px solid var(--sched-border);
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+  font-family: var(--font-body);
+  transition: background 0.15s, border-color 0.15s;
+}
+.ct-toggle .ct-switch { display: inline-block; flex: none; pointer-events: none; }
+.ct-toggle-label { min-width: 2.7rem; text-align: left; font-size: 0.8rem; font-weight: 600; color: var(--sched-text-muted); }
+.ct-toggle.is-on { border-color: #a07a2c; background: #fbf5e6; }
+.ct-toggle.is-on .ct-switch { background: #a07a2c; }
+.ct-toggle.is-on .ct-switch-knob { transform: translateX(1.05rem); }
+.ct-toggle.is-on .ct-toggle-label { color: #7a5a1c; }
+.ct-toggle.is-mixed .ct-switch-knob { transform: translateX(0.525rem); }
+.ct-toggle:focus-visible { outline: 2px solid #a07a2c; outline-offset: 2px; }
 .ct-reset {
   margin-top: 0.55rem;
   padding: 0;

@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/schedule.css?v=64">
+    <link rel="stylesheet" href="/css/schedule.css?v=65">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -483,11 +483,12 @@
                     </div>
                     <p class="ct-explain" id="ctExplain"></p>
                     <div class="ct-early" id="ctEarlyRow">
-                        <span class="ct-early-text"><strong>11:00 client?</strong> When the colour starts at 12:00, may the website give 11:00 to a 1-hour appointment?</span>
-                        <div class="ct-seg ct-seg-sm" id="ctDayEarly" role="group" aria-label="11:00 client, chosen days">
-                            <button type="button" data-on="1">Yes</button>
-                            <button type="button" data-on="0">No</button>
-                        </div>
+                        <span class="ct-early-text"><strong>11:00 client</strong><span>Let the website book a 1-hour appointment at 11:00, before a 12:00 colour.</span></span>
+                        <!-- An on/off switch that says which it is (9 December 2026). -->
+                        <button type="button" class="ct-toggle" id="ctDayEarly" role="switch" aria-checked="false" aria-label="11:00 client on the chosen days">
+                            <span class="ct-switch"><span class="ct-switch-knob"></span></span>
+                            <span class="ct-toggle-label">Off</span>
+                        </button>
                     </div>
                     <div class="ct-foot-links">
                         <button type="button" class="ct-reset" id="ctDayReset">Back to the usual week</button>
@@ -844,7 +845,7 @@
         </div>
     </div>
 
-    <script type="module" src="/js/schedule.js?v=56"></script>
+    <script type="module" src="/js/schedule.js?v=57"></script>
 </body>
 
 </html>

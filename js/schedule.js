@@ -7936,11 +7936,12 @@ function renderColourFooter() {
   document.getElementById('ctExplain').textContent = pat
     ? CT_EXPLAIN[pat] || ''
     : 'These days have different times now. Tap one to give them all the same.';
-  document.querySelectorAll('#ctDayEarly [data-on]').forEach((b) => {
-    const on = early !== undefined && (b.dataset.on === '1') === early;
-    b.classList.toggle('is-on', on);
-    b.setAttribute('aria-pressed', String(on));
-  });
+  // On, Off, or Mixed when the chosen days differ (a tap then turns them all on).
+  const earlySwitch = document.getElementById('ctDayEarly');
+  earlySwitch.classList.toggle('is-on', early === true);
+  earlySwitch.classList.toggle('is-mixed', early === undefined);
+  earlySwitch.setAttribute('aria-checked', early === undefined ? 'mixed' : String(!!early));
+  earlySwitch.querySelector('.ct-toggle-label').textContent = early === undefined ? 'Mixed' : (early ? 'On' : 'Off');
   // The 11:00 question only matters where the morning colour can be at 12:00.
   document.getElementById('ctEarlyRow').hidden = pat === '11-15';
   document.getElementById('ctDayReset').hidden = !infos.some((i) => i.changed);
@@ -8115,8 +8116,8 @@ document.getElementById('ctDaySeg').addEventListener('click', (e) => {
   if (b && !b.disabled) applyColourToDays({ pattern: b.dataset.p });
 });
 document.getElementById('ctDayEarly').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-on]');
-  if (b && !b.disabled) applyColourToDays({ early: b.dataset.on === '1' });
+  const sw = e.currentTarget;
+  if (!sw.disabled) applyColourToDays({ early: !sw.classList.contains('is-on') });
 });
 document.getElementById('ctDayReset').addEventListener('click', () => applyColourToDays({ reset: true }));
 document.getElementById('ctClearSel').addEventListener('click', () => { ctSelected.clear(); ctStatus(''); renderColourTimes(); });
