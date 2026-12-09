@@ -1706,17 +1706,57 @@ body.other-booking-open { overflow: hidden; }
 .waitlist-card-note { font-size: 0.76rem; line-height: 1.55; color: var(--greige, #9f948e); margin: 0.85rem 0 0; }
 .waitlist-consent { font-size: 0.76rem; line-height: 1.5; color: var(--greige, #9f948e); margin: 0.2rem 0 0; text-align: center; }
 .waitlist-done-what { font-size: 0.92rem; color: var(--espresso, #3f3632); margin: 0.6rem 0 0.4rem; }
-.waitlist-card[hidden], .waitlist-consent[hidden], .waitlist-q[hidden], .waitlist-earlier[hidden],
-#rowEmailOffers[hidden], #rowInstagram[hidden], #wlAnyStaffRow[hidden], .waitlist-open[hidden],
-.waitlist-earlier-done[hidden] { display: none; }
+.waitlist-card[hidden], .waitlist-consent[hidden], .waitlist-q[hidden],
+#rowEmailOffers[hidden], #rowInstagram[hidden], #wlAnyStaffRow[hidden] { display: none; }
 /* First and last name side by side on the waiting list, where the form is short. */
 .is-waitlist .name-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.7rem; }
 /* No "5. Confirm" on the waiting list: it ends on the Details step. */
 .is-waitlist .wizard-step-dot[data-step="5"] { display: none; }
-/* Booked, and on the list for something earlier: on the success screen. */
-.waitlist-earlier { margin: 0 auto 1.4rem; max-width: 26rem; }
-.waitlist-earlier .waitlist-consent { margin-top: 0.55rem; }
-.waitlist-earlier-done { font-size: 0.86rem; color: #059669; line-height: 1.5; margin: 0; }
+/* "Want it sooner?" on the Confirm step: book this time and wait for an earlier one. */
+.sooner-card {
+  display: flex; align-items: center; gap: 0.8rem;
+  margin: 1.1rem 0 0.3rem; padding: 0.9rem 1rem;
+  border: 1px solid var(--warmgrey, #e9e3db); border-radius: 16px;
+  background: rgba(255,255,255,0.5); box-shadow: 0 6px 20px rgba(44,36,32,0.05);
+  cursor: pointer; text-align: left;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.sooner-card:has(.sooner-switch:checked) { border-color: var(--gold, #C9A96E); background: rgba(201, 169, 110, 0.1); }
+.sooner-card[hidden] { display: none; }
+.sooner-icon {
+  flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(201, 169, 110, 0.14); color: var(--gold, #C9A96E); font-size: 0.9rem;
+}
+.sooner-text { flex: 1; min-width: 0; line-height: 1.45; }
+.sooner-text strong { display: block; font-weight: 500; font-size: 0.9rem; color: var(--espresso, #3f3632); margin-bottom: 0.15rem; }
+.sooner-text span { display: block; font-size: 0.78rem; line-height: 1.5; color: var(--greige, #9f948e); }
+.sooner-switch {
+  -webkit-appearance: none; appearance: none; flex: none; margin: 0;
+  width: 2.7rem; height: 1.55rem; border-radius: 999px;
+  background: var(--warmgrey, #e3dcd2); position: relative; cursor: pointer;
+  transition: background 0.2s ease;
+}
+.sooner-switch::after {
+  content: ''; position: absolute; top: 0.175rem; left: 0.175rem;
+  width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(44,36,32,0.25); transition: transform 0.2s ease;
+}
+.sooner-switch:checked { background: var(--gold, #C9A96E); }
+.sooner-switch:checked::after { transform: translateX(1.15rem); }
+.sooner-switch:focus-visible { outline: 2px solid var(--gold, #C9A96E); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sooner-switch, .sooner-switch::after { transition: none; } }
+/* On the success screen. */
+.sooner-done {
+  display: flex; gap: 0.6rem; align-items: flex-start; text-align: left;
+  max-width: 26rem; margin: 0 auto 1.4rem; padding: 0.8rem 1rem;
+  border-radius: 14px; background: rgba(201, 169, 110, 0.1); border: 1px solid rgba(201, 169, 110, 0.3);
+  font-size: 0.85rem; line-height: 1.55; color: var(--espresso, #3f3632);
+}
+.sooner-done[hidden] { display: none; }
+.sooner-done > i { color: var(--gold, #C9A96E); margin-top: 0.25rem; }
+.sooner-done strong { font-weight: 500; }
+.sooner-retry { font: inherit; background: none; border: none; padding: 0; color: var(--taupe, #9a8577); text-decoration: underline; cursor: pointer; }
 
 /* Consent, asked plainly and never pre-ticked. */
 .form-check{

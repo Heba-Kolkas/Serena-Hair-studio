@@ -2637,6 +2637,7 @@ function renderSummary() {
     pending.hidden = !needsConfirmation(state.service);
     if (!pending.hidden) pending.innerHTML = pendingNoticeHtml();
   }
+  renderSoonerCard();
 }
 
 // ── CONFIRM ──
@@ -2758,8 +2759,12 @@ async function confirmBooking() {
     // never spoil the booking she has just made, so it is not waited for.
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
     showOtherBookingNote();
-    renderEarlierWaitlistOffer();
+    const card = document.getElementById('soonerCard');
+    const wantsSooner = !!card && !card.hidden && document.getElementById('soonerToggle').checked;
+    renderSoonerDone(wantsSooner ? 'adding' : (state.waitlistJoined === state.service.id ? 'still' : null));
     showPanel('success');
+    // After the booking, never before it: the appointment is what matters.
+    if (wantsSooner) joinSooner();
   } catch (e) {
     const msg = (e && e.message) || 'Something went wrong confirming your booking.';
     if (/slot|available|blocked/i.test(msg)) {
@@ -2775,59 +2780,85 @@ async function confirmBooking() {
   }
 }
 
-// ── BOOKED, AND ON THE WAITING LIST FOR SOMETHING EARLIER ──
-// She can have both (8 December 2026). Her details are known by now, so
-// joining is one tap: the same stylist and service, any day from today until
-// the day before this appointment. She is told about an earlier time even
-// though she has this one (0098); booking it, the page sees this appointment
-// and offers to help her cancel it. Someone who joined the list on this visit
-// is told she still is.
-function renderEarlierWaitlistOffer() {
-  const box = document.getElementById('waitlistEarlier');
+// ── WANT IT SOONER? ──
+// She can book a time AND wait for an earlier one (9 December 2026). On the
+// Confirm step a switch, off unless she turns it on, says so in plain words:
+// she keeps this appointment, and if an earlier time with the same stylist
+// opens up (any day from today until the day before it) she is emailed and
+// chooses whether to swap. Booking that time, the page sees this appointment
+// and offers to help her cancel it. Not offered when there is nothing earlier
+// to wait for (today or tomorrow), or when she joined the list on this visit.
+function soonerWindow() {
+  const today = toLocalISO(new Date());
+  const d = new Date(state.date + 'T00:00:00');
+  d.setDate(d.getDate() - 1);
+  return { today, dayBefore: toLocalISO(d) };
+}
+function soonerCopy() {
+  const no = lang() === 'no';
+  const who = state.staff ? state.staff.name.split(' ')[0] : '';
+  return {
+    title: no ? 'Vil du ha en tidligere time? (valgfritt)' : 'Want it sooner? (optional)',
+    sub: no
+      ? `Du beholder denne timen. Blir en tidligere tid hos ${who} ledig, sender vi deg en e-post, og du velger selv om du vil bytte. Du kan melde deg av når som helst.`
+      : `You keep this appointment. If an earlier time with ${who} opens up, we email you and you choose whether to swap. You can stop this at any time.`,
+  };
+}
+function renderSoonerCard() {
+  const card = document.getElementById('soonerCard');
+  if (!card) return;
+  const { today, dayBefore } = state.date ? soonerWindow() : {};
+  const show = !TEST_PASS && !!state.service && !!state.staff && !!state.date
+    && dayBefore > today && state.waitlistJoined !== state.service.id;
+  card.hidden = !show;
+  if (!show) { document.getElementById('soonerToggle').checked = false; return; }
+  const c = soonerCopy();
+  document.getElementById('soonerTitle').textContent = c.title;
+  document.getElementById('soonerSub').textContent = c.sub;
+}
+function renderSoonerDone(mode) {
+  const box = document.getElementById('soonerDone');
   if (!box) return;
   const no = lang() === 'no';
-  const btn = document.getElementById('wlEarlierBtn');
-  const note = document.getElementById('wlEarlierNote');
-  const done = document.getElementById('wlEarlierDone');
-  const today = toLocalISO(new Date());
-  const dayBefore = (() => { const d = new Date(state.date + 'T00:00:00'); d.setDate(d.getDate() - 1); return toLocalISO(d); })();
-  box.hidden = true;
-  if (TEST_PASS || !state.service || !state.staff || !state.date) return;
-  if (state.waitlistJoined === state.service.id) {
-    btn.hidden = true; note.hidden = true; done.hidden = false;
-    done.innerHTML = '<i class="fa-solid fa-check"></i> ' + (no
-      ? 'Du står fortsatt på ventelisten. Blir en tidligere tid ledig, sender vi deg en e-post.'
-      : 'You are still on the waiting list. If an earlier time opens up, we will email you.');
-    box.hidden = false;
-    return;
-  }
-  // Nothing earlier is possible for an appointment today or tomorrow.
-  if (dayBefore <= today) return;
-  btn.hidden = false; note.hidden = false; done.hidden = true;
-  btn.disabled = false;
-  btn.onclick = async () => {
-    btn.disabled = true;
-    const { error } = await joinWaitlist({
-      name: state.name, phone: state.phone, email: state.email,
-      serviceId: state.service.id, staffId: state.staff.id,
-      earliest: today, latest: dayBefore,
-      consentText: note.dataset[no ? 'no' : 'en'],
-      consentSms: false,
-      lang: no ? 'no' : 'en',
-    }).catch((e) => ({ error: e }));
-    if (error) {
-      btn.disabled = false;
-      done.hidden = false;
-      done.textContent = (no ? 'Noe gikk galt: ' : 'Something went wrong: ') + (error.message || error);
-      return;
-    }
-    state.waitlistJoined = state.service.id;
-    btn.hidden = true; note.hidden = true; done.hidden = false;
-    done.innerHTML = '<i class="fa-solid fa-check"></i> ' + (no
-      ? `Du står på ventelisten for en tid før ${prettyDate(state.date)}. Vi sender deg en e-post hvis en blir ledig.`
-      : `You are on the waiting list for a time before ${prettyDate(state.date)}. We will email you if one opens up.`);
-  };
+  const who = state.staff ? state.staff.name.split(' ')[0] : '';
+  const bell = '<i class="fa-regular fa-bell" aria-hidden="true"></i>';
   box.hidden = false;
+  if (mode === 'adding') {
+    box.innerHTML = bell + '<span>' + (no ? 'Setter deg på ventelisten…' : 'Adding you to the waiting list…') + '</span>';
+  } else if (mode === 'ok') {
+    box.innerHTML = bell + '<span>' + (no
+      ? `<strong>Du står også på ventelisten.</strong> Blir en tid hos ${escHtml(who)} ledig før ${escHtml(prettyDate(state.date))}, sender vi deg en e-post. Timen din står som den er til du eventuelt bytter.`
+      : `<strong>You are also on the waiting list.</strong> If a time with ${escHtml(who)} opens up before ${escHtml(prettyDate(state.date))}, we will email you. Your appointment stays as it is unless you swap.`) + '</span>';
+  } else if (mode === 'error') {
+    box.innerHTML = bell + '<span>' + (no ? 'Vi fikk ikke satt deg på ventelisten. ' : 'We could not add you to the waiting list. ')
+      + `<button type="button" class="sooner-retry" id="soonerRetry">${no ? 'Prøv igjen' : 'Try again'}</button></span>`;
+    document.getElementById('soonerRetry').onclick = joinSooner;
+  } else if (mode === 'still') {
+    box.innerHTML = bell + '<span>' + (no
+      ? 'Du står fortsatt på ventelisten. Blir en tidligere tid ledig, sender vi deg en e-post.'
+      : 'You are still on the waiting list. If an earlier time opens up, we will email you.') + '</span>';
+  } else {
+    box.hidden = true;
+    box.innerHTML = '';
+  }
+}
+async function joinSooner() {
+  renderSoonerDone('adding');
+  const no = lang() === 'no';
+  const { today, dayBefore } = soonerWindow();
+  const c = soonerCopy();
+  const { error } = await joinWaitlist({
+    name: state.name, phone: state.phone, email: state.email,
+    serviceId: state.service.id, staffId: state.staff.id,
+    earliest: today, latest: dayBefore,
+    // What she read when she switched it on.
+    consentText: c.title + ' ' + c.sub,
+    consentSms: false,
+    lang: no ? 'no' : 'en',
+  }).catch((e) => ({ error: e }));
+  if (error) { renderSoonerDone('error'); return; }
+  state.waitlistJoined = state.service.id;
+  renderSoonerDone('ok');
 }
 
 // ── ANOTHER APPOINTMENT ALREADY BOOKED ──
@@ -3211,6 +3242,7 @@ document.addEventListener('lang:changed', () => {
   applyNotesPlaceholder();
   renderBridalTimeNote();
   applyWaitlistMode();
+  renderSoonerCard();
 });
 applyNotesPlaceholder();
 
