@@ -2576,8 +2576,8 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
   if (sameDay.length) {
     const names = sameDay.map((a) => firstName(a.staff)).join(no ? ' og ' : ' and ');
     bits.push(`<p class="slot-alt-lead">${no
-      ? `${names} har ledig tid denne dagen.`
-      : `${names} ${sameDay.length === 1 ? 'has' : 'have'} times on this day.`}</p>`);
+      ? `${names} har ledige tider den dagen.`
+      : `${names} ${sameDay.length === 1 ? 'has' : 'have'} free times that day.`}</p>`);
     bits.push('<div class="slot-alt-row">' + sameDay.map((a) =>
       `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}">${no
         ? `Bestill hos ${firstName(a.staff)}`
@@ -2585,21 +2585,33 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
   } else if (laterOnly.length) {
     // Nobody is free on the chosen day — offer the soonest each of them has,
     // rather than leaving the client with nowhere to go.
-    bits.push(`<p class="slot-alt-lead">${no
-      ? 'Ingen er ledige den dagen. Første ledige:'
-      : 'No one is free that day. Soonest:'}</p>`);
-    // Short dates, so the button fits beside the waiting list on a phone.
-    const shortDate = (iso) => new Date(iso + 'T00:00:00')
-      .toLocaleDateString(no ? 'nb-NO' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
-    bits.push('<div class="slot-alt-row">' + laterOnly.map((a) =>
-      `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}" aria-label="${escHtml(`${firstName(a.staff)} - ${prettyDate(a.nextDate)}`)}">${escHtml(firstName(a.staff))} · ${escHtml(shortDate(a.nextDate))}</button>`).join('') + '</div>');
+    // One stylist: the date goes in the sentence and the button just says
+    // "Book with Kani". Several: each button carries its own short date, so
+    // they still fit beside the waiting list on a phone.
+    if (laterOnly.length === 1) {
+      const a = laterOnly[0];
+      bits.push(`<p class="slot-alt-lead">${no
+        ? `Første ledige dag hos ${escHtml(firstName(a.staff))} er ${escHtml(prettyDate(a.nextDate))}.`
+        : `${escHtml(firstName(a.staff))}'s first free day is ${escHtml(prettyDate(a.nextDate))}.`}</p>`);
+      bits.push(`<div class="slot-alt-row"><button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}">${no
+        ? `Bestill hos ${escHtml(firstName(a.staff))}`
+        : `Book with ${escHtml(firstName(a.staff))}`}</button></div>`);
+    } else {
+      const shortDate = (iso) => new Date(iso + 'T00:00:00')
+        .toLocaleDateString(no ? 'nb-NO' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+      bits.push(`<p class="slot-alt-lead">${no
+        ? 'Andre stylister har ledige dager snart:'
+        : 'Other stylists have free days soon:'}</p>`);
+      bits.push('<div class="slot-alt-row">' + laterOnly.map((a) =>
+        `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}" aria-label="${escHtml(`${firstName(a.staff)} - ${prettyDate(a.nextDate)}`)}">${escHtml(firstName(a.staff))} · ${escHtml(shortDate(a.nextDate))}</button>`).join('') + '</div>');
+    }
   }
 
   if (nextOpen) {
     const mine = state.staff ? firstName(state.staff) : '';
     bits.push(`<button type="button" class="slot-alt-link" data-staff="${state.staff ? state.staff.id : ''}" data-date="${nextOpen}">${no
-      ? `Eller vent på ${mine} - neste ledige er ${prettyDate(nextOpen)}`
-      : `Or wait for ${mine} - next opening is ${prettyDate(nextOpen)}`}</button>`);
+      ? `Neste ledige dag hos ${escHtml(mine)}: ${escHtml(prettyDate(nextOpen))}`
+      : `Next free day with ${escHtml(mine)}: ${escHtml(prettyDate(nextOpen))}`}</button>`);
   }
 
   wrap.innerHTML = bits.join('');
@@ -2753,8 +2765,8 @@ async function generateSlots() {
   if (reason === 'unavailable') {
     const who = state.staff ? state.staff.name.split(' ')[0] : '';
     grid.innerHTML = `<p class="slot-empty">${lang() === 'no'
-      ? `${who} er ikke tilgjengelig denne dagen.`
-      : `${who} isn't available on this day.`}</p>`;
+      ? `${escHtml(who)} jobber ikke ${escHtml(prettyDate(state.date))}.`
+      : `${escHtml(who)} isn't working on ${escHtml(prettyDate(state.date))}.`}</p>`;
     await renderDeadEndHelp(grid, state.date);
     return;
   }
