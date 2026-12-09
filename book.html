@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/booking.css?v=24">
+    <link rel="stylesheet" href="/css/booking.css?v=25">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -107,32 +107,37 @@
 
             <!-- STEP 4: CONTACT DETAILS -->
             <section class="wizard-panel" data-panel="4">
-                <h2 class="wizard-panel-title"><span data-en="Your" data-no="Dine">Your</span> <em data-en="Details" data-no="Detaljer">Details</em></h2>
+                <h2 class="wizard-panel-title"><span id="detailsTitleA" data-en="Your" data-no="Dine">Your</span> <em id="detailsTitleB" data-en="Details" data-no="Detaljer">Details</em></h2>
                 <!-- Waiting list (8 December 2026): the client comes here from the
                      small link under the times and gives her details once, on
-                     this step, like a booking. Hidden for a normal booking. -->
-                <div class="waitlist-banner" id="waitlistBanner" hidden>
-                  <i class="fa-regular fa-bell" aria-hidden="true"></i>
-                  <div>
-                    <strong id="waitlistWhat"></strong>
-                    <span data-en="A place on the list is not an appointment. If a time opens up, we email you straight away." data-no="En plass på ventelisten er ikke en time. Blir det ledig, sender vi deg en e-post med en gang.">A place on the list is not an appointment. If a time opens up, we email you straight away.</span>
+                     this step, like a booking. The card says what she is waiting
+                     for and asks when suits her; hidden for a normal booking. -->
+                <div class="waitlist-card" id="waitlistBanner" hidden>
+                  <div class="waitlist-card-head">
+                    <span class="waitlist-card-icon"><i class="fa-regular fa-bell" aria-hidden="true"></i></span>
+                    <div class="waitlist-card-text">
+                      <strong id="waitlistWhat"></strong>
+                      <span id="waitlistWho"></span>
+                    </div>
                   </div>
+                  <p class="waitlist-q" data-en="Which dates suit you?" data-no="Hvilke datoer passer for deg?">Which dates suit you?</p>
+                  <div class="waitlist-dates">
+                    <label class="waitlist-date" for="wlFrom"><span data-en="From" data-no="Fra">From</span><input type="date" id="wlFrom"></label>
+                    <label class="waitlist-date" for="wlTo"><span data-en="Until (optional)" data-no="Til (valgfritt)">Until (optional)</span><input type="date" id="wlTo"></label>
+                  </div>
+                  <label class="waitlist-chip" id="wlAnyStaffRow"><input type="checkbox" id="wlAnyStaff"><span data-en="Any stylist is fine" data-no="Hvilken som helst stylist passer">Any stylist is fine</span></label>
+                  <p class="waitlist-card-note" data-en="Not an appointment yet: we email you the moment a time opens up, and you book it from the email." data-no="Ikke en time ennå: vi sender deg en e-post så snart en tid blir ledig, og du booker den fra e-posten.">Not an appointment yet: we email you the moment a time opens up, and you book it from the email.</p>
                 </div>
+                <p class="waitlist-q waitlist-q-you" id="waitlistYou" hidden data-en="Your details" data-no="Dine detaljer">Your details</p>
+                <div class="name-pair">
                 <div class="form-row"><label for="custFirstName" data-en="First name" data-no="Fornavn">First name</label><input type="text" id="custFirstName" autocomplete="given-name"></div>
                 <div class="form-row"><label for="custLastName" data-en="Last name" data-no="Etternavn">Last name</label><input type="text" id="custLastName" autocomplete="family-name"></div>
+                </div>
                 <!-- Kept, hidden: the wizard still builds a full name from the two
                      fields above, and everything downstream reads that one value. -->
                 <input type="hidden" id="custName">
                 <div class="form-row"><label for="custEmail" data-en="Email" data-no="E-post">Email</label><input type="email" id="custEmail" autocomplete="email"></div>
                 <div class="form-row"><label for="custPhone" data-en="Phone" data-no="Telefon">Phone</label><input type="tel" id="custPhone" autocomplete="tel"></div>
-                <div class="waitlist-prefs" id="waitlistPrefs" hidden>
-                  <div class="waitlist-dates">
-                    <div class="form-row"><label for="wlFrom" data-en="From" data-no="Fra">From</label><input type="date" id="wlFrom"></div>
-                    <div class="form-row"><label for="wlTo" data-en="Until (optional)" data-no="Til (valgfritt)">Until (optional)</label><input type="date" id="wlTo"></div>
-                  </div>
-                  <label class="form-check" id="wlAnyStaffRow"><input type="checkbox" id="wlAnyStaff">
-                    <span data-en="Any stylist is fine" data-no="Hvilken som helst stylist passer">Any stylist is fine</span></label>
-                </div>
                 <!-- Unticked by default and it stays that way. A pre-ticked box is
                      not consent, and in a dispute it is worth nothing. Confirmation
                      and reminder emails are about her appointment and go regardless;
@@ -141,7 +146,7 @@
                 <label class="form-check" id="rowEmailOffers"><input type="checkbox" id="custEmailOffers">
                   <span data-en="Email me about offers and upcoming events (optional)" data-no="Send meg e-post om tilbud og kommende arrangementer (valgfritt)">Email me about offers and upcoming events (optional)</span></label>
                 <div class="form-row" id="rowInstagram"><label for="custInstagram" data-en="Instagram (optional)" data-no="Instagram (valgfritt)">Instagram (optional)</label><input type="text" id="custInstagram" autocomplete="off" placeholder="@yourname" inputmode="text"></div>
-                <div class="form-row"><label for="custNotes" data-en="Notes (optional)" data-no="Notater (valgfritt)">Notes (optional)</label><textarea id="custNotes" placeholder="Anything we should know before your visit?" data-placeholder-en="Anything we should know before your visit?" data-placeholder-no="Noe vi bør vite før besøket ditt?"></textarea></div>
+                <div class="form-row"><label for="custNotes" id="custNotesLabel" data-en="Notes (optional)" data-no="Notater (valgfritt)">Notes (optional)</label><textarea id="custNotes" placeholder="Anything we should know before your visit?" data-placeholder-en="Anything we should know before your visit?" data-placeholder-no="Noe vi bør vite før besøket ditt?"></textarea></div>
                 <!-- Pressing "Join the waiting list" under this sentence is her
                      asking to be emailed; the sentence is stored with her entry. -->
                 <p class="waitlist-consent" id="waitlistConsent" hidden data-en="By joining, you ask us to email you if a time opens up. You can leave the list at any time." data-no="Ved å melde deg på ber du oss sende deg en e-post hvis en time blir ledig. Du kan melde deg av når som helst.">By joining, you ask us to email you if a time opens up. You can leave the list at any time.</p>
@@ -157,9 +162,9 @@
                     <div class="wizard-success-icon"><i class="fa-regular fa-bell"></i></div>
                     <h2 class="wizard-panel-title" style="margin-bottom:0.25rem;"><span data-en="You're on the" data-no="Du står på">You're on the</span> <em data-en="Waiting List" data-no="Ventelisten">Waiting List</em></h2>
                     <p class="waitlist-done-what" id="waitlistDoneWhat"></p>
-                    <p style="color:var(--greige);font-size:0.9rem;" data-en="We will email you as soon as a time opens up. Want to be sure of a place? Book a time that is free now." data-no="Vi sender deg en e-post så snart en time blir ledig. Vil du være sikker på en plass? Book en tid som er ledig nå.">We will email you as soon as a time opens up. Want to be sure of a place? Book a time that is free now.</p>
+                    <p style="color:var(--greige);font-size:0.9rem;" data-en="We will email you as soon as a time opens up. Want to be sure of a place? Book a free time as well - you stay on the list, and if an earlier time opens up we still email you." data-no="Vi sender deg en e-post så snart en time blir ledig. Vil du være sikker på en plass? Book en ledig tid i tillegg - du blir stående på ventelisten, og blir en tidligere tid ledig, sier vi fortsatt fra.">We will email you as soon as a time opens up. Want to be sure of a place? Book a free time as well - you stay on the list, and if an earlier time opens up we still email you.</p>
                     <div class="wizard-success-actions">
-                        <button type="button" class="wizard-btn wizard-btn-back" id="wlBackToTimes" data-en="See the free times" data-no="Se ledige tider">See the free times</button>
+                        <button type="button" class="wizard-btn wizard-btn-back" id="wlBackToTimes" data-en="Book a free time too" data-no="Book en ledig tid også">Book a free time too</button>
                         <a href="/" class="wizard-btn wizard-btn-next" style="margin-left:0;" data-en="Home" data-no="Hjem">Home</a>
                     </div>
                 </div>
@@ -191,6 +196,13 @@
                     <div class="wizard-success-ref" id="successRef"></div>
                     <!-- Shown only for services the salon has to confirm by hand. -->
                     <div class="notice-pending" id="pendingNotice" hidden></div>
+                    <!-- Book AND wait (8 December 2026): her details are known, so
+                         joining the list for an earlier time is one tap. -->
+                    <div class="waitlist-earlier" id="waitlistEarlier" hidden>
+                      <button type="button" class="waitlist-open" id="wlEarlierBtn"><i class="fa-regular fa-bell"></i> <span data-en="Want an earlier time? Join the waiting list" data-no="Ønsker du en tidligere time? Sett deg på ventelisten">Want an earlier time? Join the waiting list</span></button>
+                      <p class="waitlist-consent" id="wlEarlierNote" data-en="We email you if an earlier time opens up. You keep this appointment until you choose to swap, and you can leave the list at any time." data-no="Vi sender deg en e-post hvis en tidligere time blir ledig. Du beholder denne timen til du selv velger å bytte, og du kan melde deg av når som helst.">We email you if an earlier time opens up. You keep this appointment until you choose to swap, and you can leave the list at any time.</p>
+                      <p class="waitlist-earlier-done" id="wlEarlierDone" hidden></p>
+                    </div>
                     <div class="wizard-success-actions">
                         <a class="wizard-btn wizard-btn-back" id="icsDownload"><i class="fa-regular fa-calendar-plus"></i> <span data-en="Add to Calendar" data-no="Legg til i Kalender">Add to Calendar</span></a>
                         <a href="/appointments" class="wizard-btn wizard-btn-next" style="margin-left:0;" data-en="View My Appointments" data-no="Se Mine Timer">View My Appointments</a>
@@ -248,7 +260,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
     <script src="/js/cookie-consent.js?v=2" defer></script>
-    <script type="module" src="/js/booking.js?v=47"></script>
+    <script type="module" src="/js/booking.js?v=48"></script>
 </body>
 
 </html>

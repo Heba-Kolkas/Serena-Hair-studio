@@ -2291,37 +2291,56 @@ function startWaitlist() {
   const to = document.getElementById('wlTo');
   if (to) { to.min = today; to.value = ''; }
   const any = document.getElementById('wlAnyStaff');
-  if (any) any.checked = false;
+  if (any) {
+    any.checked = false;
+    any.onchange = applyWaitlistMode;
+  }
   preloadPhoneCheck();
   applyWaitlistMode();
   showPanel('4');
 }
 
 // The Details step in either mode: a booking, or joining the waiting list.
-const NEXT4_LABEL = { en: 'Review Booking', no: 'Se Gjennom Bestilling' };
-const NEXT4_WAITLIST = { en: 'Join the waiting list', no: 'Sett meg på ventelisten' };
+// Text that changes with the mode keeps its booking wording in data-base-*,
+// and data-en / data-no always hold the current wording, so the language
+// switch shows the right one.
+function swapCopy(el, alt, on) {
+  if (!el) return;
+  if (el.dataset.baseEn === undefined) { el.dataset.baseEn = el.dataset.en || ''; el.dataset.baseNo = el.dataset.no || ''; }
+  el.dataset.en = on ? alt.en : el.dataset.baseEn;
+  el.dataset.no = on ? alt.no : el.dataset.baseNo;
+  el.textContent = el.dataset[lang() === 'no' ? 'no' : 'en'];
+}
 function applyWaitlistMode() {
   const on = !!state.waitlist;
   const no = lang() === 'no';
   const show = (id, yes) => { const el = document.getElementById(id); if (el) el.hidden = !yes; };
+  document.body.classList.toggle('is-waitlist', on);
   show('waitlistBanner', on);
-  show('waitlistPrefs', on);
+  show('waitlistYou', on);
   show('waitlistConsent', on);
   // Offers and Instagram belong to a booking; the waiting list needs neither.
   show('rowEmailOffers', !on);
   show('rowInstagram', !on);
   // "Any stylist" only means something when more than one does the service.
   show('wlAnyStaffRow', on && (state.staffOptions || []).length > 1);
-  if (on && state.service) {
-    const who = state.staff ? state.staff.name.split(' ')[0] : '';
-    document.getElementById('waitlistWhat').textContent = (no ? 'Venteliste: ' : 'Waiting list: ')
-      + localName(state.service, 'name') + (who ? (no ? ' hos ' : ' with ') + who : '');
+  swapCopy(document.getElementById('detailsTitleA'), { en: 'Join the', no: 'Bli med på' }, on);
+  swapCopy(document.getElementById('detailsTitleB'), { en: 'Waiting List', no: 'Ventelisten' }, on);
+  swapCopy(document.getElementById('custNotesLabel'), { en: 'Anything else? (optional)', no: 'Noe mer? (valgfritt)' }, on);
+  swapCopy(document.getElementById('next4'), { en: 'Join the waiting list', no: 'Sett meg på ventelisten' }, on);
+  const notes = document.getElementById('custNotes');
+  if (on) {
+    if (notes) notes.placeholder = no ? 'For eksempel: helst formiddag, eller bare tirsdager' : 'For example: mornings only, or Tuesdays only';
+    if (state.service) {
+      document.getElementById('waitlistWhat').textContent = localName(state.service, 'name');
+      const anyOk = document.getElementById('wlAnyStaff').checked && !document.getElementById('wlAnyStaffRow').hidden;
+      document.getElementById('waitlistWho').textContent = anyOk
+        ? (no ? 'Hvilken som helst stylist' : 'Any stylist')
+        : (state.staff ? (no ? 'hos ' : 'with ') + state.staff.name.split(' ')[0] : '');
+    }
+  } else {
+    applyNotesPlaceholder();
   }
-  const btn = document.getElementById('next4');
-  const label = on ? NEXT4_WAITLIST : NEXT4_LABEL;
-  btn.dataset.en = label.en;
-  btn.dataset.no = label.no;
-  btn.textContent = label[no ? 'no' : 'en'];
 }
 
 async function submitWaitlist() {
@@ -2362,6 +2381,7 @@ async function submitWaitlist() {
     showError((no ? 'Noe gikk galt: ' : 'Something went wrong: ') + (error.message || error));
     return;
   }
+  state.waitlistJoined = state.service.id;
   const who = (state.staff && !anyStaff) ? state.staff.name.split(' ')[0] : (no ? 'hvilken som helst stylist' : 'any stylist');
   const fromTxt = from ? prettyDate(from) : '';
   document.getElementById('waitlistDoneWhat').textContent = localName(state.service, 'name')
@@ -2738,6 +2758,7 @@ async function confirmBooking() {
     // never spoil the booking she has just made, so it is not waited for.
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
     showOtherBookingNote();
+    renderEarlierWaitlistOffer();
     showPanel('success');
   } catch (e) {
     const msg = (e && e.message) || 'Something went wrong confirming your booking.';
@@ -2752,6 +2773,61 @@ async function confirmBooking() {
     btn.disabled = false;
     btn.textContent = lang() === 'no' ? 'Bekreft bestilling' : 'Confirm Booking';
   }
+}
+
+// ── BOOKED, AND ON THE WAITING LIST FOR SOMETHING EARLIER ──
+// She can have both (8 December 2026). Her details are known by now, so
+// joining is one tap: the same stylist and service, any day from today until
+// the day before this appointment. She is told about an earlier time even
+// though she has this one (0098); booking it, the page sees this appointment
+// and offers to help her cancel it. Someone who joined the list on this visit
+// is told she still is.
+function renderEarlierWaitlistOffer() {
+  const box = document.getElementById('waitlistEarlier');
+  if (!box) return;
+  const no = lang() === 'no';
+  const btn = document.getElementById('wlEarlierBtn');
+  const note = document.getElementById('wlEarlierNote');
+  const done = document.getElementById('wlEarlierDone');
+  const today = toLocalISO(new Date());
+  const dayBefore = (() => { const d = new Date(state.date + 'T00:00:00'); d.setDate(d.getDate() - 1); return toLocalISO(d); })();
+  box.hidden = true;
+  if (TEST_PASS || !state.service || !state.staff || !state.date) return;
+  if (state.waitlistJoined === state.service.id) {
+    btn.hidden = true; note.hidden = true; done.hidden = false;
+    done.innerHTML = '<i class="fa-solid fa-check"></i> ' + (no
+      ? 'Du står fortsatt på ventelisten. Blir en tidligere tid ledig, sender vi deg en e-post.'
+      : 'You are still on the waiting list. If an earlier time opens up, we will email you.');
+    box.hidden = false;
+    return;
+  }
+  // Nothing earlier is possible for an appointment today or tomorrow.
+  if (dayBefore <= today) return;
+  btn.hidden = false; note.hidden = false; done.hidden = true;
+  btn.disabled = false;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const { error } = await joinWaitlist({
+      name: state.name, phone: state.phone, email: state.email,
+      serviceId: state.service.id, staffId: state.staff.id,
+      earliest: today, latest: dayBefore,
+      consentText: note.dataset[no ? 'no' : 'en'],
+      consentSms: false,
+      lang: no ? 'no' : 'en',
+    }).catch((e) => ({ error: e }));
+    if (error) {
+      btn.disabled = false;
+      done.hidden = false;
+      done.textContent = (no ? 'Noe gikk galt: ' : 'Something went wrong: ') + (error.message || error);
+      return;
+    }
+    state.waitlistJoined = state.service.id;
+    btn.hidden = true; note.hidden = true; done.hidden = false;
+    done.innerHTML = '<i class="fa-solid fa-check"></i> ' + (no
+      ? `Du står på ventelisten for en tid før ${prettyDate(state.date)}. Vi sender deg en e-post hvis en blir ledig.`
+      : `You are on the waiting list for a time before ${prettyDate(state.date)}. We will email you if one opens up.`);
+  };
+  box.hidden = false;
 }
 
 // ── ANOTHER APPOINTMENT ALREADY BOOKED ──

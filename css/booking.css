@@ -1660,29 +1660,63 @@ body.other-booking-open { overflow: hidden; }
 .waitlist-open:hover { border-color: var(--taupe, #B5A89A); background: rgba(255,255,255,0.8); }
 .waitlist-open i { color: var(--gold, #C9A96E); }
 
-/* On the Details step, when she came from the waiting-list link. */
-.waitlist-banner {
-  display: flex;
-  gap: 0.7rem;
-  align-items: flex-start;
-  background: rgba(201, 169, 110, 0.09);
-  border: 1px solid rgba(201, 169, 110, 0.3);
-  border-radius: 12px;
-  padding: 0.75rem 0.9rem;
-  margin-bottom: 1.1rem;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  color: var(--espresso, #3f3632);
+/* On the Details step, when she came from the waiting-list link: one card
+   saying what she is waiting for and when suits her, then her details once. */
+.waitlist-card {
+  background: rgba(255,255,255,0.5);
+  border: 1px solid rgba(201, 169, 110, 0.35);
+  border-radius: 16px;
+  padding: 1rem 1rem 0.9rem;
+  margin-bottom: 1.4rem;
+  box-shadow: 0 6px 20px rgba(44,36,32,0.05);
+  text-align: left;
 }
-.waitlist-banner[hidden], .waitlist-prefs[hidden], .waitlist-consent[hidden] { display: none; }
-.waitlist-banner > i { color: var(--gold, #C9A96E); margin-top: 0.2rem; }
-.waitlist-banner strong { display: block; font-size: 0.86rem; margin-bottom: 0.1rem; }
-.waitlist-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.7rem; }
-.waitlist-dates .form-row input { padding: 0.7rem 0.75rem; min-width: 0; }
-.waitlist-prefs .form-check { margin-bottom: 1.1rem; }
-.waitlist-consent { font-size: 0.76rem; line-height: 1.5; color: var(--greige, #9f948e); margin: 0.4rem 0 0; }
+.waitlist-card-head { display: flex; gap: 0.75rem; align-items: center; padding-bottom: 0.85rem; border-bottom: 1px solid rgba(201, 169, 110, 0.22); }
+.waitlist-card-icon {
+  flex: none; width: 2.3rem; height: 2.3rem; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(201, 169, 110, 0.14); color: var(--gold, #C9A96E); font-size: 0.95rem;
+}
+.waitlist-card-text { min-width: 0; line-height: 1.35; }
+.waitlist-card-text strong { display: block; font-weight: 500; font-size: 0.95rem; color: var(--espresso, #3f3632); }
+.waitlist-card-text span { font-size: 0.8rem; color: var(--greige, #9f948e); }
+.waitlist-q {
+  font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--greige, #9f948e); margin: 0.9rem 0 0.5rem;
+}
+.waitlist-q-you { margin: 0 0 0.9rem; }
+.waitlist-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.waitlist-date { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; font-size: 0.74rem; color: var(--greige, #9f948e); }
+.waitlist-date input {
+  width: 100%; min-width: 0; min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--warmgrey, #e9e3db); border-radius: 10px;
+  background: #fff; color: var(--espresso, #3f3632);
+  font-family: var(--font-body); font-size: 0.86rem;
+}
+.waitlist-date input:focus { outline: none; border-color: var(--taupe, #B5A89A); }
+.waitlist-chip {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  margin-top: 0.75rem; padding: 0.45rem 0.85rem;
+  border: 1px solid var(--warmgrey, #e9e3db); border-radius: 999px;
+  background: #fff; font-size: 0.8rem; color: var(--espresso, #3f3632); cursor: pointer;
+}
+.waitlist-chip input { width: auto; margin: 0; accent-color: var(--gold, #C9A96E); }
+.waitlist-chip:has(input:checked) { border-color: var(--gold, #C9A96E); background: rgba(201, 169, 110, 0.1); }
+.waitlist-card-note { font-size: 0.76rem; line-height: 1.55; color: var(--greige, #9f948e); margin: 0.85rem 0 0; }
+.waitlist-consent { font-size: 0.76rem; line-height: 1.5; color: var(--greige, #9f948e); margin: 0.2rem 0 0; text-align: center; }
 .waitlist-done-what { font-size: 0.92rem; color: var(--espresso, #3f3632); margin: 0.6rem 0 0.4rem; }
-#rowEmailOffers[hidden], #rowInstagram[hidden], #wlAnyStaffRow[hidden] { display: none; }
+.waitlist-card[hidden], .waitlist-consent[hidden], .waitlist-q[hidden], .waitlist-earlier[hidden],
+#rowEmailOffers[hidden], #rowInstagram[hidden], #wlAnyStaffRow[hidden], .waitlist-open[hidden],
+.waitlist-earlier-done[hidden] { display: none; }
+/* First and last name side by side on the waiting list, where the form is short. */
+.is-waitlist .name-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.7rem; }
+/* No "5. Confirm" on the waiting list: it ends on the Details step. */
+.is-waitlist .wizard-step-dot[data-step="5"] { display: none; }
+/* Booked, and on the list for something earlier: on the success screen. */
+.waitlist-earlier { margin: 0 auto 1.4rem; max-width: 26rem; }
+.waitlist-earlier .waitlist-consent { margin-top: 0.55rem; }
+.waitlist-earlier-done { font-size: 0.86rem; color: #059669; line-height: 1.5; margin: 0; }
 
 /* Consent, asked plainly and never pre-ticked. */
 .form-check{
