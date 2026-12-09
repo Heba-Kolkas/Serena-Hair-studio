@@ -2726,19 +2726,16 @@ async function generateSlots() {
     await renderDeadEndHelp(grid, state.date, { skipNextOpen: true });
     return;
   }
-  if (reason === 'others-full') {
+  // The client only needs to know the day is full, not which rule filled it
+  // (9 December 2026).
+  const fullLine = () => {
     const who = state.staff ? state.staff.name.split(' ')[0] : '';
-    grid.innerHTML = `<p class="slot-empty">${lang() === 'no'
-      ? `${who} er fullbooket for korte timer denne dagen.`
-      : `${who} is fully booked for shorter appointments on this day.`}</p>`;
-    await renderDeadEndHelp(grid, state.date);
-    return;
-  }
-  if (reason === 'colour-taken') {
-    const who = state.staff ? state.staff.name.split(' ')[0] : '';
-    grid.innerHTML = `<p class="slot-empty">${lang() === 'no'
-      ? `${who} tar kun én fargebehandling per dag, og den er allerede booket.`
-      : `${who} takes one colour appointment a day, and it's already booked.`}</p>`;
+    return `<p class="slot-empty">${lang() === 'no'
+      ? `${escHtml(who)} er fullbooket ${escHtml(prettyDate(state.date))}.`
+      : `${escHtml(who)} is fully booked on ${escHtml(prettyDate(state.date))}.`}</p>`;
+  };
+  if (reason === 'others-full' || reason === 'colour-taken') {
+    grid.innerHTML = fullLine();
     await renderDeadEndHelp(grid, state.date);
     return;
   }
@@ -2762,10 +2759,7 @@ async function generateSlots() {
     return;
   }
   if (!slots.length) {
-    const who = state.staff ? state.staff.name.split(' ')[0] : '';
-    grid.innerHTML = `<p class="slot-empty">${lang() === 'no'
-      ? `${escHtml(who)} er fullbooket ${escHtml(prettyDate(state.date))}.`
-      : `${escHtml(who)} is fully booked on ${escHtml(prettyDate(state.date))}.`}</p>`;
+    grid.innerHTML = fullLine();
     await renderDeadEndHelp(grid, state.date);
     return;
   }
