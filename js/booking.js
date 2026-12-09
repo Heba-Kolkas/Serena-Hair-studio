@@ -1482,6 +1482,16 @@ function anyBookableDayInView() {
 // itself when the booking is made.
 const MONTH_SHARE_MS = 120000;
 const monthFetches = new Map();
+// Time off is the same list for every stylist, so one request per month serves them all.
+const blockedRangeFetches = new Map();
+function blockedRangeFetch(from, to, fresh) {
+  const key = from + '|' + to;
+  const hit = blockedRangeFetches.get(key);
+  if (hit && Date.now() - hit.at < (fresh ? 60000 : MONTH_SHARE_MS)) return hit.p;
+  const p = fetchBlockedSlotsRange(from, to).catch(() => ({ error: true }));
+  blockedRangeFetches.set(key, { at: Date.now(), p });
+  return p;
+}
 function monthFetch(staff, from, to, { fresh = false } = {}) {
   const key = [staff.id, from, to].join('|');
   const hit = monthFetches.get(key);
@@ -1489,20 +1499,51 @@ function monthFetch(staff, from, to, { fresh = false } = {}) {
   if (hit && Date.now() - hit.at < (fresh ? 60000 : MONTH_SHARE_MS)) return hit;
   const entry = {
     at: Date.now(),
+    // The answer, once it is in (v), and the one before it meanwhile (prev),
+    // so a full day can be explained at once instead of after a round trip.
+    v: null,
+    prev: hit ? (hit.v || hit.prev) : null,
     p: Promise.all([
-      fetchBlockedSlotsRange(from, to).catch(() => ({ error: true })),
+      blockedRangeFetch(from, to, fresh),
       fetchBusySlotsRange(staff.id, from, to).catch(() => ({ error: true })),
       loadWorkingDays(staff, from, to),
       loadColourPatterns({ fresh }),
     ]),
   };
+  entry.p.then((v) => { entry.v = v; }, () => {});
   monthFetches.set(key, entry);
   return entry;
+}
+// A month already in, for this stylist and the month of `iso` (10 minutes at most).
+function monthCacheFor(staff, iso) {
+  const d = new Date(iso + 'T00:00:00');
+  const from = toLocalISO(new Date(d.getFullYear(), d.getMonth(), 1));
+  const to = toLocalISO(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  const hit = monthFetches.get([staff.id, from, to].join('|'));
+  const v = hit && (hit.v || hit.prev);
+  if (!v || Date.now() - hit.at > 600000) return null;
+  const [bRes, buRes] = v;
+  if (bRes.error || !bRes.data || buRes.error || !buRes.data) return null;
+  return {
+    blocked: bRes.data.filter((b) => b.date === iso && (!b.staff_id || b.staff_id === staff.id)),
+    busy: buRes.data.filter((b) => b.date === iso),
+  };
+}
+// The other stylists' months start loading with the calendar, so tapping a
+// full day can name who else is free straight away.
+function otherStylists() {
+  return (state.staffOptions || []).filter((st) => st.id !== (state.staff && state.staff.id));
+}
+function warmOtherStylists() {
+  if (!state.staff || !state.service) return;
+  const { from, to } = monthBoundsForView();
+  otherStylists().forEach((st) => monthFetch(st, from, to));
 }
 function warmCalendarMonth() {
   if (!state.staff) return;
   const { from, to } = monthBoundsForView();
   monthFetch(state.staff, from, to);
+  warmOtherStylists();
 }
 // The month last fetched, kept so tapping a day can show its times at once
 // (see generateSlots): { staffId, from, to, at, blocked, busy }.
@@ -1526,6 +1567,7 @@ async function loadCalendarAvailability({ allowAutoAdvance = false, hops = 0, fr
   let busy = [];
   try {
     const fetched = monthFetch(state.staff, from, to, { fresh });
+    warmOtherStylists();
     const [bRes, buRes] = await fetched.p;
     // fetchBlockedSlotsRange isn't staff-scoped (schedule.html wants every
     // stylist's blocks), so narrow it here: this stylist's own time off, plus
@@ -2192,46 +2234,52 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
 //
 // Returns one entry per other stylist: either sameDay, or the next date they
 // can take, or nothing at all if we couldn't find out.
-async function findAlternatives(dateIso) {
-  const others = (state.staffOptions || []).filter((st) => st.id !== (state.staff && state.staff.id));
+// Who else could do it: free on that day, or else their first free day this
+// month. Worked out from the months already loaded (see warmOtherStylists).
+function alternativeFor(st, v, dateIso, last) {
+  const [bRes, buRes] = v;
+  // Claiming a stylist is free when we can't actually tell would send the
+  // client somewhere that then turns out to be full. Stay quiet instead.
+  if (buRes.error || !buRes.data) return null;
+  const blockedBy = {};
+  const busyBy = {};
+  ((!bRes.error && bRes.data) || [])
+    .filter((b) => !b.staff_id || b.staff_id === st.id)
+    .forEach((b) => { (blockedBy[b.date] = blockedBy[b.date] || []).push(b); });
+  buRes.data.forEach((b) => { (busyBy[b.date] = busyBy[b.date] || []).push(b); });
+  const openOn = (d) => computeSlotsFor(d, calendarBusinessHours, blockedBy[d], busyBy[d], st).slots.length > 0;
+
+  if (openOn(dateIso)) return { staff: st, sameDay: true, nextDate: null };
+  for (let d = 1; d <= last.getDate(); d++) {
+    const cell = new Date(calendarViewYear, calendarViewMonth, d);
+    if (cell < today || cell > maxBookableDate) continue;
+    const cIso = toLocalISO(cell);
+    if (cIso <= dateIso) continue;
+    if (openOn(cIso)) return { staff: st, sameDay: false, nextDate: cIso };
+  }
+  return null;
+}
+// null = not loaded yet.
+function alternativesNow(dateIso) {
+  const others = otherStylists();
   if (!others.length) return [];
-
   const { last, from, to } = monthBoundsForView();
-
-  // Blocked slots aren't staff-scoped by the API, so fetch once and split.
-  let blockedRange = [];
-  const bRes = await fetchBlockedSlotsRange(from, to).catch(() => ({ error: true }));
-  if (!bRes.error && bRes.data) blockedRange = bRes.data;
-
-  const results = await Promise.all(others.map(async (st) => {
-    const buRes = await fetchBusySlotsRange(st.id, from, to).catch(() => ({ error: true }));
-    // Claiming a stylist is free when we can't actually tell would send the
-    // client somewhere that then turns out to be full. Stay quiet instead.
-    if (buRes.error || !buRes.data) return null;
-
-    const blockedBy = {};
-    const busyBy = {};
-    blockedRange
-      .filter((b) => !b.staff_id || b.staff_id === st.id)
-      .forEach((b) => { (blockedBy[b.date] = blockedBy[b.date] || []).push(b); });
-    buRes.data.forEach((b) => { (busyBy[b.date] = busyBy[b.date] || []).push(b); });
-
-    await loadWorkingDays(st, from, to);
-    const openOn = (d) => computeSlotsFor(d, calendarBusinessHours, blockedBy[d], busyBy[d], st).slots.length > 0;
-
-    if (openOn(dateIso)) return { staff: st, sameDay: true, nextDate: null };
-
-    for (let d = 1; d <= last.getDate(); d++) {
-      const cell = new Date(calendarViewYear, calendarViewMonth, d);
-      if (cell < today || cell > maxBookableDate) continue;
-      const cIso = toLocalISO(cell);
-      if (cIso <= dateIso) continue;
-      if (openOn(cIso)) return { staff: st, sameDay: false, nextDate: cIso };
-    }
-    return null;
-  }));
-
-  return results.filter(Boolean);
+  const out = [];
+  for (const st of others) {
+    const hit = monthFetches.get([st.id, from, to].join('|'));
+    const v = hit && (hit.v || hit.prev);
+    if (!v) return null;
+    const r = alternativeFor(st, v, dateIso, last);
+    if (r) out.push(r);
+  }
+  return out;
+}
+async function findAlternatives(dateIso) {
+  const others = otherStylists();
+  if (!others.length) return [];
+  const { from, to } = monthBoundsForView();
+  await Promise.all(others.map((st) => monthFetch(st, from, to).p.catch(() => {})));
+  return alternativesNow(dateIso) || [];
 }
 
 // The earliest day in the month on screen that the chosen stylist can still
@@ -2301,12 +2349,16 @@ function wlDatesText(plan) {
     + (plan.to ? (no ? ' til ' : ' to ') + prettyDate(plan.to) : '');
 }
 
-function renderWaitlistOffer(grid, opts) {
-  if (!state.service || !state.staff) return;
+function waitlistOnOffer() {
+  if (!state.service || !state.staff) return false;
   // The waiting list stays closed while booking is paused, test link or not.
-  if (TEST_PASS) return;
+  if (TEST_PASS) return false;
   // Already chose "book one too": the note above the times says so.
-  if (state.wlPlan && state.wlPlan.alsoBook) return;
+  if (state.wlPlan && state.wlPlan.alsoBook) return false;
+  return true;
+}
+function renderWaitlistOffer(grid, opts) {
+  if (!waitlistOnOffer()) return;
   if (document.getElementById('waitlistOffer')) return;
   const no = lang() === 'no';
   const el = document.createElement('div');
@@ -2539,73 +2591,76 @@ async function submitWaitlist() {
 }
 
 async function renderDeadEndHelp(grid, dateIso, opts) {
-  // The waiting list first, at once (9 December 2026: full days can be
-  // tapped for it); other stylists and later days follow when they are known.
-  renderWaitlistOffer(grid, { full: true });
+  // Everything is worked out first and drawn in one go (9 December 2026: it
+  // used to appear piece by piece). The other stylists' months are normally
+  // in already; only if not is there a short wait, with a quiet line meanwhile.
   const run = slotsRun;
-  const alts = await findAlternatives(dateIso);
-  // Another day was tapped meanwhile: these suggestions belong to this one.
-  if (run !== slotsRun) return;
+  let alts = alternativesNow(dateIso);
+  if (!alts) {
+    const wait = document.createElement('p');
+    wait.className = 'slot-checking';
+    wait.textContent = lang() === 'no' ? 'Ser etter andre ledige tider…' : 'Looking for other free times…';
+    grid.appendChild(wait);
+    alts = await findAlternatives(dateIso);
+    // Another day was tapped meanwhile: these suggestions belong to this one.
+    if (run !== slotsRun) return;
+    wait.remove();
+  }
   const sameDay = alts.filter((a) => a.sameDay);
   const laterOnly = alts.filter((a) => !a.sameDay && a.nextDate);
   // Suppressed when the caller has already led with it — repeating the same
   // date twice on one screen reads as a bug.
   const nextOpen = (opts && opts.skipNextOpen) ? null : nextOpeningForCurrentStylist(dateIso);
 
-  // ── THE WAITING LIST HAS TO SURVIVE THIS RETURN ──
-  //
-  // This used to bail out here, and renderWaitlistOffer sat below it - so the
-  // waiting list appeared only when there was ALSO another stylist or a later
-  // opening to suggest, and never on a day with nothing at all. Which is the
-  // one day it is for: no times, no alternatives, nothing to do but ask to be
-  // told when something frees up.
-  //
-  // The list is offered first now and the suggestions are extra, rather than
-  // the list being a footnote on the suggestions.
+  // Nothing else to suggest: the waiting list on its own, which is the one
+  // thing such a day is for.
   if (!sameDay.length && !laterOnly.length && !nextOpen) {
-    renderWaitlistOffer(grid);
+    renderWaitlistOffer(grid, { full: true });
     return;
   }
 
   const firstName = (st) => st.name.split(' ')[0];
   const no = lang() === 'no';
-  const wrap = document.createElement('div');
-  wrap.className = 'slot-alt';
   const bits = [];
+  const buttons = [];
 
   if (sameDay.length) {
-    const names = sameDay.map((a) => firstName(a.staff)).join(no ? ' og ' : ' and ');
+    const names = sameDay.map((a) => escHtml(firstName(a.staff))).join(no ? ' og ' : ' and ');
     bits.push(`<p class="slot-alt-lead">${no
       ? `${names} har ledige tider den dagen.`
       : `${names} ${sameDay.length === 1 ? 'has' : 'have'} free times that day.`}</p>`);
-    bits.push('<div class="slot-alt-row">' + sameDay.map((a) =>
-      `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}">${no
-        ? `Bestill hos ${firstName(a.staff)}`
-        : `Book with ${firstName(a.staff)}`}</button>`).join('') + '</div>');
-  } else if (laterOnly.length) {
-    // Nobody is free on the chosen day — offer the soonest each of them has,
-    // rather than leaving the client with nowhere to go.
+    sameDay.forEach((a) => buttons.push(`<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}">${no
+      ? `Bestill hos ${escHtml(firstName(a.staff))}`
+      : `Book with ${escHtml(firstName(a.staff))}`}</button>`));
+  } else if (laterOnly.length === 1) {
     // One stylist: the date goes in the sentence and the button just says
-    // "Book with Kani". Several: each button carries its own short date, so
-    // they still fit beside the waiting list on a phone.
-    if (laterOnly.length === 1) {
-      const a = laterOnly[0];
-      bits.push(`<p class="slot-alt-lead">${no
-        ? `Første ledige dag hos ${escHtml(firstName(a.staff))} er ${escHtml(prettyDate(a.nextDate))}.`
-        : `${escHtml(firstName(a.staff))}'s first free day is ${escHtml(prettyDate(a.nextDate))}.`}</p>`);
-      bits.push(`<div class="slot-alt-row"><button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}">${no
-        ? `Bestill hos ${escHtml(firstName(a.staff))}`
-        : `Book with ${escHtml(firstName(a.staff))}`}</button></div>`);
-    } else {
-      const shortDate = (iso) => new Date(iso + 'T00:00:00')
-        .toLocaleDateString(no ? 'nb-NO' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
-      bits.push(`<p class="slot-alt-lead">${no
-        ? 'Andre stylister har ledige dager snart:'
-        : 'Other stylists have free days soon:'}</p>`);
-      bits.push('<div class="slot-alt-row">' + laterOnly.map((a) =>
-        `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}" aria-label="${escHtml(`${firstName(a.staff)} - ${prettyDate(a.nextDate)}`)}">${escHtml(firstName(a.staff))} · ${escHtml(shortDate(a.nextDate))}</button>`).join('') + '</div>');
-    }
+    // "Book with Kani", so it fits beside the waiting list on a phone.
+    const a = laterOnly[0];
+    bits.push(`<p class="slot-alt-lead">${no
+      ? `Første ledige dag hos ${escHtml(firstName(a.staff))} er ${escHtml(prettyDate(a.nextDate))}.`
+      : `${escHtml(firstName(a.staff))}'s first free day is ${escHtml(prettyDate(a.nextDate))}.`}</p>`);
+    buttons.push(`<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}">${no
+      ? `Bestill hos ${escHtml(firstName(a.staff))}`
+      : `Book with ${escHtml(firstName(a.staff))}`}</button>`);
+  } else if (laterOnly.length) {
+    // Several: each button carries its own short date.
+    const shortDate = (iso) => new Date(iso + 'T00:00:00')
+      .toLocaleDateString(no ? 'nb-NO' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+    bits.push(`<p class="slot-alt-lead">${no
+      ? 'Andre stylister har ledige dager snart:'
+      : 'Other stylists have free days soon:'}</p>`);
+    laterOnly.forEach((a) => buttons.push(`<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}" aria-label="${escHtml(`${firstName(a.staff)} - ${prettyDate(a.nextDate)}`)}">${escHtml(firstName(a.staff))} · ${escHtml(shortDate(a.nextDate))}</button>`));
   }
+
+  // The waiting list sits in the same row: short beside another button, in
+  // full when it is the only one.
+  if (waitlistOnOffer()) {
+    const alone = !buttons.length;
+    buttons.push(`<div class="waitlist-offer in-row" id="waitlistOffer"><button type="button" class="waitlist-open" id="waitlistOpen"${alone ? '' : ` aria-label="${no ? 'Sett deg på ventelisten' : 'Join the waiting list'}"`}><i class="fa-regular fa-bell"></i> ${alone
+      ? (no ? 'Sett deg på ventelisten' : 'Join the waiting list')
+      : (no ? 'Venteliste' : 'Waiting list')}</button></div>`);
+  }
+  if (buttons.length) bits.push(`<div class="slot-alt-row">${buttons.join('')}</div>`);
 
   if (nextOpen) {
     const mine = state.staff ? firstName(state.staff) : '';
@@ -2614,34 +2669,15 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
       : `Next free day with ${escHtml(mine)}: ${escHtml(prettyDate(nextOpen))}`}</button>`);
   }
 
+  const wrap = document.createElement('div');
+  wrap.className = 'slot-alt';
   wrap.innerHTML = bits.join('');
-  grid.appendChild(wrap);
-  // One card on the phone (9 December 2026): the waiting list sits beside
-  // "Book with ..." in the same row instead of as its own block above it.
-  const offer = document.getElementById('waitlistOffer');
-  if (offer && grid.contains(offer)) {
-    let row = wrap.querySelector('.slot-alt-row');
-    if (!row) {
-      row = document.createElement('div');
-      row.className = 'slot-alt-row';
-      wrap.insertBefore(row, wrap.querySelector('.slot-alt-link'));
-    }
-    const btn = offer.querySelector('#waitlistOpen');
-    if (btn) {
-      // Short beside another button; in full when it is the only one.
-      const alone = !row.querySelector('.slot-alt-btn');
-      btn.innerHTML = `<i class="fa-regular fa-bell"></i> ${alone
-        ? (no ? 'Sett deg på ventelisten' : 'Join the waiting list')
-        : (no ? 'Venteliste' : 'Waiting list')}`;
-      btn.setAttribute('aria-label', no ? 'Sett deg på ventelisten' : 'Join the waiting list');
-    }
-    offer.classList.add('in-row');
-    row.appendChild(offer);
-  }
-
   wrap.querySelectorAll('[data-staff]').forEach((btn) => {
     btn.addEventListener('click', () => switchToStylist(btn.dataset.staff, btn.dataset.date || null));
   });
+  const wl = wrap.querySelector('#waitlistOpen');
+  if (wl) wl.addEventListener('click', openWaitlistPopup);
+  grid.appendChild(wrap);
 }
 
 let slotsRun = 0;
@@ -2683,6 +2719,13 @@ async function generateSlots() {
             && state.date && !state.startTime) generateSlots();
       });
     }
+  } else if (monthCacheFor(state.staff, state.date)) {
+    // This stylist's month is already in (e.g. "Book with Kani" from a full
+    // day): no need to ask again.
+    const c = monthCacheFor(state.staff, state.date);
+    hours = calendarBusinessHours;
+    blocked = c.blocked;
+    busy = c.busy;
   } else {
     grid.innerHTML = '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
 

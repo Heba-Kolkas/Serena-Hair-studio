@@ -1008,6 +1008,7 @@ body.has-sticky-bar #back-top.visible {
    choices side by side, so nothing needs scrolling. */
 #slotGrid > .slot-empty { padding: 0.9rem 0 0.5rem; }
 .slot-alt > .slot-alt-link:first-child { margin-top: 0; }
+.slot-checking { grid-column: 1 / -1; text-align: center; font-size: 0.76rem; color: var(--greige); margin: 0.2rem 0 0.6rem; }
 .slot-alt-lead { margin-bottom: 0.6rem; }
 .slot-alt-row > .waitlist-offer.in-row { display: contents; }
 .slot-alt-row > .waitlist-offer.in-row .waitlist-offer-sub { display: none; }
