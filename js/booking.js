@@ -2149,6 +2149,15 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   const noColourAt13 = !!staff.allow_overlap_booking && isFourHourBooking(svc)
     && !BRIDAL_CATEGORIES.includes(svc.category);
 
+  // A consultation already booked sits inside the new appointment if it
+  // starts 30 minutes or more into it and is over by its end (0101): then it
+  // is no obstacle. 10 December: Kani's 16:45 consultation hid her 15:00 colour.
+  const bookedConsults = (busy || [])
+    .filter((b) => consultationIds.has(String(b.service_id)))
+    .map((b) => [parseTime(b.start_time), parseTime(b.end_time)]);
+  const nestsInside = (t, s, e) => bookedConsults.some(([cs, ce]) => cs === s && ce === e)
+    && s >= t + CONSULTATION_CLEARANCE && e <= t + duration;
+
   const slots = candidates.filter((t) => {
     if (isToday && t <= nowMins) return false;
     if (consultHosts && !consultHosts.some(([s, e]) => t >= s + CONSULTATION_CLEARANCE && t + duration <= e)) return false;
@@ -2161,6 +2170,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     return !allRanges.some(([s, e]) => {
       if (!(t < e && (t + duration) > s)) return false; // no overlap, not a conflict anyway
       if (svc.consultationRule && s !== t) return false; // exempt - just can't share the exact start minute
+      if (nestsInside(t, s, e)) return false; // a consultation already there, inside this one
       if (overlapEligible && (e - s) === BALAYAGE_DURATION && OVERLAP_ANCHORS[s] === t
         && !(t === 17 * 60 && colourAt13)) return false; // exempt pairing
       return true;
