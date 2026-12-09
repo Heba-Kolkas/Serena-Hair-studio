@@ -21,8 +21,15 @@
 
     <link rel="stylesheet" href="/style.css?v=21">
     <link rel="stylesheet" href="/css/schedule.css?v=65">
-    <link rel="manifest" href="/manifest.json" />
+    <!-- Its own app file: "Add to Home Screen" here gives a "Serena Team" icon
+         that opens the schedule, not the website's front page. -->
+    <link rel="manifest" href="/schedule.webmanifest" />
     <meta name="theme-color" content="#faf6ef" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Serena Team" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="apple-touch-icon" href="/icon-team-180.png" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 </head>
 
