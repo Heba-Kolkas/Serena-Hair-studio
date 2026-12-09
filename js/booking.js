@@ -269,12 +269,12 @@ const HASSAN_SLOT_TIMES = ['13:00', '17:00'];
 // balayage bookable.
 const HASSAN_UPDO_SERVICES = new Set(['svc-half-updo', 'svc-full-updo']);
 const HASSAN_UPDO_TIMES = ['11:00'];
-// The hour the afternoon colour starts. Once something already fills part of
-// Hassan's morning, his 13:00 slot gives way to the open grid up to here, so
-// the leftover time gets used instead of sitting idle — an 11:00 updo ends at
-// 12:30 and the rest of the morning becomes bookable from 12:30. His 17:00
-// slot is untouched, which is what keeps a 15:00 colour and a late short
-// appointment both on the table.
+// The hour the afternoon colour starts. Once an updo is booked in Hassan's
+// morning (and only then - 0103), his 13:00 slot gives way to short times one
+// after another up to here, so the leftover time gets used instead of sitting
+// idle — an 11:00 updo ends at 12:30 and the rest of the morning becomes
+// bookable from 12:30. His 17:00 slot is untouched, which is what keeps a
+// 15:00 colour and a late short appointment both on the table.
 const GAP_FILL_BOUNDARY = '15:00';
 // How many start times a policy stylist's day shows at once. See the note at
 // the end of computeSlotsFor for why the list is deliberately short.
@@ -2031,29 +2031,29 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
 
   const staffFixed = getStaffFixedTimes(svc, staff.id, weekday);
 
-  // Hassan's two slots leave gaps once his morning is partly booked: an 11:00
-  // updo runs to 12:30, and a 13:00-only rule would waste 12:30-13:00 and
-  // 14:00-15:00. So when a NON-colour booking already ends inside the morning,
-  // everything up to the colour boundary opens to the normal grid, and 17:00
-  // stays as it was. A colour booked at 11:00 is deliberately excluded: its
-  // 13:00 is the overlap pairing, and replacing that with a grid would offer
-  // times that sit inside the colour.
+  // After an updo, the rest of Hassan's morning is open (the salon, 9 December
+  // 2026; book_appointment does the same, 0103). An updo at 11:00 is over at
+  // 12:30 and his next fixed time is 13:00, so 12:30 - 13:00 sat empty. Only
+  // when an updo is booked that day, the time from its end up to 15:00 works
+  // like ordinary short appointments, one after the other with no overlap:
+  // 12:30 and 13:30 for an hour's service. His 17:00 stays. Nothing else opens
+  // his morning, and updos and bridal never use these times themselves.
+  // (Before, this compared the time list by identity, which never matched
+  // once the real schedule had loaded, so it never ran.)
   let gapFilled = null;
-  if (staffFixed === HASSAN_SLOT_TIMES) {
+  const hasFixedTimes = staffScheduleHasPair(staff.id, svc.id) || staffFixed === HASSAN_SLOT_TIMES;
+  if (hasFixedTimes && staffFixed && staffFixed.length && !isFourHourBooking(svc)
+      && !BRIDAL_CATEGORIES.includes(svc.category) && !svc.consultationRule) {
     const boundary = parseTime(GAP_FILL_BOUNDARY);
-    // A consultation is not "part of his morning booked" (0102): only a
-    // real appointment opens the rest of it.
-    const morningEnd = (busy || [])
-      .filter((bk) => !bookedIsFourHour(bk) && !consultIds.has(String(bk.service_id)))
+    const updoIds = new Set((state.services || [])
+      .filter((x) => x.category === 'Special Occasions').map((x) => String(x.id)));
+    const updoEnd = (busy || [])
+      .filter((bk) => updoIds.has(String(bk.service_id)))
       .map((bk) => parseTime(bk.end_time))
-      .filter((e) => e > open && e <= boundary)
+      .filter((e) => e <= boundary)
       .reduce((a, e) => Math.max(a, e), 0);
-    if (morningEnd > 0) {
-      // Once part of his morning is spoken for, the rest of it up to the
-      // colour hour opens on the same crumb-free chain — and because it takes
-      // the existing bookings into account, it keeps chaining as the day
-      // fills. His slots at or after the colour hour are untouched.
-      gapFilled = windowSlots(morningEnd, boundary, duration, open, solidRanges);
+    if (updoEnd > 0) {
+      gapFilled = windowSlots(updoEnd, boundary, duration, open, solidRanges);
       staffFixed.forEach((ft) => {
         const t = parseTime(ft);
         if (t >= boundary) gapFilled.push(t);
@@ -2109,15 +2109,15 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     && (scheduledTimes || svc.balayageSchedule));
   const candidates = patternColour
     ? colourStarts.filter((t) => t >= open)
+    : gapFilled
+    ? gapFilled
     : scheduledTimes
     ? scheduledTimes.map(parseTime).filter((t) => t >= open)
     : (svc.balayageSchedule || (isFourHourBooking(svc) && !isBridalService))
     ? getBalayageTimes(staff.id, weekday).map(parseTime).filter((t) => t >= open)
     : policyWindows
       ? policyWindows
-      : gapFilled
-        ? gapFilled
-        : staffFixed
+      : staffFixed
           ? staffFixed.map(parseTime).filter((t) => t >= open)
           : svc.consultationRule
             ? (() => {
