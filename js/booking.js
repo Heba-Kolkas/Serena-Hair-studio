@@ -1896,7 +1896,8 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   const noColourPossible = colourStart == null && (colourStarts
     ? !colourStartSurvives(colourStarts, 0, 0, solidRanges)
     : !getBalayageTimes(staff.id, weekday).map(parseTime).some(
-      (t) => !allRanges.some(([bs, be]) => t < be && (t + BALAYAGE_DURATION) > bs),
+      // Consultations left out: one sits inside a colour, never in its way.
+      (t) => !solidRanges.some(([bs, be]) => t < be && (t + BALAYAGE_DURATION) > bs),
     ));
 
   const daysAhead = Math.round(
@@ -1968,7 +1969,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   const isToday = toLocalISO(now) === dateIso;
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  // Consultation is capped at 2 bookings per stylist per day.
+  // Consultations are capped per stylist per day (CONSULTATION_DAILY_CAP).
   if (svc.consultationRule) {
     const existing = busyRanges.filter(([s, e]) => (e - s) === CONSULTATION_DURATION).length;
     if (existing >= CONSULTATION_DAILY_CAP) return { slots: [], reason: 'consultation-cap' };
@@ -2040,8 +2041,10 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   let gapFilled = null;
   if (staffFixed === HASSAN_SLOT_TIMES) {
     const boundary = parseTime(GAP_FILL_BOUNDARY);
+    // A consultation is not "part of his morning booked" (0102): only a
+    // real appointment opens the rest of it.
     const morningEnd = (busy || [])
-      .filter((bk) => !bookedIsFourHour(bk))
+      .filter((bk) => !bookedIsFourHour(bk) && !consultIds.has(String(bk.service_id)))
       .map((bk) => parseTime(bk.end_time))
       .filter((e) => e > open && e <= boundary)
       .reduce((a, e) => Math.max(a, e), 0);
@@ -2173,7 +2176,10 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     if (splitAt != null && t < splitAt && (t + duration) > splitAt) return false;
     return !allRanges.some(([s, e]) => {
       if (!(t < e && (t + duration) > s)) return false; // no overlap, not a conflict anyway
-      if (svc.consultationRule && s !== t) return false; // exempt - just can't share the exact start minute
+      // A new consultation nests inside any appointment, but not inside
+      // another consultation, and not at the minute something starts (0102).
+      if (svc.consultationRule && s !== t
+          && !bookedConsults.some(([cs, ce]) => cs === s && ce === e)) return false;
       if (nestsInside(t, s, e)) return false; // a consultation already there, inside this one
       if (overlapEligible && (e - s) === BALAYAGE_DURATION && OVERLAP_ANCHORS[s] === t
         && !(t === 17 * 60 && colourAt13)) return false; // exempt pairing
@@ -2211,7 +2217,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
     // the earliest survive.
     const distanceToWork = (t) => {
       let best = Infinity;
-      for (const [bs, be] of allRanges) {
+      for (const [bs, be] of solidRanges) {
         const gap = t >= be ? t - be : (bs >= t + duration ? bs - (t + duration) : 0);
         if (gap < best) best = gap;
       }
