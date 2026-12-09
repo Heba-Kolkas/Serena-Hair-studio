@@ -1655,7 +1655,8 @@ function renderCalendar() {
     const open = !outOfRange && calendarAvailability[iso] === true;
     const selected = state.date === iso;
     cells += `<button type="button" class="calendar-day${selected ? ' selected' : ''}${full ? ' calendar-day-full' : ''}${open ? ' calendar-day-open' : ''}"`
-      + ` data-date="${iso}"${outOfRange || full ? ' disabled' : ''}`
+      // A full day can be tapped (9 December 2026): it shows the waiting list.
+      + ` data-date="${iso}"${outOfRange ? ' disabled' : ''}`
       + (full ? ` title="${labelFor(iso)}" aria-label="${d} - ${labelFor(iso)}"` : '')
       + `>${d}</button>`;
   }
@@ -2300,7 +2301,7 @@ function wlDatesText(plan) {
     + (plan.to ? (no ? ' til ' : ' to ') + prettyDate(plan.to) : '');
 }
 
-function renderWaitlistOffer(grid) {
+function renderWaitlistOffer(grid, opts) {
   if (!state.service || !state.staff) return;
   // The waiting list stays closed while booking is paused, test link or not.
   if (TEST_PASS) return;
@@ -2309,10 +2310,17 @@ function renderWaitlistOffer(grid) {
   if (document.getElementById('waitlistOffer')) return;
   const no = lang() === 'no';
   const el = document.createElement('div');
+  const full = !!(opts && opts.full);
   el.id = 'waitlistOffer';
-  el.className = 'waitlist-offer';
-  el.innerHTML = `
-    <button type="button" class="waitlist-open" id="waitlistOpen">
+  el.className = 'waitlist-offer' + (full ? ' is-full' : '');
+  // On a day with no times it is the first thing offered, so it says what it does.
+  el.innerHTML = full
+    ? `<button type="button" class="waitlist-open" id="waitlistOpen">
+      <i class="fa-regular fa-bell"></i>
+      ${no ? 'Sett deg på ventelisten' : 'Join the waiting list'}
+    </button>
+    <span class="waitlist-offer-sub">${no ? 'Vi sender deg en e-post hvis en tid blir ledig.' : 'We email you if a time opens up.'}</span>`
+    : `<button type="button" class="waitlist-open" id="waitlistOpen">
       <i class="fa-regular fa-bell"></i>
       ${no ? 'Ingen tid som passer? Sett deg på ventelisten' : 'No time that suits you? Join the waiting list'}
     </button>`;
@@ -2531,7 +2539,13 @@ async function submitWaitlist() {
 }
 
 async function renderDeadEndHelp(grid, dateIso, opts) {
+  // The waiting list first, at once (9 December 2026: full days can be
+  // tapped for it); other stylists and later days follow when they are known.
+  renderWaitlistOffer(grid, { full: true });
+  const run = slotsRun;
   const alts = await findAlternatives(dateIso);
+  // Another day was tapped meanwhile: these suggestions belong to this one.
+  if (run !== slotsRun) return;
   const sameDay = alts.filter((a) => a.sameDay);
   const laterOnly = alts.filter((a) => !a.sameDay && a.nextDate);
   // Suppressed when the caller has already led with it — repeating the same
@@ -2726,7 +2740,10 @@ async function generateSlots() {
     return;
   }
   if (!slots.length) {
-    grid.innerHTML = '<p class="slot-empty" data-en="Fully booked - please try another date." data-no="Fullbooket - prøv en annen dato.">Fully booked - please try another date.</p>';
+    const who = state.staff ? state.staff.name.split(' ')[0] : '';
+    grid.innerHTML = `<p class="slot-empty">${lang() === 'no'
+      ? `${escHtml(who)} er fullbooket ${escHtml(prettyDate(state.date))}.`
+      : `${escHtml(who)} is fully booked on ${escHtml(prettyDate(state.date))}.`}</p>`;
     await renderDeadEndHelp(grid, state.date);
     return;
   }
