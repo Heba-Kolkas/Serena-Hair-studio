@@ -655,6 +655,12 @@ function renderBridalTimeNote() {
 }
 
 function showPanel(name) {
+  // Back at the times or earlier: she is choosing again, not on the waiting
+  // list (it hid "5. Confirm" after a Back from the waiting-list details).
+  if (state.waitlist && parseInt(name, 10) <= 3) {
+    state.waitlist = false;
+    applyWaitlistMode();
+  }
   document.querySelectorAll('.wizard-panel').forEach((p) => p.classList.remove('active'));
   const panel = document.querySelector(`.wizard-panel[data-panel="${name}"]`);
   if (panel) panel.classList.add('active');
@@ -1631,8 +1637,9 @@ function renderCalendar() {
     // working day, whereas a full day is one the salon works and has sold
     // out. Only the second gets the mark.
     const full = !outOfRange && calendarAvailability[iso] === false;
+    const open = !outOfRange && calendarAvailability[iso] === true;
     const selected = state.date === iso;
-    cells += `<button type="button" class="calendar-day${selected ? ' selected' : ''}${full ? ' calendar-day-full' : ''}"`
+    cells += `<button type="button" class="calendar-day${selected ? ' selected' : ''}${full ? ' calendar-day-full' : ''}${open ? ' calendar-day-open' : ''}"`
       + ` data-date="${iso}"${outOfRange || full ? ' disabled' : ''}`
       + (full ? ` title="${labelFor(iso)}" aria-label="${d} - ${labelFor(iso)}"` : '')
       + `>${d}</button>`;
@@ -2463,7 +2470,9 @@ async function generateSlots() {
   const grid = document.getElementById('slotGrid');
   const run = ++slotsRun;
   if (!state.date || !state.staff || !state.service) {
-    grid.innerHTML = '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
+    grid.innerHTML = state.staff && state.service && !state.date
+      ? `<p class="slot-pick-day">${lang() === 'no' ? 'Velg en ledig dag for å se tidene.' : 'Pick a free day to see the times.'}</p>`
+      : '<p style="text-align:center;color:var(--greige);grid-column:1/-1;">Checking availability…</p>';
     return;
   }
 
@@ -2590,7 +2599,11 @@ async function generateSlots() {
     return;
   }
 
-  grid.innerHTML = slots.map((t) => `<button type="button" class="slot-btn" data-mins="${t}">${formatTime(t)}</button>`).join('');
+  const noLang = lang() === 'no';
+  const heading = `<p class="slot-heading">${noLang
+    ? `${slots.length === 1 ? 'Ledig tid' : 'Ledige tider'} ${escHtml(prettyDate(state.date))}`
+    : `${slots.length === 1 ? 'Free time on' : 'Free times on'} ${escHtml(prettyDate(state.date))}`}<span>${noLang ? 'Trykk på en tid for å velge den' : 'Tap a time to choose it'}</span></p>`;
+  grid.innerHTML = heading + slots.map((t) => `<button type="button" class="slot-btn" data-mins="${t}">${formatTime(t)}</button>`).join('');
   grid.querySelectorAll('.slot-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       grid.querySelectorAll('.slot-btn').forEach((b) => b.classList.remove('selected'));
@@ -3077,7 +3090,8 @@ document.getElementById('next2').addEventListener('click', () => {
   // days. allowAutoAdvance only here: arriving at the step is the one moment
   // where skipping a sold-out month is helpful rather than disorienting.
   loadCalendarAvailability({ allowAutoAdvance: true });
-  if (state.date) generateSlots();
+  // With no day picked yet this says "Pick a free day to see the times".
+  generateSlots();
 });
 document.getElementById('next3').addEventListener('click', () => {
   // The phone rules are fetched while she types her name, not when she presses Next.

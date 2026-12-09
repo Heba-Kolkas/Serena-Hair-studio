@@ -612,16 +612,75 @@ button.wizard-step-dot.active { background: var(--taupe); }
    tooltip both say why. */
 .calendar-day-full:disabled { cursor: not-allowed; }
 
+/* ── WHICH DAYS ARE FREE (9 December 2026) ──
+   A free day is the one that stands out: a white disc with a gold dot under
+   the number. A sold-out day is quiet - faded and struck through, no box - and
+   a closed or past day is fainter still. The legend under the month says so. */
+.calendar-day.calendar-day-open {
+  background: #fff;
+  font-weight: 500;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(44, 36, 32, 0.08);
+  position: relative;
+}
+.calendar-day.calendar-day-open::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--gold, #C9A96E);
+  transform: translateX(-50%);
+}
+.calendar-day.calendar-day-open.selected { background: var(--taupe); color: #fff; }
+.calendar-day.calendar-day-open.selected::after { background: #fff; }
+.calendar-day.calendar-day-full,
+.calendar-day.calendar-day-full:disabled { background: transparent; color: #c9bfb6; font-weight: 400; }
+.calendar-day-full::after { width: 14px; height: 1.5px; background: #cdbfb2; }
+.calendar-day:disabled:not(.calendar-day-full) { color: #ddd5cc; }
+.calendar-legend {
+  display: flex; justify-content: center; gap: 1.2rem;
+  margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid rgba(181, 168, 154, 0.18);
+  font-size: 0.7rem; color: var(--greige);
+}
+.calendar-legend .lg { display: inline-flex; align-items: center; gap: 0.4rem; }
+.calendar-legend .lg i { display: inline-block; position: relative; width: 1.05rem; height: 1.05rem; border-radius: 50%; }
+.calendar-legend .lg-open i { background: #fff; box-shadow: 0 1px 3px rgba(44, 36, 32, 0.12); }
+.calendar-legend .lg-open i::after {
+  content: ''; position: absolute; left: 50%; bottom: 2px; width: 3px; height: 3px;
+  border-radius: 50%; background: var(--gold, #C9A96E); transform: translateX(-50%);
+}
+.calendar-legend .lg-full i::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 0.8rem; height: 1.5px;
+  background: #cdbfb2; transform: translate(-50%, -50%);
+}
+
 .slot-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
   gap: 0.6rem;
 }
+/* The times: a heading saying which day they are for, and buttons that look
+   like buttons. */
+.slot-heading {
+  grid-column: 1 / -1;
+  margin: 0.4rem 0 0.1rem;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--espresso);
+  text-align: left;
+}
+.slot-heading span { display: block; font-size: 0.72rem; font-weight: 400; color: var(--greige); margin-top: 0.1rem; }
+.slot-pick-day { grid-column: 1 / -1; text-align: center; color: var(--greige); font-size: 0.85rem; padding: 0.6rem 0; }
 .slot-btn {
-  padding: 0.6rem 0.4rem;
-  border: 1px solid rgba(255,255,255,0.55);
-  border-radius: 10px;
-  background: rgba(255,255,255,0.38);
+  padding: 0.7rem 0.4rem;
+  border: 1px solid var(--warmgrey, #e9e3db);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(44, 36, 32, 0.05);
   /* No backdrop blur: phones redrew it for every card on every scroll frame, for a frosting that barely shows over the soft background. */
   color: var(--espresso);
   font-family: var(--font-body);
@@ -1642,7 +1701,10 @@ body.other-booking-open { overflow: hidden; }
    simply pick another date and a form in their way would be noise. */
 .waitlist-offer { margin-top: 1.1rem; }
 /* Under the time buttons it takes the whole row, not one button's cell. */
-.slot-grid > .waitlist-offer, #slotGrid > .waitlist-offer { grid-column: 1 / -1; margin-top: 0.6rem; }
+.slot-grid > .waitlist-offer, #slotGrid > .waitlist-offer {
+  grid-column: 1 / -1; margin-top: 0.5rem; padding-top: 0.9rem;
+  border-top: 1px dashed rgba(181, 168, 154, 0.35); text-align: center;
+}
 .waitlist-open {
   display: inline-flex;
   align-items: center;

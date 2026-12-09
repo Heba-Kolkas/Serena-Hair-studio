@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/booking.css?v=26">
+    <link rel="stylesheet" href="/css/booking.css?v=27">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -97,6 +97,11 @@
                         <span data-en="Mon" data-no="Man">Mon</span><span data-en="Tue" data-no="Tir">Tue</span><span data-en="Wed" data-no="Ons">Wed</span><span data-en="Thu" data-no="Tor">Thu</span><span data-en="Fri" data-no="Fre">Fri</span><span data-en="Sat" data-no="Lør">Sat</span><span data-en="Sun" data-no="Søn">Sun</span>
                     </div>
                     <div class="calendar-grid" id="calendarGrid"></div>
+                    <!-- What the days mean, in one line under the month (9 December 2026). -->
+                    <div class="calendar-legend" aria-hidden="true">
+                        <span class="lg lg-open"><i></i><span data-en="Free" data-no="Ledig">Free</span></span>
+                        <span class="lg lg-full"><i></i><span data-en="Fully booked" data-no="Fullbooket">Fully booked</span></span>
+                    </div>
                 </div>
                 <div class="slot-grid" id="slotGrid"></div>
                 <div class="wizard-nav">
@@ -268,7 +273,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
     <script src="/js/cookie-consent.js?v=2" defer></script>
-    <script type="module" src="/js/booking.js?v=49"></script>
+    <script type="module" src="/js/booking.js?v=50"></script>
 </body>
 
 </html>
