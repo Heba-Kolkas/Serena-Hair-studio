@@ -2429,7 +2429,7 @@ function renderWlPlanNote() {
   note.hidden = false;
   note.innerHTML = `<i class="fa-regular fa-bell" aria-hidden="true"></i>
     <div><strong>${no ? 'Du settes på ventelisten når du booker' : 'You join the waiting list when you book'}</strong>
-    <span>${escHtml(wlDatesText(plan))} · ${escHtml(wlWho(plan))}. ${no ? 'Velg en ledig tid under - blir en tid før den ledig, sender vi deg en e-post.' : 'Now pick a free time below - if a time before it opens up, we email you.'}</span>
+    <span>${escHtml(wlDatesText(plan))} · ${escHtml(wlWho(plan))}. ${no ? 'Velg en ledig dag og tid - blir en tid før den ledig, sender vi deg en e-post.' : 'Now pick a free day and time - if a time before it opens up, we email you.'}</span>
     <span class="wl-plan-links"><button type="button" data-wl="change">${no ? 'Endre' : 'Change'}</button>
     <button type="button" data-wl="remove">${no ? 'Ikke sett meg på listen' : 'Don\u2019t add me to the list'}</button></span></div>`;
   note.querySelector('[data-wl="change"]').onclick = openWaitlistPopup;
@@ -2586,12 +2586,13 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
     // Nobody is free on the chosen day — offer the soonest each of them has,
     // rather than leaving the client with nowhere to go.
     bits.push(`<p class="slot-alt-lead">${no
-      ? 'Ingen er ledige akkurat denne dagen - men det er ledig tid snart:'
-      : "Nobody's free on that exact day - but there is time soon:"}</p>`);
+      ? 'Ingen er ledige den dagen. Første ledige:'
+      : 'No one is free that day. Soonest:'}</p>`);
+    // Short dates, so the button fits beside the waiting list on a phone.
+    const shortDate = (iso) => new Date(iso + 'T00:00:00')
+      .toLocaleDateString(no ? 'nb-NO' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
     bits.push('<div class="slot-alt-row">' + laterOnly.map((a) =>
-      `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}">${no
-        ? `${firstName(a.staff)} - ${prettyDate(a.nextDate)}`
-        : `${firstName(a.staff)} - ${prettyDate(a.nextDate)}`}</button>`).join('') + '</div>');
+      `<button type="button" class="slot-alt-btn" data-staff="${a.staff.id}" data-date="${a.nextDate}" aria-label="${escHtml(`${firstName(a.staff)} - ${prettyDate(a.nextDate)}`)}">${escHtml(firstName(a.staff))} · ${escHtml(shortDate(a.nextDate))}</button>`).join('') + '</div>');
   }
 
   if (nextOpen) {
@@ -2603,7 +2604,28 @@ async function renderDeadEndHelp(grid, dateIso, opts) {
 
   wrap.innerHTML = bits.join('');
   grid.appendChild(wrap);
-  renderWaitlistOffer(grid);
+  // One card on the phone (9 December 2026): the waiting list sits beside
+  // "Book with ..." in the same row instead of as its own block above it.
+  const offer = document.getElementById('waitlistOffer');
+  if (offer && grid.contains(offer)) {
+    let row = wrap.querySelector('.slot-alt-row');
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'slot-alt-row';
+      wrap.insertBefore(row, wrap.querySelector('.slot-alt-link'));
+    }
+    const btn = offer.querySelector('#waitlistOpen');
+    if (btn) {
+      // Short beside another button; in full when it is the only one.
+      const alone = !row.querySelector('.slot-alt-btn');
+      btn.innerHTML = `<i class="fa-regular fa-bell"></i> ${alone
+        ? (no ? 'Sett deg på ventelisten' : 'Join the waiting list')
+        : (no ? 'Venteliste' : 'Waiting list')}`;
+      btn.setAttribute('aria-label', no ? 'Sett deg på ventelisten' : 'Join the waiting list');
+    }
+    offer.classList.add('in-row');
+    row.appendChild(offer);
+  }
 
   wrap.querySelectorAll('[data-staff]').forEach((btn) => {
     btn.addEventListener('click', () => switchToStylist(btn.dataset.staff, btn.dataset.date || null));

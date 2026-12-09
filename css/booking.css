@@ -613,7 +613,7 @@ button.wizard-step-dot.active { background: var(--taupe); }
 .calendar-day-full:disabled { cursor: not-allowed; }
 
 /* ── WHICH DAYS ARE FREE (9 December 2026) ──
-   A free day is the one that stands out: a white disc with a gold dot under
+   A free day is the one that stands out: a white disc with a taupe dot under
    the number. A sold-out day is quiet - faded and struck through, no box - and
    a closed or past day is fainter still. The legend under the month says so. */
 .calendar-day.calendar-day-open {
@@ -631,7 +631,7 @@ button.wizard-step-dot.active { background: var(--taupe); }
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--gold, #C9A96E);
+  background: var(--mocha, #8c7d70);
   transform: translateX(-50%);
 }
 .calendar-day.calendar-day-open.selected { background: var(--taupe); color: #fff; }
@@ -659,7 +659,7 @@ button.wizard-step-dot.active { background: var(--taupe); }
 .calendar-legend .lg-open i { background: #fff; box-shadow: 0 1px 3px rgba(44, 36, 32, 0.12); }
 .calendar-legend .lg-open i::after {
   content: ''; position: absolute; left: 50%; bottom: 2px; width: 3px; height: 3px;
-  border-radius: 50%; background: var(--gold, #C9A96E); transform: translateX(-50%);
+  border-radius: 50%; background: var(--mocha, #8c7d70); transform: translateX(-50%);
 }
 .calendar-legend .lg-full i::after {
   content: ''; position: absolute; left: 50%; top: 50%; width: 0.8rem; height: 1.5px;
@@ -1004,6 +1004,21 @@ body.has-sticky-bar #back-top.visible {
   cursor: pointer;
 }
 .slot-alt-link:hover { color: var(--espresso); }
+/* Compact on the phone (9 December 2026): the reason, then one card with the
+   choices side by side, so nothing needs scrolling. */
+#slotGrid > .slot-empty { padding: 0.9rem 0 0.5rem; }
+.slot-alt > .slot-alt-link:first-child { margin-top: 0; }
+.slot-alt-lead { margin-bottom: 0.6rem; }
+.slot-alt-row > .waitlist-offer.in-row { display: contents; }
+.slot-alt-row > .waitlist-offer.in-row .waitlist-offer-sub { display: none; }
+.slot-alt-row .waitlist-open {
+  padding: 0.55rem 1rem; font-size: 0.76rem;
+  border-color: var(--taupe); background: #fff; gap: 0.4rem;
+}
+.slot-alt-row > .slot-alt-btn, .slot-alt-row .waitlist-open {
+  flex: 1 1 auto; justify-content: center; max-width: 15rem; white-space: nowrap; padding-left: 0.85rem; padding-right: 0.85rem;
+}
+.slot-alt-link { margin-top: 0.6rem; }
 
 
 /* ── WIDE SCREENS ──
@@ -1149,11 +1164,11 @@ body.has-sticky-bar #back-top.visible {
   width: 1.1rem;
   height: 1.1rem;
   margin-top: 0.15rem;
-  accent-color: var(--gold, #C9A96E);
+  accent-color: var(--mocha, #8c7d70);
   cursor: pointer;
 }
 .terms-check:hover { border-color: var(--taupe, #B5A89A); }
-.terms-check:focus-within { outline: 2px solid var(--gold, #C9A96E); outline-offset: 2px; }
+.terms-check:focus-within { outline: 2px solid var(--mocha, #8c7d70); outline-offset: 2px; }
 .terms-check-missing {
   border-color: #C25E4B;
   background: rgba(194, 94, 75, 0.06);
@@ -1181,7 +1196,7 @@ body.has-sticky-bar #back-top.visible {
   text-align: center;
   color: var(--espresso, #3f3632);
   background: var(--linen, #fdfaf5);
-  border: 1px solid var(--gold, #C9A96E);
+  border: 1px solid var(--mocha, #8c7d70);
   border-radius: 10px;
   cursor: pointer;
   transition: background 0.2s ease, transform 0.15s ease;
@@ -1189,7 +1204,7 @@ body.has-sticky-bar #back-top.visible {
 .slot-alt-primary strong { font-weight: 600; }
 .slot-alt-primary:hover { background: var(--blush, #ebe2d6); }
 .slot-alt-primary:active { transform: translateY(1px); }
-.slot-alt-primary:focus-visible { outline: 2px solid var(--gold, #C9A96E); outline-offset: 2px; }
+.slot-alt-primary:focus-visible { outline: 2px solid var(--mocha, #8c7d70); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .slot-alt-primary { transition: none; }
 }
@@ -1234,7 +1249,7 @@ body.has-sticky-bar #back-top.visible {
   border-color: var(--espresso);
   color: var(--linen);
 }
-.category-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.category-tab:focus-visible { outline: 2px solid var(--mocha, #8c7d70); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .category-tab { transition: none; }
 }
@@ -1700,7 +1715,7 @@ body.other-booking-open { overflow: hidden; }
   border-right: none;
   border-bottom: none;
   border-left: none;
-  border-top: 1px solid rgba(201, 169, 110, 0.3);
+  border-top: 1px solid rgba(150, 135, 122, 0.3);
   font-size: 0.8rem;
 }
 
@@ -1729,7 +1744,7 @@ body.other-booking-open { overflow: hidden; }
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 .waitlist-open:hover { border-color: var(--taupe, #B5A89A); background: rgba(255,255,255,0.8); }
-.waitlist-open i { color: var(--gold, #C9A96E); }
+.waitlist-open i { color: var(--mocha, #8c7d70); }
 /* On a day with no times: right under the "fully booked" line, no divider. */
 #slotGrid > .waitlist-offer.is-full {
   border-top: none; margin-top: 0.3rem; padding-top: 0;
@@ -1746,18 +1761,18 @@ body.other-booking-open { overflow: hidden; }
    saying what she is waiting for and when suits her, then her details once. */
 .waitlist-card {
   background: rgba(255,255,255,0.5);
-  border: 1px solid rgba(201, 169, 110, 0.35);
+  border: 1px solid rgba(150, 135, 122, 0.35);
   border-radius: 16px;
   padding: 1rem 1rem 0.9rem;
   margin-bottom: 1.4rem;
   box-shadow: 0 6px 20px rgba(44,36,32,0.05);
   text-align: left;
 }
-.waitlist-card-head { display: flex; gap: 0.75rem; align-items: center; padding-bottom: 0.85rem; border-bottom: 1px solid rgba(201, 169, 110, 0.22); }
+.waitlist-card-head { display: flex; gap: 0.75rem; align-items: center; padding-bottom: 0.85rem; border-bottom: 1px solid rgba(150, 135, 122, 0.22); }
 .waitlist-card-icon {
   flex: none; width: 2.3rem; height: 2.3rem; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(201, 169, 110, 0.14); color: var(--gold, #C9A96E); font-size: 0.95rem;
+  background: rgba(150, 135, 122, 0.14); color: var(--mocha, #8c7d70); font-size: 0.95rem;
 }
 .waitlist-card-text { min-width: 0; line-height: 1.35; }
 .waitlist-card-text strong { display: block; font-weight: 500; font-size: 0.95rem; color: var(--espresso, #3f3632); }
@@ -1773,8 +1788,8 @@ body.other-booking-open { overflow: hidden; }
   border: 1px solid var(--warmgrey, #e9e3db); border-radius: 999px;
   background: #fff; font-size: 0.8rem; color: var(--espresso, #3f3632); cursor: pointer;
 }
-.waitlist-chip input { width: auto; margin: 0; accent-color: var(--gold, #C9A96E); }
-.waitlist-chip:has(input:checked) { border-color: var(--gold, #C9A96E); background: rgba(201, 169, 110, 0.1); }
+.waitlist-chip input { width: auto; margin: 0; accent-color: var(--mocha, #8c7d70); }
+.waitlist-chip:has(input:checked) { border-color: var(--mocha, #8c7d70); background: rgba(150, 135, 122, 0.1); }
 .waitlist-card-note { font-size: 0.76rem; line-height: 1.55; color: var(--greige, #9f948e); margin: 0.85rem 0 0; }
 .waitlist-consent { font-size: 0.76rem; line-height: 1.5; color: var(--greige, #9f948e); margin: 0.2rem 0 0; text-align: center; }
 .waitlist-done-what { font-size: 0.92rem; color: var(--espresso, #3f3632); margin: 0.6rem 0 0.4rem; }
@@ -1812,8 +1827,8 @@ body.other-booking-open { overflow: hidden; }
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 .wl-choice strong { display: block; font-size: 0.9rem; font-weight: 500; color: var(--espresso, #3f3632); margin-bottom: 0.1rem; }
-.wl-choice input { margin: 0.2rem 0 0; flex: none; accent-color: var(--gold, #C9A96E); width: 1.05rem; height: 1.05rem; }
-.wl-choice:has(input:checked) { border-color: var(--gold, #C9A96E); background: rgba(201, 169, 110, 0.1); }
+.wl-choice input { margin: 0.2rem 0 0; flex: none; accent-color: var(--mocha, #8c7d70); width: 1.05rem; height: 1.05rem; }
+.wl-choice:has(input:checked) { border-color: var(--mocha, #8c7d70); background: rgba(150, 135, 122, 0.1); }
 .wl-box p.wl-consent-line { font-size: 0.74rem; line-height: 1.5; margin: 0.9rem 0 0.9rem; text-align: center; }
 .wl-box p.wl-error { color: #a64a3a; font-size: 0.8rem; margin: -0.3rem 0 0.8rem; text-align: center; }
 .wl-error[hidden] { display: none; }
@@ -1821,11 +1836,11 @@ body.other-booking-open { overflow: hidden; }
 .wl-plan-note {
   display: flex; gap: 0.7rem; align-items: flex-start; text-align: left;
   max-width: 22rem; margin: 1rem auto 0.2rem; padding: 0.85rem 1rem;
-  border-radius: 14px; background: rgba(201, 169, 110, 0.1); border: 1px solid rgba(201, 169, 110, 0.35);
+  border-radius: 14px; background: rgba(150, 135, 122, 0.1); border: 1px solid rgba(150, 135, 122, 0.35);
   font-size: 0.8rem; line-height: 1.5; color: var(--espresso, #3f3632);
 }
 .wl-plan-note[hidden] { display: none; }
-.wl-plan-note > i { color: var(--gold, #C9A96E); margin-top: 0.2rem; }
+.wl-plan-note > i { color: var(--mocha, #8c7d70); margin-top: 0.2rem; }
 .wl-plan-note strong { display: block; font-weight: 500; font-size: 0.86rem; }
 .wl-plan-note span { display: block; color: var(--greige, #9f948e); }
 .wl-plan-confirm { max-width: none; margin: 1.1rem 0 0.3rem; }
@@ -1847,12 +1862,12 @@ body.other-booking-open { overflow: hidden; }
   cursor: pointer; text-align: left;
   transition: border-color 0.2s ease, background 0.2s ease;
 }
-.sooner-card:has(.sooner-switch:checked) { border-color: var(--gold, #C9A96E); background: rgba(201, 169, 110, 0.1); }
+.sooner-card:has(.sooner-switch:checked) { border-color: var(--mocha, #8c7d70); background: rgba(150, 135, 122, 0.1); }
 .sooner-card[hidden] { display: none; }
 .sooner-icon {
   flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(201, 169, 110, 0.14); color: var(--gold, #C9A96E); font-size: 0.9rem;
+  background: rgba(150, 135, 122, 0.14); color: var(--mocha, #8c7d70); font-size: 0.9rem;
 }
 .sooner-text { flex: 1; min-width: 0; line-height: 1.45; }
 .sooner-text strong { display: block; font-weight: 500; font-size: 0.9rem; color: var(--espresso, #3f3632); margin-bottom: 0.15rem; }
@@ -1868,19 +1883,19 @@ body.other-booking-open { overflow: hidden; }
   width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(44,36,32,0.25); transition: transform 0.2s ease;
 }
-.sooner-switch:checked { background: var(--gold, #C9A96E); }
+.sooner-switch:checked { background: var(--mocha, #8c7d70); }
 .sooner-switch:checked::after { transform: translateX(1.15rem); }
-.sooner-switch:focus-visible { outline: 2px solid var(--gold, #C9A96E); outline-offset: 2px; }
+.sooner-switch:focus-visible { outline: 2px solid var(--mocha, #8c7d70); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .sooner-switch, .sooner-switch::after { transition: none; } }
 /* On the success screen. */
 .sooner-done {
   display: flex; gap: 0.6rem; align-items: flex-start; text-align: left;
   max-width: 26rem; margin: 0 auto 1.4rem; padding: 0.8rem 1rem;
-  border-radius: 14px; background: rgba(201, 169, 110, 0.1); border: 1px solid rgba(201, 169, 110, 0.3);
+  border-radius: 14px; background: rgba(150, 135, 122, 0.1); border: 1px solid rgba(150, 135, 122, 0.3);
   font-size: 0.85rem; line-height: 1.55; color: var(--espresso, #3f3632);
 }
 .sooner-done[hidden] { display: none; }
-.sooner-done > i { color: var(--gold, #C9A96E); margin-top: 0.25rem; }
+.sooner-done > i { color: var(--mocha, #8c7d70); margin-top: 0.25rem; }
 .sooner-done strong { font-weight: 500; }
 .sooner-retry { font: inherit; background: none; border: none; padding: 0; color: var(--taupe, #9a8577); text-decoration: underline; cursor: pointer; }
 
