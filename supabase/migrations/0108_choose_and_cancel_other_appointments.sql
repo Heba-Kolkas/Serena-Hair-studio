@@ -26,7 +26,8 @@
 --
 -- Safe to run more than once. Creates no tables. The check at the bottom
 -- should show three "true"; the last one tries it on made-up appointments
--- and undoes them again.
+-- (at odd times like 07:13, so they never meet a real booking) and undoes
+-- them again.
 
 -- ═══ 1. EVERY CANCELLATION RECORDS WHEN ═══
 create or replace function tg_booking_cancelled_at()
@@ -122,14 +123,14 @@ begin
     perform set_config('app.booking_notify', 'false', true);
     -- Two colours she already had, and the new one she has just booked.
     insert into bookings (service_id, staff_id, customer_name, customer_email, customer_phone, date, start_time, end_time, status, notes)
-    values (v_bal, v_kani, 'Check 0108', 'kontroll@studioserena.no', '+4798765108', v_d + 3, '11:00', '15:00', 'confirmed', 'TEST BOOKING 0108') returning * into v_a;
+    values (v_bal, v_kani, 'Check 0108', 'kontroll@studioserena.no', '+4798765108', v_d + 3, '07:13', '11:13', 'confirmed', 'TEST BOOKING 0108') returning * into v_a;
     insert into bookings (service_id, staff_id, customer_name, customer_email, customer_phone, date, start_time, end_time, status, notes)
-    values (v_bal, v_hassan, 'Check 0108', 'kontroll@studioserena.no', '+47 987 65 108', v_d + 20, '11:00', '15:00', 'confirmed', 'TEST BOOKING 0108') returning * into v_b;
+    values (v_bal, v_hassan, 'Check 0108', 'kontroll@studioserena.no', '+47 987 65 108', v_d + 20, '07:17', '11:17', 'confirmed', 'TEST BOOKING 0108') returning * into v_b;
     insert into bookings (service_id, staff_id, customer_name, customer_email, customer_phone, date, start_time, end_time, status, notes)
-    values (v_bal, v_hassan, 'Check 0108', 'kontroll@studioserena.no', '+4798765108', v_d, '11:00', '15:00', 'confirmed', 'TEST BOOKING 0108') returning * into v_new;
+    values (v_bal, v_hassan, 'Check 0108', 'kontroll@studioserena.no', '+4798765108', v_d, '07:11', '11:11', 'confirmed', 'TEST BOOKING 0108') returning * into v_new;
     -- Someone else's.
     insert into bookings (service_id, staff_id, customer_name, customer_email, customer_phone, date, start_time, end_time, status, notes)
-    values (v_bal, v_kani, 'Someone Else', 'annen@studioserena.no', '+4798765199', v_d + 5, '11:00', '15:00', 'confirmed', 'TEST BOOKING 0108') returning * into v_x;
+    values (v_bal, v_kani, 'Someone Else', 'annen@studioserena.no', '+4798765199', v_d + 5, '07:19', '11:19', 'confirmed', 'TEST BOOKING 0108') returning * into v_x;
 
     -- a: both of her other appointments are listed, not the new one, not the other person's.
     select count(*) into v_n from my_other_appointments(v_new.id, v_new.booking_ref);
