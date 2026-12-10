@@ -8167,6 +8167,15 @@ function waitlistWindowText(r) {
   if (r.latest_date) return `${f(r.earliest_date)} – ${f(r.latest_date)}`;
   return r.earliest_date > todayStr() ? `from ${f(r.earliest_date)}` : 'any day';
 }
+// Whether they already have an appointment (0104; nothing until it is run).
+function waitlistApptNote(r) {
+  if (r.appt_count == null) return '';
+  if (!r.appt_count) return '<div class="wl-appt none"><i class="fa-regular fa-calendar"></i> No appointment booked</div>';
+  const day = new Date(r.next_appt_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const more = r.appt_count > 1 ? ` (+${r.appt_count - 1} more)` : '';
+  return `<div class="wl-appt has"><i class="fa-solid fa-calendar-check"></i> Already booked: ${escHtml(day)}, ${escHtml(String(r.next_appt_start || '').slice(0, 5))} · ${
+    escHtml(r.next_appt_service || '')}${r.next_appt_staff ? ` with ${escHtml(r.next_appt_staff)}` : ''}${more}</div>`;
+}
 function renderWaitlist() {
   const list = document.getElementById('wlList');
   const count = document.getElementById('wlCountText');
@@ -8184,6 +8193,7 @@ function renderWaitlist() {
       <div class="wl-main">
         <div class="wl-name">${escHtml(r.customer_name)}${r.added_by_staff ? ' <span class="wl-tag">added by the salon</span>' : ''}</div>
         <div class="wl-what">${escHtml(r.service_name)} · ${escHtml(r.staff_name || 'any stylist')} · ${escHtml(waitlistWindowText(r))}</div>
+        ${waitlistApptNote(r)}
         <div class="hano-contact">${phone ? `<span class="hano-field"><a href="tel:${escHtml(phone)}">${escHtml(phone)}</a></span>` : ''}${
           email ? `<span class="hano-field"><a href="mailto:${escHtml(email)}">${escHtml(email)}</a></span>` : '<span class="wl-noemail">No email - gets no automatic offers</span>'}</div>
         ${r.notes ? `<div class="hano-note">${escHtml(r.notes)}</div>` : ''}
