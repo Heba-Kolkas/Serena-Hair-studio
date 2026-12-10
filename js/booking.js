@@ -2156,6 +2156,21 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
   const noColourAt13 = !!staff.allow_overlap_booking && isFourHourBooking(svc)
     && !BRIDAL_CATEGORIES.includes(svc.category);
 
+  // ...and the pairing works the other way round too (0105): his colour at
+  // 11:00 / 15:00 goes in beside a client already booked at 13:00 / 17:00, so a
+  // cancelled colour opens again exactly as the day was (10 December: his 11:00
+  // on 11 Dec stayed shut because the 13:00 client was still there). Not beside
+  // an updo, bridal or consultation, and never beside blocked time.
+  const colourBesideClient = !!staff.allow_overlap_booking && duration === BALAYAGE_DURATION
+    && !BRIDAL_CATEGORIES.includes(svc.category);
+  const pairableClients = (busy || [])
+    .filter((b) => !bookedIsFourHour(b) && !bridalServiceIds.has(String(b.service_id))
+      && !consultationIds.has(String(b.service_id)))
+    .map((b) => [parseTime(b.start_time), parseTime(b.end_time)]);
+  const besideClient = (t, s, e) => colourBesideClient && OVERLAP_ANCHORS[t] === s
+    && pairableClients.some(([cs, ce]) => cs === s && ce === e)
+    && !blockedRanges.some(([bs, be]) => bs === s && be === e);
+
   // A consultation already booked sits inside the new appointment if it
   // starts 30 minutes or more into it and is over by its end (0101): then it
   // is no obstacle. 10 December: Kani's 16:45 consultation hid her 15:00 colour.
@@ -2183,6 +2198,7 @@ function computeSlotsFor(dateIso, hours, blocked, busy, staffOverride) {
       if (nestsInside(t, s, e)) return false; // a consultation already there, inside this one
       if (overlapEligible && (e - s) === BALAYAGE_DURATION && OVERLAP_ANCHORS[s] === t
         && !(t === 17 * 60 && colourAt13)) return false; // exempt pairing
+      if (besideClient(t, s, e)) return false; // the same pairing, colour booked second
       return true;
     });
   });
