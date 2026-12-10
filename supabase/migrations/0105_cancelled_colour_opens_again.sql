@@ -85,7 +85,9 @@ begin
 
     -- Day 2: a client at 17:00, and one at 12:00.
     perform book_appointment_core(v_wb, v_hassan, v_d2, '17:00', 'Check 0105', 'kontroll@studioserena.no', '+4798765105', 'TEST BOOKING 0105', null, true, false, true);
-    perform book_appointment_core(v_wb, v_hassan, v_d2, '12:00', 'Check 0105', 'kontroll@studioserena.no', '+4798765105', 'TEST BOOKING 0105', null, true, false, true);
+    -- (12:00 is none of his times, so it is put straight in, as the panel can.)
+    insert into bookings (service_id, staff_id, customer_name, customer_email, customer_phone, date, start_time, end_time, notes, status)
+    values (v_wb, v_hassan, 'Check 0105', 'kontroll@studioserena.no', '+4798765105', v_d2, '12:00', '13:00', 'TEST BOOKING 0105', 'confirmed');
     -- c: the 15:00 colour goes in beside the 17:00 client.
     begin perform book_appointment_core(v_bal, v_hassan, v_d2, '15:00', 'Check 0105', 'kontroll@studioserena.no', '+4798765105', 'TEST BOOKING 0105', null, false, true, true); v_res := v_res || 'c:ok '; exception when others then v_res := v_res || 'c:no (' || sqlerrm || ') '; end;
     -- d: but the 12:00 client still stops an 11:00 colour.
