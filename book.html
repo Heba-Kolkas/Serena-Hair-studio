@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/css/fontawesome/css/all.min.css" />
 
     <link rel="stylesheet" href="/style.css?v=21">
-    <link rel="stylesheet" href="/css/booking.css?v=31">
+    <link rel="stylesheet" href="/css/booking.css?v=32">
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#faf6ef" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -178,6 +178,9 @@
                 <h2 class="wizard-panel-title"><span data-en="Confirm Your" data-no="Bekreft Din">Confirm Your</span> <em data-en="Booking" data-no="Bestilling">Booking</em></h2>
                 <div class="summary-card" id="summaryCard"></div>
                 <div class="notice-pending" id="summaryPending" hidden></div>
+                <!-- Came from a waiting-list email and already booked later for
+                     this service: which appointment this one replaces (0106). -->
+                <div class="wl-plan-note wl-plan-confirm swap-card" id="swapCard" hidden></div>
                 <!-- Book AND wait (9 December 2026): optional and off unless she
                      switches it on. She keeps this appointment and is emailed if
                      an earlier time with the same stylist opens up. A switch, not a
@@ -274,7 +277,7 @@
     <script src="/js/include.js" async></script>
     <script src="/js/nav.js?v=7" defer></script>
     <script src="/js/cookie-consent.js?v=2" defer></script>
-    <script type="module" src="/js/booking.js?v=63"></script>
+    <script type="module" src="/js/booking.js?v=64"></script>
 </body>
 
 </html>

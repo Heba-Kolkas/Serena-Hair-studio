@@ -3556,17 +3556,21 @@ async function saveAddBooking() {
   }
   if (error) { addBkStatus.textContent = 'Error: ' + error.message; addBkStatus.style.color = '#dc2626'; return; }
 
-  // Booked from the waiting list: she comes off it.
+  const bookingId = Array.isArray(data) ? data[0]?.id : data?.id;
+
+  // Booked from the waiting list: she comes off it, and if she already had a
+  // later appointment for this service, the panel offers to cancel that one
+  // (0106) - the new one replaces it.
   if (addBkWaitlistId) {
     const wl = addBkWaitlistId;
     addBkWaitlistId = null;
     supabase.rpc('staff_waitlist_remove', { p_pin: currentPin, p_id: wl, p_reason: 'booked in the panel' })
       .then(() => refreshWaitlist({ quiet: true }), () => {});
+    if (bookingId) offerWaitlistSwap(wl, bookingId, name);
   }
 
   // Closed the moment the database says yes; everything after happens behind it.
   const forOrder = addBkOrderId;
-  const bookingId = Array.isArray(data) ? data[0]?.id : data?.id;
   addBkStatus.textContent = '';
   closeAddBookingModal();
   toast('✓ Booked');
@@ -3583,6 +3587,23 @@ async function saveAddBooking() {
   if (ownerPanelModal.style.display !== 'none') switchOwnerTab(ownerActiveTab);
   // Onto the schedule now. It used to wait for the next half-minute poll, so
   // a booking made by tapping the grid seemed not to have been saved.
+  refreshGridInBackground();
+}
+
+// After "Book" on the waiting list (0106): she had a later appointment for the
+// same service? Ask, then cancel it - no fee, she gets the usual email. Before
+// 0106 is run the question is simply not asked.
+async function offerWaitlistSwap(entryId, newBookingId, name) {
+  const args = { p_pin: currentPin, p_entry_id: entryId, p_new_booking_id: newBookingId };
+  const { data, error } = await supabase.rpc('staff_waitlist_swap', { ...args, p_apply: false });
+  const r = !error && Array.isArray(data) ? data[0] : null;
+  if (!r) return;
+  const day = new Date(r.old_date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const what = `${r.old_service}${r.old_staff ? ' with ' + r.old_staff : ''} on ${day} at ${String(r.old_start).slice(0, 5)}`;
+  if (!window.confirm(`${name} also has ${what}.\n\nCancel that one? The appointment you just booked replaces it (no fee, and they get the usual cancellation email).`)) return;
+  const res = await supabase.rpc('staff_waitlist_swap', { ...args, p_apply: true });
+  if (res.error) { toast('Could not cancel the old appointment: ' + res.error.message, 'bad'); return; }
+  toast('✓ Old appointment cancelled');
   refreshGridInBackground();
 }
 

@@ -1255,7 +1255,12 @@ function needsConfirmation(svc) {
 const urlPick = (() => {
   const q = new URLSearchParams(location.search);
   const date = q.get('date');
-  return { staff: q.get('staff'), date: /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null };
+  const offer = q.get('offer');
+  return {
+    staff: q.get('staff'), date: /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : null,
+    // The private code that lets this visit release her later appointment (0106).
+    offer: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(offer || '') ? offer : null,
+  };
 })();
 function applyUrlPick(grid) {
   if (!urlPick.staff) return;
@@ -2968,7 +2973,10 @@ async function confirmBooking() {
   // She already has an appointment coming up: is she sure, and should the
   // other one go? More than one is fine. Never blocks the booking: if the
   // check fails, she books as normal.
-  const other = await askAboutOtherBooking();
+  // Came from a waiting-list email and this replaces her later appointment
+  // (0106): she has just seen which one, so the general question is not asked.
+  const swapping = swapApplies() && !swap.keep;
+  const other = swapApplies() ? 'none' : await askAboutOtherBooking();
   if (other === 'back') {
     btn.disabled = false;
     btn.textContent = lang() === 'no' ? 'Bekreft bestilling' : 'Confirm Booking';
@@ -3029,6 +3037,9 @@ async function confirmBooking() {
     // never spoil the booking she has just made, so it is not waited for.
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
     showOtherBookingNote();
+    const oldSwapNote = document.getElementById('swapDoneNote');
+    if (oldSwapNote) oldSwapNote.remove();
+    if (swapping && data.id) releaseOldTime(data);
     const card = document.getElementById('soonerCard');
     // Booking takes her off the waiting list for this service (0100). If she
     // asked to stay on for an earlier time - the popup's "book a time as
@@ -3081,7 +3092,78 @@ function soonerCopy() {
       : `You keep this appointment. If an earlier time with ${who} opens up, we email you and you choose whether to swap. You can stop this at any time.`,
   };
 }
+// ── SWAPPING FROM A WAITING-LIST EMAIL (0106) ──
+// "A time has opened" promises: book it here and we release your old time.
+// Its button carries a private code (offer=). With it the page learns which
+// later appointment of hers this replaces (same service), shows it on the
+// Confirm step, and cancels it for her once she has booked - no fee. She can
+// keep it instead. Without the code (or for a service the salon confirms by
+// hand) nothing here happens, and the usual "you already have an appointment"
+// question is asked as before.
+const swap = { info: null, keep: false };
+if (urlPick.offer) {
+  supabase.rpc('waitlist_offer_info', { p_offer: urlPick.offer }).then(({ data, error }) => {
+    const row = !error && Array.isArray(data) ? data[0] : null;
+    if (row && row.swap_date) { swap.info = row; renderSwapCard(); }
+  }, () => {});
+}
+function swapApplies() {
+  const i = swap.info;
+  if (!i || !state.service || !state.date || state.startTime == null) return false;
+  if (String(state.service.id) !== String(i.offer_service_id) || needsConfirmation(state.service)) return false;
+  const chosen = `${state.date} ${toPgTime(state.startTime).slice(0, 5)}`;
+  return chosen < `${i.swap_date} ${String(i.swap_start).slice(0, 5)}`;
+}
+function swapWhenText() {
+  const i = swap.info;
+  const no = lang() === 'no';
+  const who = i.swap_staff ? `${no ? ' hos' : ' with'} ${i.swap_staff.split(' ')[0]}` : '';
+  return `${i.swap_service || ''}${who}, ${prettyDate(i.swap_date)} ${no ? 'kl.' : 'at'} ${String(i.swap_start).slice(0, 5)}`;
+}
+function renderSwapCard() {
+  const box = document.getElementById('swapCard');
+  if (!box) return;
+  const on = swapApplies();
+  box.hidden = !on;
+  if (!on) { box.innerHTML = ''; return; }
+  const no = lang() === 'no';
+  box.innerHTML = `<i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>
+    <div><strong>${swap.keep
+      ? (no ? 'Du har også denne timen' : 'You also have this appointment')
+      : (no ? 'Denne erstatter timen din' : 'This replaces your appointment')}</strong>
+    <span>${escHtml(swapWhenText())}. ${swap.keep
+      ? (no ? 'Du beholder begge timene.' : 'You keep both appointments.')
+      : (no ? 'Den avbestilles for deg når du booker denne, uten gebyr.' : 'It is cancelled for you when you book this one, with no fee.')}</span>
+    <label class="swap-keep"><input type="checkbox" id="swapKeep"${swap.keep ? ' checked' : ''}> ${no ? 'Behold den timen også' : 'Keep that appointment too'}</label></div>`;
+  box.querySelector('#swapKeep').onchange = (e) => { swap.keep = e.target.checked; renderSwapCard(); };
+}
+// After booking: release the old one, and say so on the success page.
+async function releaseOldTime(booking) {
+  const ref = document.getElementById('successRef');
+  if (!ref) return;
+  const no = lang() === 'no';
+  const what = swapWhenText();
+  const note = document.createElement('div');
+  note.id = 'swapDoneNote';
+  note.className = 'notice-pending other-booking-note';
+  note.setAttribute('role', 'status');
+  note.innerHTML = `<p>${no ? 'Avbestiller den gamle timen din…' : 'Cancelling your old appointment…'}</p>`;
+  ref.insertAdjacentElement('afterend', note);
+  const { data, error } = await supabase.rpc('waitlist_swap', {
+    p_offer: urlPick.offer, p_booking_id: booking.id, p_booking_ref: booking.booking_ref,
+  }).then((r) => r, (e) => ({ error: e }));
+  const row = !error && Array.isArray(data) ? data[0] : null;
+  if (row && row.swapped) {
+    note.innerHTML = `<p><strong>${no ? 'Den gamle timen din er avbestilt' : 'Your old appointment is cancelled'}</strong> ${escHtml(what)}. ${
+      no ? 'Uten gebyr - du får en e-post om det.' : 'No fee - you will get an email about it.'}</p>`;
+    swap.info = null;
+  } else {
+    note.innerHTML = `<p>${OTHER_COPY[no ? 'no' : 'en'].noteFailed}</p>`;
+  }
+}
+
 function renderSoonerCard() {
+  renderSwapCard();
   const card = document.getElementById('soonerCard');
   if (!card) return;
   // Chose "Yes, book one too" in the waiting-list popup: say so instead.
