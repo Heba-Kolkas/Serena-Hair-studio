@@ -1387,6 +1387,23 @@ body.other-booking-open { overflow: hidden; }
 .other-booking-note p { margin: 0; font-size: 0.84rem; line-height: 1.55; }
 .other-booking-note strong { display: block; margin-bottom: 0.25rem; }
 .other-booking-note a { color: inherit; }
+/* Her other appointments after booking: tick and cancel (0108). */
+.other-chooser { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+.other-chooser .other-pending-warn { color: #8c3b2c; }
+.other-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.other-list li { font-size: 0.84rem; line-height: 1.45; }
+.other-list label { display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; }
+.other-list input { margin: 0.15rem 0 0; accent-color: #a64a3a; width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
+.other-list li.is-cancelled, .other-list li.is-failed, .other-list li.is-kept { display: flex; gap: 0.55rem; align-items: flex-start; }
+.other-list li.is-cancelled i { color: #047857; }
+.other-list li.is-kept i { color: var(--mocha, #8c7d70); }
+.other-list li.is-failed i { color: #a64a3a; }
+.other-list b { font-weight: 600; }
+.other-tag { font-style: normal; color: var(--taupe, #9a8577); }
+.other-tag.is-late { color: #8c3b2c; }
+.other-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.other-actions .wizard-btn { flex: 1 1 auto; min-width: 9rem; }
+.other-chooser .other-result:empty { display: none; }
 .notice-pending i { color: #a64a3a; margin-top: 0.15rem; flex-shrink: 0; }
 .notice-pending strong { color: #8c3b2c; font-weight: 600; }
 .notice-pending p { margin: 0.35rem 0 0; }
@@ -1847,11 +1864,6 @@ body.other-booking-open { overflow: hidden; }
 .wl-plan-confirm { max-width: none; margin: 1.1rem 0 0.3rem; }
 .wl-plan-note.is-warning { background: rgba(196, 120, 92, 0.08); border-color: rgba(196, 120, 92, 0.4); }
 /* Booking from a waiting-list email replaces her later appointment (0106). */
-.swap-card .swap-keep {
-  display: flex; align-items: center; gap: 0.45rem; margin-top: 0.45rem;
-  font-size: 0.78rem; color: var(--espresso, #3f3632); cursor: pointer;
-}
-.swap-card .swap-keep input { margin: 0; accent-color: var(--mocha, #8c7d70); width: 1rem; height: 1rem; }
 .wl-plan-note.is-warning > i { color: #b8735a; }
 .wl-plan-links { margin-top: 0.35rem; display: flex; gap: 1rem; flex-wrap: wrap; }
 .wl-plan-links button, .waitlist-change {

@@ -2975,14 +2975,15 @@ async function confirmBooking() {
   // check fails, she books as normal.
   // Came from a waiting-list email and this replaces her later appointment
   // (0106): she has just seen which one, so the general question is not asked.
-  const swapping = swapApplies() && !swap.keep;
-  const other = swapApplies() ? 'none' : await askAboutOtherBooking();
+  // Either way, straight after booking she chooses what to cancel (0108).
+  const swapCase = swapApplies();
+  const other = swapCase ? 'none' : await askAboutOtherBooking();
   if (other === 'back') {
     btn.disabled = false;
     btn.textContent = lang() === 'no' ? 'Bekreft bestilling' : 'Confirm Booking';
     return;
   }
-  state.cancelOther = other === 'replace';
+  state.cancelOther = other === 'replace' ? 'replace' : (swapCase ? 'swap' : false);
 
   try {
     // Add-ons travel as ids, not as text smuggled into `notes` —
@@ -3036,10 +3037,7 @@ async function confirmBooking() {
     // Her yes to offers by email, kept with the booking. A failure here must
     // never spoil the booking she has just made, so it is not waited for.
     if (state.emailOffers && data.id) recordEmailOffersConsent(data.id, data.booking_ref).catch(() => {});
-    showOtherBookingNote();
-    const oldSwapNote = document.getElementById('swapDoneNote');
-    if (oldSwapNote) oldSwapNote.remove();
-    if (swapping && data.id) releaseOldTime(data);
+    showOtherBookingNote(data);
     const card = document.getElementById('soonerCard');
     // Booking takes her off the waiting list for this service (0100). If she
     // asked to stay on for an earlier time - the popup's "book a time as
@@ -3095,12 +3093,13 @@ function soonerCopy() {
 // ── SWAPPING FROM A WAITING-LIST EMAIL (0106) ──
 // "A time has opened" promises: book it here and we release your old time.
 // Its button carries a private code (offer=). With it the page learns which
-// later appointment of hers this replaces (same service), shows it on the
-// Confirm step, and cancels it for her once she has booked - no fee. She can
-// keep it instead. Without the code (or for a service the salon confirms by
-// hand) nothing here happens, and the usual "you already have an appointment"
-// question is asked as before.
-const swap = { info: null, keep: false };
+// later appointment of hers this replaces (same service) and shows it on the
+// Confirm step. Straight after booking her other appointments are listed with
+// that one ticked, and it is cancelled when she presses Cancel - no fee
+// (0108: nothing is cancelled unless she presses it). Without the code (or for
+// a service the salon confirms by hand) nothing here happens, and the usual
+// "you already have an appointment" question is asked as before.
+const swap = { info: null };
 if (urlPick.offer) {
   supabase.rpc('waitlist_offer_info', { p_offer: urlPick.offer }).then(({ data, error }) => {
     const row = !error && Array.isArray(data) ? data[0] : null;
@@ -3128,38 +3127,10 @@ function renderSwapCard() {
   if (!on) { box.innerHTML = ''; return; }
   const no = lang() === 'no';
   box.innerHTML = `<i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>
-    <div><strong>${swap.keep
-      ? (no ? 'Du har også denne timen' : 'You also have this appointment')
-      : (no ? 'Denne erstatter timen din' : 'This replaces your appointment')}</strong>
-    <span>${escHtml(swapWhenText())}. ${swap.keep
-      ? (no ? 'Du beholder begge timene.' : 'You keep both appointments.')
-      : (no ? 'Den avbestilles for deg når du booker denne, uten gebyr.' : 'It is cancelled for you when you book this one, with no fee.')}</span>
-    <label class="swap-keep"><input type="checkbox" id="swapKeep"${swap.keep ? ' checked' : ''}> ${no ? 'Behold den timen også' : 'Keep that appointment too'}</label></div>`;
-  box.querySelector('#swapKeep').onchange = (e) => { swap.keep = e.target.checked; renderSwapCard(); };
-}
-// After booking: release the old one, and say so on the success page.
-async function releaseOldTime(booking) {
-  const ref = document.getElementById('successRef');
-  if (!ref) return;
-  const no = lang() === 'no';
-  const what = swapWhenText();
-  const note = document.createElement('div');
-  note.id = 'swapDoneNote';
-  note.className = 'notice-pending other-booking-note';
-  note.setAttribute('role', 'status');
-  note.innerHTML = `<p>${no ? 'Avbestiller den gamle timen din…' : 'Cancelling your old appointment…'}</p>`;
-  ref.insertAdjacentElement('afterend', note);
-  const { data, error } = await supabase.rpc('waitlist_swap', {
-    p_offer: urlPick.offer, p_booking_id: booking.id, p_booking_ref: booking.booking_ref,
-  }).then((r) => r, (e) => ({ error: e }));
-  const row = !error && Array.isArray(data) ? data[0] : null;
-  if (row && row.swapped) {
-    note.innerHTML = `<p><strong>${no ? 'Den gamle timen din er avbestilt' : 'Your old appointment is cancelled'}</strong> ${escHtml(what)}. ${
-      no ? 'Uten gebyr - du får en e-post om det.' : 'No fee - you will get an email about it.'}</p>`;
-    swap.info = null;
-  } else {
-    note.innerHTML = `<p>${OTHER_COPY[no ? 'no' : 'en'].noteFailed}</p>`;
-  }
+    <div><strong>${no ? 'Du har en senere time' : 'You have a later appointment'}</strong>
+    <span>${escHtml(swapWhenText())}. ${no
+      ? 'Rett etter bestillingen kan du avbestille den her, uten gebyr. Du velger selv.'
+      : 'Straight after booking you can cancel it here, with no fee. You choose.'}</span></div>`;
 }
 
 function renderSoonerCard() {
@@ -3262,31 +3233,66 @@ async function joinSooner(plan) {
 // Before booking, the page asks the database only whether this email AND
 // phone number already have an appointment coming up: yes or no, never when
 // or for what (has_upcoming_booking, 0069). If yes, she is asked whether she
-// is sure. She may keep both - more than one is fine - or have the other one
-// cancelled. Cancelling is never done from here: anyone who knows someone's
-// email and phone number could do that to them. Instead she is emailed her
-// links (request_booking_links), to the address on the booking, and cancels
-// the other one from there with one press.
+// is sure. She may keep both - more than one is fine - or book this one and
+// cancel another. Then, straight after booking, the page lists her other
+// appointments and she ticks which to cancel; they are cancelled there and
+// then (0108, the salon's choice: anyone who knows both her email and her
+// phone number and has just booked could do the same - accepted).
+const IG_LINK = '<a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>';
 const OTHER_COPY = {
   en: {
     title: 'You already have an appointment with us',
-    body: 'Are you sure you want to book another one? You are welcome to have more than one. If this one replaces the other, we can help you cancel it.',
+    body: 'Are you sure you want to book another one? You are welcome to have more than one. If this one replaces another, you can cancel it straight after booking.',
     both: 'Yes, keep both',
-    replace: 'Book this one, cancel the other',
-    replaceHint: 'We will email you a link to cancel the other one.',
+    replace: 'Book this one, cancel another',
+    replaceHint: 'Straight after booking you choose which one to cancel.',
     back: 'Go back',
-    note: '<strong>Cancelling your other appointment</strong> We have emailed you a link to your appointments. Open it and press Cancel under the other one. No access to your email? Message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
-    noteFailed: '<strong>Cancelling your other appointment</strong> Use the link in the email you got when you booked it, or message us on Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a> and we will cancel it for you.',
+    note: `<strong>Cancelling your other appointment</strong> We have emailed you a link to your appointments. Open it and press Cancel under the other one. No access to your email? Message us on Instagram ${IG_LINK}.`,
+    noteFailed: `<strong>Cancelling your other appointment</strong> Use the link in the email you got when you booked it, or message us on Instagram ${IG_LINK} and we will cancel it for you.`,
+    loading: 'Finding your other appointments…',
+    chooseTitle: 'Your other appointments',
+    chooseSub: 'Tick the ones you want to cancel and press Cancel. Anything you leave unticked stays booked.',
+    pendingWarn: 'Your new time still has to be confirmed by the salon. If you cancel another appointment now and the new one cannot be confirmed, you lose both - you may want to wait for our email first.',
+    noFee: 'no fee',
+    lateFee: 'less than 24 hours away - the late-cancellation fee applies',
+    cancelTicked: 'Cancel ticked',
+    keepAll: 'Keep them all',
+    keptAll: '<strong>You keep all your appointments.</strong> Nothing was cancelled.',
+    tickOne: 'Tick the appointment you want to cancel first.',
+    cancelling: 'Cancelling…',
+    cancelled: 'Cancelled',
+    kept: 'Kept',
+    feeIs: (kr) => `late-cancellation fee ${kr} kr`,
+    doneEmail: 'You will get an email for each appointment we cancelled.',
+    failedOne: `We could not cancel this one. Use the link in its email, or message us on Instagram ${IG_LINK}.`,
+    noneFound: `<strong>No other appointment found</strong> We could not find another appointment with this email and phone number. If you booked it with other details, use the link in its email, or message us on Instagram ${IG_LINK}.`,
   },
   no: {
     title: 'Du har allerede en time hos oss',
-    body: 'Er du sikker på at du vil bestille en til? Du kan gjerne ha mer enn én. Skal denne erstatte den andre, hjelper vi deg å avbestille den.',
+    body: 'Er du sikker på at du vil bestille en til? Du kan gjerne ha mer enn én. Skal denne erstatte en annen, kan du avbestille den rett etter bestillingen.',
     both: 'Ja, behold begge',
-    replace: 'Bestill denne, avbestill den andre',
-    replaceHint: 'Vi sender deg en lenke på e-post for å avbestille den andre.',
+    replace: 'Bestill denne, avbestill en annen',
+    replaceHint: 'Rett etter bestillingen velger du hvilken som skal avbestilles.',
     back: 'Gå tilbake',
-    note: '<strong>Avbestille den andre timen</strong> Vi har sendt deg en lenke til timene dine på e-post. Åpne den og trykk Avbestill under den andre timen. Har du ikke tilgang til e-posten? Send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>.',
-    noteFailed: '<strong>Avbestille den andre timen</strong> Bruk lenken i e-posten du fikk da du bestilte den, eller send oss en melding på Instagram <a href="https://www.instagram.com/studioserena.hair" target="_blank" rel="noopener noreferrer">@studioserena.hair</a>, så avbestiller vi for deg.',
+    note: `<strong>Avbestille den andre timen</strong> Vi har sendt deg en lenke til timene dine på e-post. Åpne den og trykk Avbestill under den andre timen. Har du ikke tilgang til e-posten? Send oss en melding på Instagram ${IG_LINK}.`,
+    noteFailed: `<strong>Avbestille den andre timen</strong> Bruk lenken i e-posten du fikk da du bestilte den, eller send oss en melding på Instagram ${IG_LINK}, så avbestiller vi for deg.`,
+    loading: 'Henter de andre timene dine…',
+    chooseTitle: 'De andre timene dine',
+    chooseSub: 'Huk av de du vil avbestille, og trykk Avbestill. Det du ikke huker av, beholder du.',
+    pendingWarn: 'Den nye timen din må fortsatt bekreftes av salongen. Avbestiller du en annen time nå og den nye ikke kan bekreftes, mister du begge - det kan være lurt å vente på e-posten vår først.',
+    noFee: 'uten gebyr',
+    lateFee: 'mindre enn 24 timer til - gebyret for sen avbestilling gjelder',
+    cancelTicked: 'Avbestill de avhukede',
+    keepAll: 'Behold alle',
+    keptAll: '<strong>Du beholder alle timene dine.</strong> Ingenting ble avbestilt.',
+    tickOne: 'Huk av timen du vil avbestille først.',
+    cancelling: 'Avbestiller…',
+    cancelled: 'Avbestilt',
+    kept: 'Beholdt',
+    feeIs: (kr) => `gebyr for sen avbestilling ${kr} kr`,
+    doneEmail: 'Du får en e-post for hver time vi avbestilte.',
+    failedOne: `Vi fikk ikke avbestilt denne. Bruk lenken i e-posten for timen, eller send oss en melding på Instagram ${IG_LINK}.`,
+    noneFound: `<strong>Fant ingen annen time</strong> Vi fant ingen annen time med denne e-postadressen og dette telefonnummeret. Har du bestilt den med andre opplysninger, bruk lenken i e-posten for timen, eller send oss en melding på Instagram ${IG_LINK}.`,
   },
 };
 
@@ -3350,26 +3356,139 @@ async function askAboutOtherBooking() {
   });
 }
 
-/** After booking: if she chose to cancel the other one, send her links and
- *  say how. */
-async function showOtherBookingNote() {
+// ── HER OTHER APPOINTMENTS, RIGHT AFTER BOOKING (0108) ──
+// She chose "Book this one, cancel another", or came from a waiting-list
+// email: the success page lists her other appointments still to come (same
+// email AND phone number - my_other_appointments, only for whoever has just
+// made this booking) and she ticks the ones to cancel. Each one is really
+// cancelled there and then, by the same rules as the Cancel button in her
+// email (cancel_my_other_appointment), and the page says which are done - the
+// "cancelled" email she gets is then true. The one a waiting-list email
+// replaces is ticked already and goes with no fee (waitlist_swap), as the email
+// promised. Nothing is cancelled unless she presses Cancel. If her list cannot
+// be fetched, she is emailed her links instead, as before.
+async function showOtherBookingNote(booking) {
   const old = document.getElementById('otherBookingNote');
   if (old) old.remove();
-  if (!state.cancelOther) return;
+  const mode = state.cancelOther;
   state.cancelOther = false;
+  if (!mode || !booking || !booking.id) return;
   const ref = document.getElementById('successRef');
   if (!ref) return;
-  const c = OTHER_COPY[lang() === 'no' ? 'no' : 'en'];
+  const no = lang() === 'no';
+  const c = OTHER_COPY[no ? 'no' : 'en'];
   const note = document.createElement('div');
   note.id = 'otherBookingNote';
-  note.className = 'notice-pending other-booking-note';
-  note.setAttribute('role', 'status');
-  note.innerHTML = `<p>${c.note}</p>`;
+  note.className = 'notice-pending other-booking-note other-chooser';
+  note.innerHTML = `<p aria-live="polite">${c.loading}</p>`;
   ref.insertAdjacentElement('afterend', note);
-  // The links email lists every appointment she has coming up, this new one
-  // included. If it cannot be sent, say what to do instead.
-  const { error } = await requestBookingLinks(state.email, lang()).catch(() => ({ error: {} }));
-  if (error) note.innerHTML = `<p>${c.noteFailed}</p>`;
+
+  const { data, error } = await supabase.rpc('my_other_appointments', {
+    p_booking_id: booking.id, p_booking_ref: booking.booking_ref,
+  }).then((r) => r, (e) => ({ error: e }));
+  const rows = !error && Array.isArray(data) ? data.map((r) => ({ ...r })) : [];
+  const hhmm = (t) => String(t || '').slice(0, 5);
+
+  // The appointment the waiting-list email replaces: ticked, no fee.
+  const info = mode === 'swap' ? swap.info : null;
+  if (info) {
+    let hit = rows.find((r) => r.appt_date === info.swap_date && hhmm(r.appt_start) === hhmm(info.swap_start));
+    if (!hit) {
+      hit = { id: null, appt_date: info.swap_date, appt_start: info.swap_start,
+              service_name: info.swap_service, staff_name: info.swap_staff, late: false };
+      rows.push(hit);
+      rows.sort((a, b) => `${a.appt_date} ${hhmm(a.appt_start)}`.localeCompare(`${b.appt_date} ${hhmm(b.appt_start)}`));
+    }
+    hit.swap = true;
+    hit.tick = true;
+  }
+
+  if (!rows.length) {
+    if (error && mode === 'replace') {
+      // The list could not be fetched: email her the links, as before.
+      note.innerHTML = `<p>${c.note}</p>`;
+      const res = await requestBookingLinks(state.email, lang()).catch(() => ({ error: {} }));
+      if (res.error) note.innerHTML = `<p>${c.noteFailed}</p>`;
+    } else if (mode === 'replace') {
+      note.innerHTML = `<p>${c.noneFound}</p>`;
+    } else {
+      note.remove();
+    }
+    return;
+  }
+  const pending = booking.status === 'pending';
+  if (mode === 'replace' && rows.length === 1 && !pending) rows[0].tick = true;
+
+  const when = (r) => `${escHtml(r.service_name || '')}${r.staff_name ? `${no ? ' hos' : ' with'} ${escHtml(String(r.staff_name).split(' ')[0])}` : ''}, ${escHtml(prettyDate(r.appt_date))} ${no ? 'kl.' : 'at'} ${hhmm(r.appt_start)}`;
+  const tag = (r) => r.swap ? ` <em class="other-tag">(${c.noFee})</em>`
+    : r.late ? ` <em class="other-tag is-late">(${c.lateFee})</em>` : '';
+  note.innerHTML = `<p><strong>${c.chooseTitle}</strong>${c.chooseSub}</p>
+    ${pending ? `<p class="other-pending-warn">${c.pendingWarn}</p>` : ''}
+    <ul class="other-list">${rows.map((r, i) => `<li data-i="${i}"><label><input type="checkbox" data-i="${i}"${r.tick ? ' checked' : ''}><span>${when(r)}${tag(r)}</span></label></li>`).join('')}</ul>
+    <div class="other-actions">
+      <button type="button" class="wizard-btn wizard-btn-next" data-act="cancel">${c.cancelTicked}</button>
+      <button type="button" class="wizard-btn wizard-btn-back" data-act="keep">${c.keepAll}</button>
+    </div>
+    <p class="other-result" aria-live="polite"></p>`;
+  const result = note.querySelector('.other-result');
+  const actions = note.querySelector('.other-actions');
+
+  note.querySelector('[data-act="keep"]').onclick = () => { note.innerHTML = `<p>${c.keptAll}</p>`; };
+  note.querySelector('[data-act="cancel"]').onclick = async () => {
+    const ticked = rows.map((r, i) => i).filter((i) => note.querySelector(`input[data-i="${i}"]`).checked);
+    if (!ticked.length) { result.textContent = c.tickOne; return; }
+    result.textContent = c.cancelling;
+    actions.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    note.querySelectorAll('.other-list input').forEach((b) => { b.disabled = true; });
+    // The waiting-list one first, so it is still the one the email meant.
+    ticked.sort((a, b) => (rows[b].swap ? 1 : 0) - (rows[a].swap ? 1 : 0));
+    let anyDone = false;
+    let anyFailed = false;
+    for (const i of ticked) {
+      const r = rows[i];
+      const li = note.querySelector(`li[data-i="${i}"]`);
+      const out = await cancelOtherAppointment(booking, r);
+      if (out.ok) {
+        anyDone = true;
+        li.className = 'is-cancelled';
+        li.innerHTML = `<i class="fa-solid fa-check" aria-hidden="true"></i><span><b>${c.cancelled}:</b> ${when(r)}${
+          out.fee ? ` <em class="other-tag is-late">(${c.feeIs(Math.round(out.fee))})</em>` : r.swap ? ` <em class="other-tag">(${c.noFee})</em>` : ''}</span>`;
+      } else {
+        anyFailed = true;
+        li.className = 'is-failed';
+        li.innerHTML = `<i class="fa-solid fa-xmark" aria-hidden="true"></i><span>${when(r)}<br>${c.failedOne}</span>`;
+      }
+    }
+    // What she left unticked stays booked: say so plainly.
+    rows.forEach((r, i) => {
+      if (ticked.includes(i)) return;
+      const li = note.querySelector(`li[data-i="${i}"]`);
+      li.className = 'is-kept';
+      li.innerHTML = `<i class="fa-regular fa-calendar-check" aria-hidden="true"></i><span><b>${c.kept}:</b> ${when(r)}</span>`;
+    });
+    actions.remove();
+    result.innerHTML = anyDone ? c.doneEmail : (anyFailed ? '' : c.keptAll);
+  };
+}
+
+/** Cancel one of her other appointments. The one a waiting-list email
+ *  replaces goes through waitlist_swap (no fee, as promised); if that cannot
+ *  be done, or for any other, the usual rules apply. */
+async function cancelOtherAppointment(booking, r) {
+  if (r.swap && urlPick.offer) {
+    const res = await supabase.rpc('waitlist_swap', {
+      p_offer: urlPick.offer, p_booking_id: booking.id, p_booking_ref: booking.booking_ref,
+    }).then((x) => x, (e) => ({ error: e }));
+    const row = !res.error && Array.isArray(res.data) ? res.data[0] : null;
+    if (row && row.swapped) { swap.info = null; return { ok: true }; }
+  }
+  if (!r.id) return { ok: false };
+  const res = await supabase.rpc('cancel_my_other_appointment', {
+    p_booking_id: booking.id, p_booking_ref: booking.booking_ref, p_other_id: r.id,
+  }).then((x) => x, (e) => ({ error: e }));
+  if (res.error) return { ok: false };
+  const row = Array.isArray(res.data) ? res.data[0] : null;
+  return { ok: true, fee: row && row.cancellation_fee ? Number(row.cancellation_fee) : null };
 }
 
 function wireIcsDownload(booking) {
