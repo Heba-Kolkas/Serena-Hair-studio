@@ -3113,11 +3113,16 @@ function swapApplies() {
   const chosen = `${state.date} ${toPgTime(state.startTime).slice(0, 5)}`;
   return chosen < `${i.swap_date} ${String(i.swap_start).slice(0, 5)}`;
 }
+// A service named by the database (always in English) in the page's language.
+function serviceNameLocal(name) {
+  const s = (state.services || []).find((x) => x.name === name);
+  return s ? localName(s, 'name') : (name || '');
+}
 function swapWhenText() {
   const i = swap.info;
   const no = lang() === 'no';
   const who = i.swap_staff ? `${no ? ' hos' : ' with'} ${i.swap_staff.split(' ')[0]}` : '';
-  return `${i.swap_service || ''}${who}, ${prettyDate(i.swap_date)} ${no ? 'kl.' : 'at'} ${String(i.swap_start).slice(0, 5)}`;
+  return `${serviceNameLocal(i.swap_service)}${who}, ${prettyDate(i.swap_date)} ${no ? 'kl.' : 'at'} ${String(i.swap_start).slice(0, 5)}`;
 }
 function renderSwapCard() {
   const box = document.getElementById('swapCard');
@@ -3129,8 +3134,8 @@ function renderSwapCard() {
   box.innerHTML = `<i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>
     <div><strong>${no ? 'Du har en senere time' : 'You have a later appointment'}</strong>
     <span>${escHtml(swapWhenText())}. ${no
-      ? 'Rett etter bestillingen kan du avbestille den her, uten gebyr. Du velger selv.'
-      : 'Straight after booking you can cancel it here, with no fee. You choose.'}</span></div>`;
+      ? 'Når du har bekreftet, spør vi om du vil avbestille den - uten gebyr. Ingenting avbestilles uten at du sier ja.'
+      : 'After you confirm, we ask whether you want to cancel it - with no fee. Nothing is cancelled unless you say yes.'}</span></div>`;
 }
 
 function renderSoonerCard() {
@@ -3242,20 +3247,26 @@ const IG_LINK = '<a href="https://www.instagram.com/studioserena.hair" target="_
 const OTHER_COPY = {
   en: {
     title: 'You already have an appointment with us',
-    body: 'Are you sure you want to book another one? You are welcome to have more than one. If this one replaces another, you can cancel it straight after booking.',
-    both: 'Yes, keep both',
-    replace: 'Book this one, cancel another',
-    replaceHint: 'Straight after booking you choose which one to cancel.',
+    body: 'Do you want to book this one as well? You are welcome to have more than one. If it replaces another appointment, you choose which one to cancel straight after booking.',
+    both: 'Book it and keep both',
+    replace: 'Book it, then choose what to cancel',
+    replaceHint: 'Nothing is cancelled until you choose.',
     back: 'Go back',
     note: `<strong>Cancelling your other appointment</strong> We have emailed you a link to your appointments. Open it and press Cancel under the other one. No access to your email? Message us on Instagram ${IG_LINK}.`,
     noteFailed: `<strong>Cancelling your other appointment</strong> Use the link in the email you got when you booked it, or message us on Instagram ${IG_LINK} and we will cancel it for you.`,
     loading: 'Finding your other appointments…',
-    chooseTitle: 'Your other appointments',
-    chooseSub: 'Tick the ones you want to cancel and press Cancel. Anything you leave unticked stays booked.',
+    chooseTitle: 'Do you want to cancel any of your other appointments?',
+    chooseSub: 'Your new appointment is booked. Tick the ones you want to cancel - the others stay booked.',
+    oneTitle: 'Do you want to cancel your other appointment?',
+    oneSub: 'Your new appointment is booked. You also have this one:',
+    yesCancel: 'Yes, cancel it',
+    noKeep: 'No, keep both',
+    doNothing: 'If you leave this page without choosing, all your appointments stay booked.',
+    keptOne: '<strong>You keep both appointments.</strong> Nothing was cancelled.',
     pendingWarn: 'Your new time still has to be confirmed by the salon. If you cancel another appointment now and the new one cannot be confirmed, you lose both - you may want to wait for our email first.',
     noFee: 'no fee',
     lateFee: 'less than 24 hours away - the late-cancellation fee applies',
-    cancelTicked: 'Cancel ticked',
+    cancelTicked: 'Cancel the ticked ones',
     keepAll: 'Keep them all',
     keptAll: '<strong>You keep all your appointments.</strong> Nothing was cancelled.',
     tickOne: 'Tick the appointment you want to cancel first.',
@@ -3263,22 +3274,28 @@ const OTHER_COPY = {
     cancelled: 'Cancelled',
     kept: 'Kept',
     feeIs: (kr) => `late-cancellation fee ${kr} kr`,
-    doneEmail: 'You will get an email for each appointment we cancelled.',
+    doneEmail: 'You will get an email confirming each cancellation.',
     failedOne: `We could not cancel this one. Use the link in its email, or message us on Instagram ${IG_LINK}.`,
     noneFound: `<strong>No other appointment found</strong> We could not find another appointment with this email and phone number. If you booked it with other details, use the link in its email, or message us on Instagram ${IG_LINK}.`,
   },
   no: {
     title: 'Du har allerede en time hos oss',
-    body: 'Er du sikker på at du vil bestille en til? Du kan gjerne ha mer enn én. Skal denne erstatte en annen, kan du avbestille den rett etter bestillingen.',
-    both: 'Ja, behold begge',
-    replace: 'Bestill denne, avbestill en annen',
-    replaceHint: 'Rett etter bestillingen velger du hvilken som skal avbestilles.',
+    body: 'Vil du bestille denne også? Du kan gjerne ha mer enn én time. Skal den erstatte en annen time, velger du hvilken som skal avbestilles rett etter bestillingen.',
+    both: 'Bestill og behold begge',
+    replace: 'Bestill, og velg hva som skal avbestilles',
+    replaceHint: 'Ingenting avbestilles før du har valgt.',
     back: 'Gå tilbake',
     note: `<strong>Avbestille den andre timen</strong> Vi har sendt deg en lenke til timene dine på e-post. Åpne den og trykk Avbestill under den andre timen. Har du ikke tilgang til e-posten? Send oss en melding på Instagram ${IG_LINK}.`,
     noteFailed: `<strong>Avbestille den andre timen</strong> Bruk lenken i e-posten du fikk da du bestilte den, eller send oss en melding på Instagram ${IG_LINK}, så avbestiller vi for deg.`,
     loading: 'Henter de andre timene dine…',
-    chooseTitle: 'De andre timene dine',
-    chooseSub: 'Huk av de du vil avbestille, og trykk Avbestill. Det du ikke huker av, beholder du.',
+    chooseTitle: 'Vil du avbestille noen av de andre timene dine?',
+    chooseSub: 'Den nye timen din er bestilt. Huk av de du vil avbestille - de andre beholder du.',
+    oneTitle: 'Vil du avbestille den andre timen din?',
+    oneSub: 'Den nye timen din er bestilt. Du har også denne:',
+    yesCancel: 'Ja, avbestill den',
+    noKeep: 'Nei, behold begge',
+    doNothing: 'Går du fra siden uten å velge, beholder du alle timene dine.',
+    keptOne: '<strong>Du beholder begge timene.</strong> Ingenting ble avbestilt.',
     pendingWarn: 'Den nye timen din må fortsatt bekreftes av salongen. Avbestiller du en annen time nå og den nye ikke kan bekreftes, mister du begge - det kan være lurt å vente på e-posten vår først.',
     noFee: 'uten gebyr',
     lateFee: 'mindre enn 24 timer til - gebyret for sen avbestilling gjelder',
@@ -3290,7 +3307,7 @@ const OTHER_COPY = {
     cancelled: 'Avbestilt',
     kept: 'Beholdt',
     feeIs: (kr) => `gebyr for sen avbestilling ${kr} kr`,
-    doneEmail: 'Du får en e-post for hver time vi avbestilte.',
+    doneEmail: 'Du får en e-post som bekrefter hver avbestilling.',
     failedOne: `Vi fikk ikke avbestilt denne. Bruk lenken i e-posten for timen, eller send oss en melding på Instagram ${IG_LINK}.`,
     noneFound: `<strong>Fant ingen annen time</strong> Vi fant ingen annen time med denne e-postadressen og dette telefonnummeret. Har du bestilt den med andre opplysninger, bruk lenken i e-posten for timen, eller send oss en melding på Instagram ${IG_LINK}.`,
   },
@@ -3417,25 +3434,29 @@ async function showOtherBookingNote(booking) {
     return;
   }
   const pending = booking.status === 'pending';
-  if (mode === 'replace' && rows.length === 1 && !pending) rows[0].tick = true;
+  // Just one other appointment: a plain yes or no, no boxes to tick.
+  const single = rows.length === 1;
 
-  const when = (r) => `${escHtml(r.service_name || '')}${r.staff_name ? `${no ? ' hos' : ' with'} ${escHtml(String(r.staff_name).split(' ')[0])}` : ''}, ${escHtml(prettyDate(r.appt_date))} ${no ? 'kl.' : 'at'} ${hhmm(r.appt_start)}`;
+  const when = (r) => `${escHtml(serviceNameLocal(r.service_name))}${r.staff_name ? `${no ? ' hos' : ' with'} ${escHtml(String(r.staff_name).split(' ')[0])}` : ''}, ${escHtml(prettyDate(r.appt_date))} ${no ? 'kl.' : 'at'} ${hhmm(r.appt_start)}`;
   const tag = (r) => r.swap ? ` <em class="other-tag">(${c.noFee})</em>`
     : r.late ? ` <em class="other-tag is-late">(${c.lateFee})</em>` : '';
-  note.innerHTML = `<p><strong>${c.chooseTitle}</strong>${c.chooseSub}</p>
+  note.innerHTML = `<p><strong>${single ? c.oneTitle : c.chooseTitle}</strong>${single ? c.oneSub : c.chooseSub}</p>
     ${pending ? `<p class="other-pending-warn">${c.pendingWarn}</p>` : ''}
-    <ul class="other-list">${rows.map((r, i) => `<li data-i="${i}"><label><input type="checkbox" data-i="${i}"${r.tick ? ' checked' : ''}><span>${when(r)}${tag(r)}</span></label></li>`).join('')}</ul>
+    <ul class="other-list">${rows.map((r, i) => single
+      ? `<li data-i="${i}" class="is-one"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span>${when(r)}${tag(r)}</span></li>`
+      : `<li data-i="${i}"><label><input type="checkbox" data-i="${i}"${r.tick ? ' checked' : ''}><span>${when(r)}${tag(r)}</span></label></li>`).join('')}</ul>
     <div class="other-actions">
-      <button type="button" class="wizard-btn wizard-btn-next" data-act="cancel">${c.cancelTicked}</button>
-      <button type="button" class="wizard-btn wizard-btn-back" data-act="keep">${c.keepAll}</button>
+      <button type="button" class="wizard-btn wizard-btn-next" data-act="cancel">${single ? c.yesCancel : c.cancelTicked}</button>
+      <button type="button" class="wizard-btn wizard-btn-back" data-act="keep">${single ? c.noKeep : c.keepAll}</button>
     </div>
+    <p class="other-donothing">${c.doNothing}</p>
     <p class="other-result" aria-live="polite"></p>`;
   const result = note.querySelector('.other-result');
   const actions = note.querySelector('.other-actions');
 
-  note.querySelector('[data-act="keep"]').onclick = () => { note.innerHTML = `<p>${c.keptAll}</p>`; };
+  note.querySelector('[data-act="keep"]').onclick = () => { note.innerHTML = `<p>${single ? c.keptOne : c.keptAll}</p>`; };
   note.querySelector('[data-act="cancel"]').onclick = async () => {
-    const ticked = rows.map((r, i) => i).filter((i) => note.querySelector(`input[data-i="${i}"]`).checked);
+    const ticked = single ? [0] : rows.map((r, i) => i).filter((i) => note.querySelector(`input[data-i="${i}"]`).checked);
     if (!ticked.length) { result.textContent = c.tickOne; return; }
     result.textContent = c.cancelling;
     actions.querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -3467,6 +3488,8 @@ async function showOtherBookingNote(booking) {
       li.innerHTML = `<i class="fa-regular fa-calendar-check" aria-hidden="true"></i><span><b>${c.kept}:</b> ${when(r)}</span>`;
     });
     actions.remove();
+    const dn = note.querySelector('.other-donothing');
+    if (dn) dn.remove();
     result.innerHTML = anyDone ? c.doneEmail : (anyFailed ? '' : c.keptAll);
   };
 }

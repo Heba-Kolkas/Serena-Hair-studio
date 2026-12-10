@@ -1394,7 +1394,9 @@ body.other-booking-open { overflow: hidden; }
 .other-list li { font-size: 0.84rem; line-height: 1.45; }
 .other-list label { display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; }
 .other-list input { margin: 0.15rem 0 0; accent-color: #a64a3a; width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
-.other-list li.is-cancelled, .other-list li.is-failed, .other-list li.is-kept { display: flex; gap: 0.55rem; align-items: flex-start; }
+.other-list li.is-cancelled, .other-list li.is-failed, .other-list li.is-kept, .other-list li.is-one { display: flex; gap: 0.55rem; align-items: flex-start; }
+.other-list li.is-one { font-weight: 500; }
+.other-list li.is-one i { color: #a64a3a; margin-top: 0.15rem; }
 .other-list li.is-cancelled i { color: #047857; }
 .other-list li.is-kept i { color: var(--mocha, #8c7d70); }
 .other-list li.is-failed i { color: #a64a3a; }
@@ -1404,6 +1406,7 @@ body.other-booking-open { overflow: hidden; }
 .other-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .other-actions .wizard-btn { flex: 1 1 auto; min-width: 9rem; }
 .other-chooser .other-result:empty { display: none; }
+.other-chooser .other-donothing { font-size: 0.76rem; color: var(--taupe, #9a8577); }
 .notice-pending i { color: #a64a3a; margin-top: 0.15rem; flex-shrink: 0; }
 .notice-pending strong { color: #8c3b2c; font-weight: 600; }
 .notice-pending p { margin: 0.35rem 0 0; }

@@ -791,9 +791,10 @@ const EMAILS: Record<MessageKey, Builder> = {
         ? 'Vi tilbyr tiden til noen få om gangen. <strong>Du har to timer før vi sier fra til flere</strong> - men tiden er din like lenge den står ledig, så du mister den ikke etter to timer. Den går rett og slett til den som booker først.'
         : 'We offer the time to a few people at a time. <strong>You have two hours before we tell anyone else</strong> - but it stays yours to take for as long as it is free, so you do not lose it after two hours. It simply goes to whoever books first.')
       + (ctx.bookUrl ? button(ctx.bookUrl, lang === 'no' ? 'Book denne tiden' : 'Book this time') : '')
+      // 0108: she chooses - nothing is cancelled for her automatically.
       + smallPrint(lang === 'no'
-        ? 'Har du allerede en time hos oss og vil bytte til denne, book den her - så frigjør vi den gamle tiden for deg.'
-        : 'If you already have a booking with us and want to swap to this one, book it here and we will release your old time.'),
+        ? 'Har du allerede en time hos oss og vil ha denne i stedet? Book den med knappen over. Rett etterpå spør vi om du vil avbestille den andre timen - uten gebyr. Ingenting avbestilles uten at du sier ja.'
+        : 'Already have an appointment with us and want this one instead? Book it with the button above. Straight after, we ask whether you want to cancel your other appointment - with no fee. Nothing is cancelled unless you say yes.'),
       lang,
     ),
   }),
