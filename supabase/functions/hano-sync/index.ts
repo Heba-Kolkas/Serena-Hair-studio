@@ -341,6 +341,28 @@ async function customerPhone(customerId: number | null): Promise<string> {
   return p;
 }
 
+// Is Hano's customer the same person as our client? Phone or email decides;
+// for linking (not deleting) the full name counts too.
+const clientCache = new Map<number, { phone: string; email: string; name: string }>();
+async function sameClient(customerId: number | null, it: Item, nameCounts: boolean): Promise<boolean> {
+  if (!customerId) return false;
+  let c = clientCache.get(customerId);
+  if (!c) {
+    const ep = await hano(`/customer/${customerId}/GetCustomerEmailAndPhone`);
+    const cu = nameCounts ? await hano(`/Customer/${customerId}`) : { status: 0, body: null };
+    const f = (cu.body as any)?.Fields ?? {};
+    c = {
+      phone: phone8((ep.body as any)?.Phone) || await customerPhone(customerId),
+      email: String((ep.body as any)?.Email ?? '').trim().toLowerCase(),
+      name: `${f.name ?? (cu.body as any)?.Name ?? ''} ${f.surname ?? ''}`.trim().toLowerCase().replace(/\s+/g, ' '),
+    };
+    clientCache.set(customerId, c);
+  }
+  const p = phone8(it.customer_phone), e = (it.customer_email ?? '').trim().toLowerCase();
+  const n = (it.customer_name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return (p.length === 8 && c.phone === p) || (!!e && c.email === e) || (nameCounts && !!n && !!c.name && c.name === n);
+}
+
 function idsFrom(body: unknown): number[] {
   const list = Array.isArray(body) ? body
     : body && typeof body === 'object'
@@ -397,11 +419,13 @@ async function customerAppointments(customerId: number): Promise<HanoAppt[]> {
 async function findInHano(it: Item, customers: number[] | null): Promise<HanoAppt | null> {
   const ours = { start: it.start_time, end: it.end_time };
   const up = (await hanoUpcoming()).filter((u) => !takenHano.has(u.id) && u.date === it.date);
-  const exact = up.find((u) => u.resource === it.hano_resource_id && u.start === it.start_time);
-  if (exact) return exact;
-  const p = phone8(it.customer_phone);
-  for (const u of up.filter((u) => u.resource === it.hano_resource_id && overlaps(u, ours))) {
-    if (p && (await customerPhone(u.customer)) === p) return u;
+  // Same stylist and time - but only if it is the same client (another
+  // client can have that time in Hano).
+  for (const u of up.filter((u) => u.resource === it.hano_resource_id && u.start === it.start_time)) {
+    if (await sameClient(u.customer, it, true)) return u;
+  }
+  for (const u of up.filter((u) => u.resource === it.hano_resource_id && u.start !== it.start_time && overlaps(u, ours))) {
+    if (await sameClient(u.customer, it, true)) return u;
   }
   for (const c of customers ?? await findCustomers(it)) {
     const mine = (await customerAppointments(c)).filter((a) => !takenHano.has(a.id) && a.date === it.date);
@@ -417,7 +441,13 @@ async function moveInHano(activityId: number, it: Item, serviceId: number) {
     method: 'POST',
     body: JSON.stringify({ ActivityId: activityId, Starts: `${it.date}T${it.start_time}:00`, ResourceId: it.hano_resource_id, ServiceId: serviceId, WantResource: true }),
   });
-  if (r.status !== 200) throw new Error(`Hano would not move it (${r.status}): ${JSON.stringify(r.body).slice(0, 200)}`);
+  if (r.status !== 200) {
+    const why = JSON.stringify(r.body);
+    if (/planning rules/i.test(why)) {
+      throw new Error(`Hano would not move it to ${it.date} ${it.start_time} (the stylist already has someone then, or Hano's planning rules) - move it in Hano by hand`);
+    }
+    throw new Error(`Hano would not move it (${r.status}): ${why.slice(0, 200)}`);
+  }
   const check = await hano(`/Activity/${activityId}`);
   const s = check.status === 200 ? utcToOslo((check.body as any).Starts) : null;
   if (!s || s.date !== it.date || s.hm !== it.start_time || (check.body as any).ResourceId !== it.hano_resource_id) {
@@ -439,15 +469,42 @@ async function findSlot(it: Item, serviceIds: number[]): Promise<number | null> 
       && (!x.ResourceId || x.ResourceId === it.hano_resource_id));
     if (t?.Id) return t.Id;
   }
-  return null;
+  // No free time: the stylist already has someone then (Hassan and Kani work
+  // on two clients at once, which our system allows). Hano's week schedule
+  // still gives that quarter-hour's id, taken or not.
+  return await scheduleSlot(it, serviceIds[0]);
 }
+
+let openHours: Map<string, number> | null = null;   // 'HH:MM' -> Hano OpenHourId
+async function scheduleSlot(it: Item, serviceId: number): Promise<number | null> {
+  if (!openHours) {
+    const r = await hano('/time/getOpenHours');
+    openHours = new Map((Array.isArray(r.body) ? r.body : []).map((h: any) => [String(h.StartsLocal).slice(11, 16), h.OpenHourId]));
+  }
+  const oh = openHours.get(it.start_time);
+  if (!oh) return null;   // not on Hano's quarter-hours
+  const q = new URLSearchParams({
+    starts: `${it.date}T00:00:00`, ends: `${it.date}T23:59:00`,
+    resourceId: String(it.hano_resource_id), serviceId: String(serviceId),
+  });
+  const r = await hano(`/time/generateSchedule?${q}`);
+  if (!Array.isArray(r.body) || !r.body.length) return null;
+  const rows = (r.body as any[]).filter((x) => x.ResourceId === it.hano_resource_id);
+  const day = Math.min(...rows.map((x) => x.DayId));          // the first day asked for = it.date
+  const slot = rows.find((x) => x.DayId === day && x.OpenHourId === oh && !x.Closed && !x.DenyBooking);
+  // Hano's API will not put two clients on one stylist at once (staff can,
+  // by hand, in Hano) - say so plainly instead of trying.
+  if (slot?.Occupied) throw new Error(DOUBLE_BOOKED);
+  return slot?.ServiceTimeId ?? null;
+}
+const DOUBLE_BOOKED = 'The stylist already has someone at this time in Hano - Hano only lets staff double-book by hand, so type this one in Hano';
 
 async function createInHano(it: Item, serviceId: number, minutes: number, customers: number[] | null): Promise<number> {
   const found = customers ?? await findCustomers(it);
   const customerId = found[0] ?? await createCustomer(it);
   const base = HANO_SERVICE[it.service]?.[0];
   const slot = await findSlot(it, [...new Set([serviceId, base ?? serviceId, 22])]);
-  if (!slot) throw new Error(`Hano has no free time for this stylist at ${it.date} ${it.start_time}`);
+  if (!slot) throw new Error(`Hano has no time for this stylist at ${it.date} ${it.start_time} (not working then in Hano?)`);
   const r = await hano('/Activity', {
     method: 'POST',
     body: JSON.stringify({
@@ -464,6 +521,13 @@ async function createInHano(it: Item, serviceId: number, minutes: number, custom
   const item = b?.Items?.find((x: any) => x?.Success && x?.Id) ?? b?.Items?.[0];
   if (r.status !== 200 || b?.Success === false || !item?.Id) {
     throw new Error(`Hano would not add it (${r.status}): ${(b?.ErrorMessages ?? []).join('; ') || JSON.stringify(b).slice(0, 200)}`);
+  }
+  // Make sure it landed where ours is; if not, take it out again.
+  const check = await hano(`/Activity/${item.Id}`);
+  const s = check.status === 200 ? utcToOslo((check.body as any).Starts) : null;
+  if (!s || s.date !== it.date || s.hm !== it.start_time || (check.body as any).ResourceId !== it.hano_resource_id) {
+    await hano(`/Activity/${item.Id}`, { method: 'DELETE' });
+    throw new Error(`Hano put it at the wrong place (${s ? s.date + ' ' + s.hm : '?'}, stylist ${(check.body as any)?.ResourceId}) - taken out again`);
   }
   return item.Id;
 }
@@ -513,10 +577,9 @@ async function removeOne(it: Item): Promise<{ id: null; note: string }> {
   else {
     // Not linked: only remove one that is clearly this client's, at this
     // stylist and time, and not another of our live appointments.
-    const p = phone8(it.customer_phone);
     const up = (await hanoUpcoming()).filter((u) => !takenHano.has(u.id) && u.date === it.date
       && u.resource === it.hano_resource_id && u.start === it.start_time);
-    for (const u of up) if (p && (await customerPhone(u.customer)) === p) ids.push(u.id);
+    for (const u of up) if (await sameClient(u.customer, it, false)) ids.push(u.id);
     if (!ids.length) {
       for (const c of await findCustomers(it)) {
         for (const a of await customerAppointments(c)) {
@@ -543,7 +606,7 @@ async function removeOne(it: Item): Promise<{ id: null; note: string }> {
 async function tick(limit: number) {
   if (!HANO_API_KEY) return { ok: false, error: 'HANO_API_KEY is not set' };
   authForm = authForm ?? 'plain';
-  upcomingCache = null; takenHano.clear(); phoneCache.clear();
+  upcomingCache = null; takenHano.clear(); phoneCache.clear(); clientCache.clear();
   const items: Item[] = await rpc('hano_sync_claim', { p_limit: limit }) ?? [];
   if (!items.length) return { ok: true, done: [] };
   // Hano appointments already tied to one of ours are never matched again.
@@ -602,6 +665,29 @@ Deno.serve(async (req) => {
     if (body.action === 'check') return json(await check(Number(body.days) || 10));
     if (body.action === 'compare') return json(await compare());
     if (body.action === 'probe') return json(await probe());
+    // Read-only: is a Hano appointment the same client as one of ours? Answers
+    // yes/no per detail only, never the details themselves.
+    if (body.action === 'same_client') {
+      authForm = authForm ?? 'plain';
+      const a = await hano(`/Activity/${Number(body.hano_id)}`);
+      const cid = (a.body as any)?.CustomerId;
+      const ep = cid ? await hano(`/customer/${cid}/GetCustomerEmailAndPhone`) : { status: 0, body: null };
+      const cu = cid ? await hano(`/Customer/${cid}`) : { status: 0, body: null };
+      const [b] = await db(`bookings?select=customer_name,customer_phone,customer_email&booking_ref=ilike.${encodeURIComponent(String(body.ref))}`);
+      const hp = phone8((ep.body as any)?.Phone), hm = String((ep.body as any)?.Email ?? '').trim().toLowerCase();
+      const hn = `${(cu.body as any)?.Fields?.name ?? (cu.body as any)?.Name ?? ''} ${(cu.body as any)?.Fields?.surname ?? ''}`.trim().toLowerCase();
+      const on = String(b?.customer_name ?? '').trim().toLowerCase();
+      return json({
+        hano_activity: a.status, hano_has_phone: hp.length === 8, hano_has_email: !!hm,
+        phone_same: !!hp && hp === phone8(b?.customer_phone), email_same: !!hm && hm === String(b?.customer_email ?? '').trim().toLowerCase(),
+        first_name_same: !!hn && hn.split(' ')[0] === on.split(' ')[0], full_name_same: !!hn && hn === on,
+      });
+    }
+    // Read-only look at Hano's schedule/time endpoints (diagnostics).
+    if (body.action === 'get' && /^\/(time|day|Resource|Service)\b/.test(String(body.path ?? ''))) {
+      const r = await hano(String(body.path));
+      return json({ status: r.status, body: r.body });
+    }
     if (body.action === 'tick') return json(await tick(Math.min(Math.max(Number(body.limit) || 12, 1), 40)));
     return json({ error: 'Unknown action' }, 400);
   } catch (e) {
