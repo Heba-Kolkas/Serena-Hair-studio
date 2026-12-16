@@ -32,6 +32,7 @@ type Row = {
   phone: string | null; client_email?: string | null; service: string; addons: string | null;
   notes: string | null; ref: string | null;
   source?: 'online' | 'panel'; booked_at?: string;
+  in_hano?: boolean;   // already put into Hano by the sync (0110)
 };
 type Alert = { id: string; kind: 'new' | 'moved' | 'cancelled' | 'edited' | 'late_cancelled'; date: string; detail: string };
 type Due = {
@@ -114,12 +115,21 @@ function shell(title: string, body: string, site: string | null, tag = 'Hano', b
 
 function digestEmail(d: { dates: string[]; rows: Row[] }, site: string | null, test = false) {
   const count = d.rows.length;
+  const toAdd = d.rows.filter((r) => !r.in_hano).length;
   const span = d.dates.length === 1 ? longDay(d.dates[0]) : `${shortDay(d.dates[0])} – ${shortDay(d.dates[d.dates.length - 1])}`;
-  const subject = `${test ? '[Test] ' : ''}Hano list for ${span} – ${count === 0 ? 'nothing to add' : count === 1 ? '1 appointment' : `${count} appointments`}`;
+  const subject = `${test ? '[Test] ' : ''}Hano list for ${span} – ${
+    count === 0 ? 'nothing to add'
+    : toAdd === 0 ? 'all already in Hano'
+    : toAdd === count ? (count === 1 ? '1 appointment' : `${count} appointments`)
+    : `${toAdd} of ${count} to add`}`;
 
   let body = count === 0
     ? `<p style="margin:0;">Nothing is booked for ${esc(span)}, so there is nothing to put into Hano.</p>`
-    : `<p style="margin:0 0 6px;">Put these into Hano so the clients get their reminder text. Tick each one off in the staff panel as you go.</p>`;
+    : toAdd === 0
+      ? `<p style="margin:0 0 6px;">Every appointment below is <strong>already in Hano</strong> – the system put them there itself. Nothing to type in.</p>`
+      : toAdd < count
+        ? `<p style="margin:0 0 6px;">The ones marked <strong>✓ already in Hano</strong> were put there by the system. Put the <strong>others</strong> into Hano and tick them off in the staff panel.</p>`
+        : `<p style="margin:0 0 6px;">Put these into Hano so the clients get their reminder text. Tick each one off in the staff panel as you go.</p>`;
 
   body += rowsByDay(d.dates, d.rows);
   body += `<p style="margin:18px 0 0;color:${C.soft};font-size:12.5px;">New bookings and changes for ${d.dates.length === 1 ? 'this day' : 'these days'} after this email come in the 20:00 report; cancellations for the coming week come straight away.</p>`;
@@ -142,6 +152,7 @@ function rowHtml(r: Row, withSource = false) {
           ].filter(Boolean).join(' · ')}</div>` : ''}
           <div style="color:${C.soft};">${esc(r.service)}${r.addons ? ` + ${esc(r.addons)}` : ''}${r.ref ? ` · #${esc(r.ref)}` : ''}</div>
           ${r.notes ? `<div style="color:${C.soft};font-style:italic;">Note: ${esc(r.notes)}</div>` : ''}
+          ${r.in_hano ? `<div style="color:#2f7d4f;font-weight:600;">✓ already in Hano</div>` : ''}
           ${booked}
         </td></tr></table>`;
 }
