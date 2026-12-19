@@ -1120,6 +1120,8 @@ const TEST_TAG = '<span class="sched-test-tag">TEST</span>';
 /** The client's name one word at a time, so a narrow lane on a phone wraps
  *  it between words ("Razia / Doulatshahi") and never inside one ("Sa / na /
  *  z"). A word still too long for its lane ends in "…" (css/schedule.css). */
+// An appointment typed in without a name (0112) still needs something to show.
+function clientName(name) { return String(name || '').trim() || 'No name'; }
 function nameWordsHtml(name) {
   return String(name || '').trim().split(/\s+/).map((w) => `<span class="nm">${escHtml(w)}</span>`).join(' ');
 }
@@ -1152,7 +1154,7 @@ function blockHtml(b, gridStart) {
   return `
     <div class="${blockClass(b)}" data-id="${b.id}" style="top:${top}px; height:${height}px; width:calc(${b.widthPct}% - 4px); left:calc(${b.leftPct}% + 2px); background:${bg}; border-left-color:${color};">
       ${statusBadgeHtml(b)}
-      <div class="sched-block-name">${noteDotHtml(b, height, narrow)}${isTestBooking(b) ? TEST_TAG : ''}${nameWordsHtml(b.customer_name)}</div>
+      <div class="sched-block-name">${noteDotHtml(b, height, narrow)}${isTestBooking(b) ? TEST_TAG : ''}${nameWordsHtml(clientName(b.customer_name))}</div>
       ${narrow ? '' : `<div class="sched-block-meta">${escHtml(b.service_name)}</div>`}
       <div class="sched-block-meta">${fmtTime(b.start_time)}${sourceTagHtml(b)}</div>
       ${isPaid(b) && !narrow ? `<div class="sched-block-paid">${escHtml(money(b.amount_charged))}</div>` : ''}
@@ -1573,7 +1575,7 @@ function openPopup(id) {
   const awaitingPayment = b.status === 'arrived';
   const email = String(b.customer_email || '').trim();
   popupBody.innerHTML = `
-    <div class="popup-name">${escHtml(b.customer_name)}${isTestBooking(b) ? ' ' + TEST_TAG : ''}</div>
+    <div class="popup-name">${escHtml(clientName(b.customer_name))}${isTestBooking(b) ? ' ' + TEST_TAG : ''}</div>
     <div class="popup-meta">${escHtml(b.service_name)}${b.staff_name ? ' · ' + b.staff_name : ''}</div>
     <div class="popup-meta">${fmtTime(b.start_time)} – ${fmtTime(b.end_time)}</div>
     ${sourceLine(b)}
@@ -1760,7 +1762,7 @@ function renderHistoryRows(list, emptyMessage) {
         <span class="history-row-dot" style="background:${color};"></span>
         <span class="history-row-time">${fmtTime(b.start_time)}</span>
         <div class="history-row-info">
-          <div class="history-row-name">${escHtml(b.customer_name)}</div>
+          <div class="history-row-name">${escHtml(clientName(b.customer_name))}</div>
           <div class="history-row-meta">${escHtml(b.service_name)}${b.staff_name ? ' · ' + b.staff_name : ''}</div>
         </div>
         <span class="sched-status ${b.rejected_at ? 'rejected' : b.status}">${statusLabel(b)}</span>
@@ -2192,7 +2194,7 @@ async function reportBlockClashes({ date, dateTo, staffId, start, end }) {
   if (!clashes.length) return;
 
   const list = clashes.map((b) =>
-    `<div class="block-clash-row"><strong>${new Date(b.date + 'T00:00:00').toLocaleDateString('en-US', { day: 'numeric', month: 'short' })} ${fmtTime(b.start_time)}</strong> ${escHtml(b.customer_name)} · ${escHtml(b.service_name)}`
+    `<div class="block-clash-row"><strong>${new Date(b.date + 'T00:00:00').toLocaleDateString('en-US', { day: 'numeric', month: 'short' })} ${fmtTime(b.start_time)}</strong> ${escHtml(clientName(b.customer_name))} · ${escHtml(b.service_name)}`
     + (b.customer_phone ? ` · <a href="tel:${escHtml(b.customer_phone)}">${escHtml(b.customer_phone)}</a>` : '')
     + `${staffId ? '' : ' · ' + b.staff_name}</div>`).join('');
 
@@ -2216,7 +2218,7 @@ async function fetchBusyRangesFor(date, staffId, excludeBookingId) {
   return [
     ...bookings
       .filter((b) => b.staff_id === staffId && b.status !== 'cancelled' && b.id !== excludeBookingId)
-      .map((b) => ({ startMin: timeToMinutes(fmtTime(b.start_time)), endMin: timeToMinutes(fmtTime(b.end_time)), label: `${escHtml(b.customer_name)} - ${escHtml(b.service_name)}`, isBlock: false })),
+      .map((b) => ({ startMin: timeToMinutes(fmtTime(b.start_time)), endMin: timeToMinutes(fmtTime(b.end_time)), label: `${escHtml(clientName(b.customer_name))} - ${escHtml(b.service_name)}`, isBlock: false })),
     ...blocked
       .filter((b) => b.staff_id === staffId || b.staff_id === null)
       .map((b) => ({ startMin: timeToMinutes(fmtTime(b.start_time)), endMin: timeToMinutes(fmtTime(b.end_time)), label: b.reason ? `Blocked - ${escHtml(b.reason)}` : 'Blocked', isBlock: true })),
@@ -2402,7 +2404,7 @@ function renderMovePreview(staffId, minutes) {
   el.style.width = `calc(${100 / lanes}% - 4px)`;
   el.style.left = `calc(${(100 / lanes) * lane}% + 2px)`;
   el.innerHTML = `<span class="smp-time">${minutesToTimeStr(minutes)} - ${minutesToTimeStr(minutes + duration)}</span>`
-    + `<span class="smp-name">${escHtml(moveTarget.customer_name)}</span>`;
+    + `<span class="smp-name">${escHtml(clientName(moveTarget.customer_name))}</span>`;
   col.appendChild(el);
 }
 
@@ -2413,7 +2415,7 @@ function clearMovePreview() {
 function startMoveMode(booking) {
   moveTarget = booking;
   clearPendingMove();
-  moveBarWho.textContent = `Moving ${booking.customer_name} - ${booking.service_name}`;
+  moveBarWho.textContent = `Moving ${clientName(booking.customer_name)} - ${booking.service_name}`;
   moveBar.hidden = false;
   document.body.classList.add('is-moving');
   rescheduleStatus.textContent = '';
@@ -2431,7 +2433,7 @@ function cancelMoveMode() {
 function openMoveConfirm({ staffId, date, time }) {
   if (!moveTarget) return;
   rescheduleBookingTarget = moveTarget;
-  rescheduleSub.textContent = `${moveTarget.customer_name} - ${moveTarget.service_name}`;
+  rescheduleSub.textContent = `${clientName(moveTarget.customer_name)} - ${moveTarget.service_name}`;
   moveToDate = date;
   rescheduleTime.value = time;
   rescheduleStaffSelect.value = staffId;
@@ -2563,7 +2565,7 @@ function openNoShowNotice(booking) {
   const modal = document.getElementById('noShowModal');
   if (!modal) return;
   document.getElementById('noShowWho').textContent =
-    `${booking.customer_name} · ${booking.service_name} · ${fmtTime(booking.start_time)}`;
+    `${clientName(booking.customer_name)} · ${booking.service_name} · ${fmtTime(booking.start_time)}`;
   document.getElementById('noShowNote').value = '';
   document.getElementById('noShowStatus').textContent = '';
   // The share of the booking's own price the cancellation policy says (the
@@ -2722,7 +2724,7 @@ async function openEditModal(booking) {
   const status = document.getElementById('editStatus');
 
   document.getElementById('editWho').textContent =
-    `${booking.customer_name} · ${new Date(booking.date + 'T00:00:00')
+    `${clientName(booking.customer_name)} · ${new Date(booking.date + 'T00:00:00')
       .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} `
     + `${fmtTime(booking.start_time)}`;
   status.textContent = '';
@@ -2936,7 +2938,7 @@ function feeRowHtml(r, canWaive) {
   }
 
   return `<div class="fees-row" data-fee-row="${escHtml(r.booking_id)}">
-    <div class="owner-booking-title">${escHtml(r.customer_name)}</div>
+    <div class="owner-booking-title">${escHtml(clientName(r.customer_name))}</div>
     <div class="owner-booking-meta">${escHtml(r.service_name)} · ${escHtml(r.staff_name || '')} · ${when} ${fmtTime(r.start_time)}</div>
     <div class="owner-booking-meta"><strong>${notice}</strong>${money_ ? ' · ' + escHtml(money_) : ''}${
       r.fee_is_estimate && money_ ? ' <em>(from-price, so this is approximate)</em>' : ''}</div>
@@ -3072,7 +3074,7 @@ async function openCancelModal(booking) {
   const confirm = document.getElementById('cancelConfirm');
 
   document.getElementById('cancelWho').textContent =
-    `${booking.customer_name} · ${booking.service_name} · `
+    `${clientName(booking.customer_name)} · ${booking.service_name} · `
     + `${new Date(booking.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} `
     + fmtTime(booking.start_time);
   document.getElementById('cancelStatus').textContent = '';
@@ -3150,7 +3152,7 @@ let completeBookingTarget = null;
 function openCompleteModal(booking) {
   completeBookingTarget = booking;
   const addonPart = booking.addons ? ` + ${booking.addons}` : '';
-  completeSub.textContent = `${booking.customer_name} - ${booking.service_name}${addonPart}`;
+  completeSub.textContent = `${clientName(booking.customer_name)} - ${booking.service_name}${addonPart}`;
   completeStatus.textContent = '';
   completeModal.style.display = 'flex';
   btnSaveComplete.focus();
@@ -3493,8 +3495,10 @@ async function saveAddBooking() {
   const date = addBkDatePicker.value;
   const time = addBkTime.value;
   const end = addBkEnd.value;
-  if (!name || !phone || !email || !date || !time || !end) {
-    addBkStatus.textContent = 'Name, phone, email, date, start and end are all required.';
+  // Name, phone and email can all be left empty (asked 19 December 2026, 0112):
+  // with no email nothing is emailed, and Hano gets the client as "Kunde".
+  if (!date || !time || !end) {
+    addBkStatus.textContent = 'Give the day, the start and the end.';
     addBkStatus.style.color = '#dc2626';
     return;
   }
@@ -3503,20 +3507,25 @@ async function saveAddBooking() {
     addBkStatus.style.color = '#dc2626';
     return;
   }
-  // A real mobile number and email, as on the booking page (js/contact-check.js).
-  addBkStatus.textContent = 'Checking the phone number and email…';
-  addBkStatus.style.color = 'var(--sched-text-muted)';
-  const contact = await checkContactFields({
-    phoneInput: addBkPhone, emailInput: addBkEmail, lang: 'en',
-    confirmed: keptContactEmails, retry: () => btnSaveAddBooking.click(),
-  });
-  if (!contact) {
-    addBkStatus.textContent = 'Check the phone number and email (see the note under the field).';
-    addBkStatus.style.color = '#dc2626';
-    return;
+  // Whatever is typed must be a real mobile number and email, as on the
+  // booking page (js/contact-check.js); an empty box is fine.
+  if (phone || email) {
+    addBkStatus.textContent = 'Checking the phone number and email…';
+    addBkStatus.style.color = 'var(--sched-text-muted)';
+    const contact = await checkContactFields({
+      phoneInput: phone ? addBkPhone : null, emailInput: addBkEmail, emailRequired: false, lang: 'en',
+      confirmed: keptContactEmails, retry: () => btnSaveAddBooking.click(),
+    });
+    if (!contact) {
+      addBkStatus.textContent = 'Check the phone number and email (see the note under the field).';
+      addBkStatus.style.color = '#dc2626';
+      return;
+    }
+    phone = contact.phone || '';
+    email = contact.email || '';
   }
-  phone = contact.phone;
-  email = contact.email;
+  fieldHint(addBkPhone, null);
+  fieldHint(addBkEmail, null);
   addBkStatus.textContent = 'Saving…'; addBkStatus.style.color = 'var(--sched-text-muted)';
   // Typed in by the salon, so none of the website's booking rules apply - any
   // day, time and length (asked 8 December 2026, 0091). The one thing asked
@@ -5112,7 +5121,7 @@ async function renderOwnerBookingsTab() {
           <div class="owner-booking-top">
             <span class="owner-booking-time">${fmtTime(b.start_time)}</span>
             <div class="owner-booking-main">
-              <div class="owner-booking-name">${escHtml(b.customer_name)} - ${escHtml(b.service_name)}</div>
+              <div class="owner-booking-name">${escHtml(clientName(b.customer_name))} - ${escHtml(b.service_name)}</div>
               <div class="owner-booking-meta">${escHtml(b.staff_name)} · ${b.customer_phone || 'No phone'}${b.customer_email ? ' · ' + b.customer_email : ''}</div>
               ${b.addons ? `<div class="owner-booking-notes"><i class="fa-solid fa-plus"></i> ${escHtml(b.addons)}</div>` : ''}
               ${b.notes ? `<div class="owner-booking-notes"><i class="fa-solid fa-note-sticky"></i> ${escHtml(b.notes)}</div>` : ''}
@@ -5507,7 +5516,7 @@ async function showHoursClashes(statusEl, from, to, saidFirst) {
   const { data, error } = await fetchHoursClashes({ pin: currentPin, dateFrom: from, dateTo: to });
   if (error || !data || !data.length) return;
   const list = data.map((b) =>
-    `<div class="block-clash-row"><strong>${new Date(b.date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${fmtTime(b.start_time)}</strong> ${escHtml(b.customer_name)} · ${escHtml(b.service_name)} · ${escHtml(b.staff_name)}`
+    `<div class="block-clash-row"><strong>${new Date(b.date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${fmtTime(b.start_time)}</strong> ${escHtml(clientName(b.customer_name))} · ${escHtml(b.service_name)} · ${escHtml(b.staff_name)}`
     + (b.customer_phone ? ` · <a href="tel:${escHtml(b.customer_phone)}">${escHtml(b.customer_phone)}</a>` : '')
     + '</div>').join('');
   statusEl.innerHTML = `${escHtml(saidFirst)} But ${data.length} appointment${data.length === 1 ? ' is' : 's are'} already booked when the salon is now closed:`
@@ -6812,7 +6821,9 @@ document.getElementById('editSave').addEventListener('click', async () => {
   // Name and number first: if the number is refused, nothing else has been
   // saved yet, so fixing it and pressing Save again is all it takes.
   if (name !== (booking.customer_name || '') || phone !== (booking.customer_phone || '')) {
-    if (!name) {
+    // Booked without a name (0112)? It may stay without one; a name that is
+    // there cannot be wiped.
+    if (!name && String(booking.customer_name || '').trim()) {
       status.textContent = "Write the client's name.";
       status.style.color = '#dc2626';
       btn.disabled = false;
@@ -7146,7 +7157,7 @@ function hanoRowHtml(r) {
   return `<div class="${cls}" data-id="${escHtml(r.id)}">
     <div class="hano-time">${fmtTime(r.start_time)}<span class="hano-time-end">–${fmtTime(r.end_time)}</span></div>
     <div class="hano-main">
-      <div class="hano-line"><strong class="hano-name">${escHtml(r.customer_name)}</strong>${hanoCopyBtn(r.customer_name || '', 'name')}</div>
+      <div class="hano-line"><strong class="hano-name">${escHtml(clientName(r.customer_name))}</strong>${hanoCopyBtn(r.customer_name || '', 'name')}</div>
       ${phone || email ? `<div class="hano-contact">${
         phone ? `<span class="hano-field"><a href="tel:${escHtml(phone)}">${escHtml(phone)}</a>${hanoCopyBtn(phone, 'phone number')}</span>` : ''}${
         email ? `<span class="hano-field"><a href="mailto:${escHtml(email)}">${escHtml(email)}</a>${hanoCopyBtn(email, 'email')}</span>` : ''}</div>` : ''}
@@ -7770,7 +7781,7 @@ function renderNewToday() {
     const at = r.booked_at ? new Date(r.booked_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' }) : '';
     return `<button type="button" class="nt-row${gone ? ' is-cancelled' : ''}" data-date="${escHtml(r.date)}" title="Show this day">
       <span class="nt-when">${escHtml(day)} · ${hm(r.start_time)}-${hm(r.end_time)}</span>
-      <span class="nt-who"><strong>${escHtml(r.customer_name || '')}</strong> · ${escHtml(r.service_name || '')}</span>
+      <span class="nt-who"><strong>${escHtml(clientName(r.customer_name))}</strong> · ${escHtml(r.service_name || '')}</span>
       <span class="nt-meta">${escHtml((r.staff_name || '').split(' ')[0])} · ${r.booked_online
         ? '<span class="sched-src sched-src-online">Online</span>' : '<span class="sched-src">Salon</span>'}${at ? ` · booked ${at}` : ''}${gone ? ' · <strong class="nt-cancelled">Cancelled</strong>' : ''}</span>
     </button>`;
