@@ -68,6 +68,8 @@ const KNOWN = [
   'me.com', 'mac.com', 'yahoo.com', 'yahoo.no', 'ymail.com', 'aol.com', 'mail.com',
   'gmx.com', 'gmx.net', 'proton.me', 'protonmail.com', 'online.no', 'getmail.no',
   'frisurf.no', 'start.no', 'lyse.net', 'altibox.no', 'telia.com', 'c2i.net', 'email.com',
+  // Work addresses our clients use (steenstorm.com was typed for it, 19 Dec 2026).
+  'steenstrom.com',
 ];
 // Two letters off is only taken as a slip for the big ones: smaller real
 // domains are often that close to each other.

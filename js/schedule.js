@@ -24,7 +24,7 @@ import {
   fetchEmailProblemCount, fetchEmailProblems, resolveEmailProblem, fetchReminderEmail,
   supabase,
 } from '/js/supabase-client.js?v=80';
-import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js?v=2';
+import { checkContactFields, preloadPhoneCheck, fieldHint, prewarmEmail } from '/js/contact-check.js?v=3';
 import {
   faceWord, faceUnlockSupported, hasFaceUnlock, faceUnlockStaffId, forgetFaceUnlock,
   setUpFaceUnlock, finishFaceUnlock, readFaceUnlock,

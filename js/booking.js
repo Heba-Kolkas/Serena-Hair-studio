@@ -19,7 +19,7 @@ import {
   setBookingLanguage,
   supabase,
 } from '/js/supabase-client.js?v=80';
-import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js?v=2';
+import { preloadPhoneCheck, checkContactFields, fieldHint } from '/js/contact-check.js?v=3';
 // The first data and the pause switch: started from book.html before this
 // file runs (see js/booking-start.js).
 import {
